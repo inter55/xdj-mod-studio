@@ -102,8 +102,10 @@ def main():
     print(f"shot a: red {ra} tick {ta}")
     print(f"shot b: red {rb} tick {tb}")
     want_gap = (PT.X1 - PT.X0) / 8
-    spaced = len(allx) >= 6 and all(abs(g - want_gap) <= 2 for g in gaps
-                                   if g < 2 * want_gap)
+    # a tick under the white "now" line (CX-1..CX+1) is hidden: skip that gap
+    spaced = len(allx) >= 6 and all(
+        abs(g - want_gap) <= 2 for g, (a, b) in zip(gaps, zip(allx, allx[1:]))
+        if g < 2 * want_gap and not (a < PT.CX - 1 and b > PT.CX + 1))
     moved = bool(ra) and bool(rb) and rb[0] < ra[0]
     print(f"ticks present + ~{want_gap:.1f} px apart: {spaced}; "
           f"scrolls left: {moved} ({ra[:1]} -> {rb[:1]})")

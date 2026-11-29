@@ -40,7 +40,16 @@ def main():
     import perform_pads as PP
     import theme_switch as TS
 
+    # 5c colour over LINK (tools/linkrgb.py) re-points the cave's COPY5
+    # pool word to its own snapshot routine and the centre painter pool to
+    # its lcol (which goes on to DCAVE); accept either state
+    import linkrgb as LR
+    lr_code, lr_ent = LR.build()
+    lr_snapw = LR.overview_pool_word()
+    lr_on = mem.r32(LR.POOL_OPEN) == lr_ent["lopen"]
     for a, b in RO.plan(RO.MODES["rgb"])[1]:
+        if lr_on and lr_snapw <= a < lr_snapw + 4:
+            continue
         if a == RO.MODE_ADDR:                 # any installed style is fine
             if mem.r8(a) not in RO.MODES.values():
                 print(f"  FAIL waveform mode byte {mem.r8(a):#x}")
@@ -53,6 +62,16 @@ def main():
     else:
         print("  ok   overview cave + snapshot routine")
     region("centre (DCAVE)", RD.DCAVE, RD.dcave_bytes())
+    if lr_on:
+        region("LINK colours module", LR.LBASE, lr_code)
+        hook("LINK snapshot", lr_snapw, lr_ent["snap"])
+        hook("LINK centre", LR.CENTRE_POOL, lr_ent["lcol"])
+        for i_, (p_, w_, _) in enumerate(LR.READ_HOOKS):
+            hook(f"LINK read {i_}", p_, lr_ent[f"lrs{i_}"])
+        hook("LINK enable", LR.V["EN"], 3)
+    else:
+        print("  --   LINK colours not installed")
+        hook("centre painter", RD.POOL, RD.DCAVE)
     cwb, _cws = RD.cw_build()
     region("centre colour module", RD.CW_BASE, cwb)
     region("PERFORM strip adapter", RD.DCAVE2, RD.dcave2_bytes())

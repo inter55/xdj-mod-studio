@@ -309,6 +309,8 @@ def emu():
             ("c", dict(on=1, bpm=124, rng=0, key=0)),        # changed inside the list
             ("d", dict(on=1, bpm=0, rng=0, key=0, colour=1)),  # PINK (bit 0): nobody
             ("e", dict(on=0, colour=1))]                     # switch off -> all back
+    if os.environ.get("NOPERM"):                # open unfiltered first: the
+        legs = [("a0", dict(on=0)), ("b", legs[0][1]), ("e", dict(on=0))]  # BACK drops the sort
     for tag, w in legs:
         ok &= chk(f"{tag}: UTILITY rows set {w}", set_rows(tag, **w))
         ids, total = visit(tag)
@@ -316,6 +318,21 @@ def emu():
         exp = [i for i in order if matches(lib[i], **f)]
         ok &= chk(f"{tag}: list = export.pdb filter in deck order ({len(exp)})",
                   ids == exp and total == len(exp))
+        if tag == os.environ.get("LOADLEG", "b") and os.environ.get("LOADTEST"):
+            lg = [[mem.r32(s["tf_log"] + 24 * a + 4 * b) for b in range(6)] for a in range(8)]
+            for r in lg:
+                if r[0]:
+                    print("  copy dst %08x src %08x srcrows %08x perm %08x n %d kept %x"
+                          % tuple(r), "dstrows %08x" % mem.r32(r[0] + 0x4C))
+            row = int(os.environ["LOADTEST"])
+            turn(row)
+            key("RotaryPush", hold=12_000_000, after=900_000_000)
+            fb_png(m, f"{out}/b_loaded.png")
+            want = ids[row]
+            got = mem.r16(0x09D24692)
+            print(f"LOADTEST row {row}: expected id {want} bpm {lib[want][0]} key {lib[want][1]};"
+                  f" deck BPM word {got}")
+            return 0
         if tag == "b":
             ok &= chk("b: every row BPM 125.44..130.56 and key related to Am",
                       len(ids) > 0 and all(12544 <= lib[i][0] <= 13056 and related(lib[i][1], 8)

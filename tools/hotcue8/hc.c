@@ -159,7 +159,7 @@ static u8 hc_keyprev;            /* pad key bits seen on the last flush */
 u32 hc_view;                     /* 1 = all 8 pads (tap on the tab) */
 u32 hc_armed;                    /* 1 = the touch hook is installed */
 u32 hc_presses, hc_swallowed, hc_restores, hc_draws8;
-static u32 hc_pagewas;           /* page drawn last (0 = the stock A-C row) */
+static u8 hc_pagewas;            /* page drawn last (0 = the stock A-C row) */
 #ifdef HC_GRID
 static u32 hc_held;              /* 1 + pad index, or HG_DEAD */
 static u32 hc_bslot;             /* live slot the held pad borrows */
@@ -280,9 +280,37 @@ static u32 cue_e_loop(u32 e)
  * number, and cues this module writes use the state the deck itself used
  * for this track's A-C (hc_st; 4 until one is seen). */
 #define ST_SET(st) ((st) != 0 && (st) != 0xFFFFu)
+/* KEEP A CACHED CUE (2026-11-24, Reddit 1.2: "after changing page the first
+ * press of each pad pauses, then re-cues; the second press is normal").
+ * A pad at 3 makes the press LOAD its cue first, and that load is a seek of
+ * the player engine: emulator with the real audio chip, the deck's own load
+ * message (0x7DA, 0x8D30D22) sent with no press and no queue still moved
+ * playback to the cue and held it ~0.33 s (audio chip state 1 -> 4 -> 2).
+ * The stock deck only loads pads during a track load, where that seek is
+ * silent; there is no load that leaves playback alone, so a cue whose audio
+ * is not cached always costs that pause once.
+ * What CAN be skipped is a reload of audio the engine already holds: per pad
+ * p the engine records the cue it cached (ENG_OK = 1 once loaded, ENG_POS =
+ * its time in 1/150 s; the same record the stock loader 0x8D38BEC checks
+ * before it asks for a load). If paging puts exactly that cue back on the
+ * pad, it is marked loaded (instant) instead of "load me". hc_trust: only
+ * records written by a load in THIS track count. */
+#define ENG_OK(p)  (0x09D247A0u + (p) * 0x68u)
+#define ENG_POS(p) (0x09D247C4u + (p) * 0x68u)
+static u8 hc_trust, hc_pprev[3];
+u32 hc_fast;                      /* reloads skipped (test/diag) */
 static void pad_reload(u32 k)
 {
-    R32(PADST + 4u * k) = ST_SET(R16(SLOTS + k * 0x40 + 0x08)) ? 3u : 0u;
+    u32 s = SLOTS + k * 0x40, lp = R32(s + 0x10);
+    if (((hc_trust >> k) & 1u) && ST_SET(R16(s + 0x08)) && R16(s + 0x0A) == k + 1 &&
+        (lp == 0 || lp == 0xFFFFFFFFu) && R32(ENG_OK(k + 1)) == 1u &&
+        R32(ENG_POS(k + 1)) == R32(s + 0x14)) {
+        R32(PADST + 4u * k) = 1u;
+        R32(PADUSED + 4u * k) = 1u;
+        hc_fast++;
+        return;
+    }
+    R32(PADST + 4u * k) = ST_SET(R16(s + 0x08)) ? 3u : 0u;
     R32(PADUSED + 4u * k) = 0;
 }
 static u16 hc_st = 4;
@@ -709,6 +737,20 @@ void hc_prev_page(void)
     load_page(p ? p - 1 : HCPAGES - 1);
 }
 
+/* 2026-11-22 (user: "do A-C in different colours too and have a utility
+ * setting for the colours"): UTILITY > HOT CUE COLORS, byte MSHCCOL
+ * (MS + 0x7FB, tools/mysettings.py): 0 = 8 COLORS (every letter its own),
+ * 1 = A-C STOCK (deck colour for A-C, own colours for D-H),
+ * 2 = ALL STOCK (all eight in the deck's colour). Anything else = 0.
+ * A green, B red, C blue, D orange, E cyan, F pink, G yellow, H lavender
+ * (none is the 0xF81F key). Shared by the overview markers and, since
+ * 2026-11-24, the pads' cue-set strip. */
+#ifndef MSHCCOL
+#error MSHCCOL
+#endif
+static const u16 MK_COL[8] = { 0x07E0, 0xF8C3, 0x4C9F, 0xFC60,
+                               0x07FF, 0xF8B6, 0xFFE0, 0xA41F };
+
 static u16 mix(u16 bg, u16 fg, int a)          /* a 0..32 */
 {
     int r = ((bg >> 11) * (32 - a) + (fg >> 11) * a) >> 5;
@@ -774,12 +816,16 @@ static void __attribute__((noinline, optimize("Os"))) letter(u16 *lay, int strid
             row[5] = row[93] = (u16)(g - 0x0800);
         }
     } else if (have && R32(PADST + 4u * (u32)k) != 1u) {
-        /* green 202,215,227,247 (G6 50,53,56,61); edge columns dimmer */
+        /* 2026-11-24 (cable tester: "the buttons are all either green or
+         * orange, with no colours displayed"): paint the cue-set strip in
+         * the same per-letter colour the overview markers use, so the pad
+         * and the bar agree. The pads always take the palette (the UTILITY
+         * HOT CUE COLORS setting governs the overview markers). */
+        u16 c = MK_COL[idx];
         for (int r = 0; r < 4; r++) {
             u16 *row = lay + (PAD_Y + 4 + r) * stride + px;
-            u16 g = (u16)((50 + 3 * r + (r == 3) * 2) << 5);
-            for (int x = 5; x <= 93; x++) row[x] = g;
-            row[5] = row[93] = (u16)(g - 0x0100);
+            for (int x = 5; x <= 93; x++) row[x] = c;
+            row[5] = row[93] = c;
         }
     }
     /* White, set or empty, like stock A B C (2026-11-16).
@@ -877,18 +923,6 @@ static const u8 MK_PAT[8][9] = {     /* bit 7 = left column (stock A B C) */
     { 0x38, 0x44, 0x82, 0x80, 0x80, 0x8E, 0x82, 0x46, 0x3A },
     { 0x42, 0x42, 0x42, 0x42, 0x7E, 0x42, 0x42, 0x42, 0x42 },
 };
-/* 2026-11-22 (user: "do A-C in different colours too and have a utility
- * setting for the colours"): UTILITY > HOT CUE COLORS, byte MSHCCOL
- * (MS + 0x7FB, tools/mysettings.py): 0 = 8 COLORS (every letter its own),
- * 1 = A-C STOCK (deck colour for A-C, own colours for D-H),
- * 2 = ALL STOCK (all eight in the deck's colour). Anything else = 0.
- * A green, B red, C blue, D orange, E cyan, F pink, G yellow, H lavender
- * (none is the 0xF81F key). */
-#ifndef MSHCCOL
-#error MSHCCOL
-#endif
-static const u16 MK_COL[8] = { 0x07E0, 0xF8C3, 0x4C9F, 0xFC60,
-                               0x07FF, 0xF8B6, 0xFFE0, 0xA41F };
 u32 hc_mkdraws;                       /* marker layers drawn (test/diag) */
 
 static int mk_col(u32 n, u32 len)     /* marker column of cue n, or -1 */
@@ -973,10 +1007,28 @@ void hc_hook(u32 dev, u32 req)
         hc_p1ok = 0;
         for (u32 i = 0; i < 3; i++) hc_p1used[i] = 0;
         hc_count = cue_count();
+        hc_trust = 0;
+    }
+    for (u32 k = 0; k < 3; k++) {       /* a load finished in this track */
+        u32 cur = R32(PADST + 4u * k);
+        if (cur == 1u && (hc_pprev[k] == 3u || hc_pprev[k] == 5u))
+            hc_trust |= (u8)(1u << k);
+        hc_pprev[k] = (u8)cur;
     }
     /* page 1 showing and nothing borrowed: the live slots are the deck's own
-     * A-C -- keep their bytes, and take D-H once the ctx agrees with them */
-    if (R8(HCPAGE) == 0 && !hc_borrow && !hc_held && !hc_restore) {
+     * A-C -- keep their bytes, and take D-H once the ctx agrees with them.
+     * 2026-11-24 (cable tester: "once D-H have been used, A-B-C are no
+     * longer coloured, and need a load again"; he changes page with the
+     * deck's own side switch): that switch moves HCPAGE without calling
+     * load_page(), and on the way back the live slots still hold D-F until
+     * the deck has finished restoring page 1. hc_pagewas says which page the
+     * pads really showed, so only save when the deck was already on page 1
+     * -- otherwise p1_save() overwrites the saved A-C bytes (and the marker
+     * colours read from them) with D-F's. The deck restores page 1 itself
+     * when its own switch is used, so skipping the save on the return flush
+     * is enough; the next flush sees hc_pagewas 0 and saves A-C again. */
+    if (R8(HCPAGE) == 0 && hc_pagewas == 0 &&
+        !hc_borrow && !hc_held && !hc_restore) {
         p1_save();
         capture();
     }

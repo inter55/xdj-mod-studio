@@ -1,3 +1,33 @@
+# XDJ Mod Studio v1.2.1
+
+Install the mods again after updating (cable, USB-stick file or a flash).
+A fix release for the 1.2 reports.
+
+- **Track filter: the right track loads.** With the filter on, the deck
+  loaded the track that sat at that position in the UNFILTERED list
+  ("xyz opened as abc"), and it stayed wrong after switching the filter
+  off. Fixed: the deck's own sort list now follows the filter and is put
+  back afterwards.
+- **QUANTIZE works in PERFORM again.** In BEAT JUMP, KEY SHIFT and STEMS
+  mode the pads took the whole row, so QUANTIZE and MEMORY/DELETE next to
+  it did nothing.
+- **Beat jump pads have their background on Windows.** If the first-run
+  setup could not open the PERFORM screen, it saved the wrong picture for
+  the pads; now it checks it and draws a plain pad instead. Do "Add
+  firmware" again, or just update: the check also runs at install time.
+- **Phase meter smooth when linked.** The linked deck's beats arrive with
+  a little jitter; the meter followed every bit of it. It now locks on.
+- **Stems only on your own deck.** A track the other deck played from your
+  stick over LINK could get your stem mute too. Only your own player's
+  audio is mixed now.
+- **Hot cues: going back to A-C no longer makes them slow again.** The
+  very first press of a cue the deck has not played yet still takes a
+  moment (the deck loads it once).
+
+Beat jump with QUANTIZE on waits for the next beat, so taps faster than
+one beat apart can be dropped; every size (1-64) jumps reliably with taps
+a beat apart (emulator, 7:35 track). Switch QUANTIZE off for instant jumps.
+
 # XDJ Mod Studio v1.2
 
 Install the mods again after updating (cable, USB-stick file or a flash).

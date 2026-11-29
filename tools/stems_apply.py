@@ -24,6 +24,7 @@ POLL = 0x08C1D56C            # player task's buffer-level poll (fast mute trigge
 POLL_ACC = 0x08BF2BCC        # its stock value: the host-port read accessor
 DIRECT = 0x08DDFFD4          # the media API's direct USB read slot (also fread)
 FREAD = 0x08C61A6C
+PREVIEW = 0x0BA3BCCC         # loaded track's overview data (boot: zeros)
 OUT = "build/stems"
 # 2026-11-16: three builds of the same module (STEMS_BUILD=name picks one;
 # an explicit SM_CFLAGS in the environment still wins):
@@ -44,7 +45,12 @@ OUT = "build/stems"
 #   deck's whole ~20 s buffer and cannot win.
 BUILDS = {"clean": "-DSM_AHEAD=340u", "stock": "-DSM_AHEAD=0u",
           "instant": "-DSM_AHEAD=340u -DSM_DR -DDR_FIRST=8u -DDR_PACE_MS=2u",
-          "fast": "-DSM_AHEAD=340u -DSM_DR -DDR_PACE_MS=2u -DDR_FIRST=40u"}
+          "fast": "-DSM_AHEAD=340u -DSM_DR -DDR_PACE_MS=2u -DDR_FIRST=40u",
+          # 2026-11-24 (1.3 candidate, deck-untested): the rewrite runs on the
+          # MEDIA task inside the read-ahead wait (no player-task poll hook),
+          # one block per turn + 1 ms yield, reads held until the pass is 1 s
+          # ahead (never below 300 blocks). Emulator: see STEMS_MUTE_LATENCY.md.
+          "media": "-DSM_AHEAD=340u -DSM_MEDIA -DSM_RDSUB -DPCN=8u -DDR_FIRST=8u -DDR_PACE_MS=0u"}
 
 
 def build():
@@ -104,14 +110,14 @@ def main():
         send(h, "$CDJ", 1.5)
         live = rd32(h, HOOK)
         print(f"audio read hook = {live:#x} (ours {entry:#x})")
-        poll = s["sm_poll_entry"]
+        poll = s.get("sm_poll_entry", 0)
 
         def arm_poll():
             """fast trigger: the poll pool -> sm_poll (only from stock).
             Only the instant build does anything there: the other builds
             leave the player task's poll untouched (2026-11-16)."""
-            if "sm_drblk" not in s:
-                return False
+            if "sm_drblk" not in s or "sm_poll_entry" not in s:
+                return False            # clean/stock, or media (no poll hook)
             pv = rd32(h, POLL)
             if pv == poll:
                 return True
@@ -127,7 +133,7 @@ def main():
             return True
 
         if arg == "--revert":
-            if rd32(h, POLL) == poll:
+            if poll and rd32(h, POLL) == poll:
                 lw(h, POLL, POLL_ACC)
                 if rd32(h, POLL) != POLL_ACC:
                     sys.exit("FAIL: poll pool not restored - REBOOT the deck")
@@ -161,6 +167,25 @@ def main():
         if fastload.arm_later():
             print("code complete - run again to arm (fresh short session)")
             return 0
+        # 2026-11-25 boot latch: remember the idle preview so a read that
+        # arrives before the first track load cannot adopt (one 32-B BR).
+        # Opt-in only: 2026-11-25 the emulator's first track load left the
+        # preview at zero, so this latch blocked all 699 reads (mute never
+        # armed). The boot race is covered by the module's server-task
+        # block; enable this only to test the preview signal on a deck.
+        if "sm_boot_hash" in s and os.environ.get("STEMS_BOOT_LATCH") == "1":
+            raw = bytes(br(h, PREVIEW, 32))
+            if len(raw) != 32:
+                sys.exit(f"FAIL: boot latch read {len(raw)}/32 B - not armed")
+            hh = 2166136261
+            for i in range(0, 32, 4):
+                hh = ((hh ^ int.from_bytes(raw[i:i + 4], "little")) * 16777619) & 0xFFFFFFFF
+            baddr = s["sm_boot_hash"]
+            lw(h, baddr, hh)
+            got = rd32(h, baddr)
+            if got != hh:
+                sys.exit(f"FAIL: boot latch {got:#x} != {hh:#x} - REBOOT the deck")
+            print(f"boot latch {hh:#x} (adoption waits for a track load)")
         lw(h, HOOK, entry)
         if rd32(h, HOOK) != entry:
             lw(h, HOOK, live)

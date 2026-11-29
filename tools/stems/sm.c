@@ -85,6 +85,11 @@ static u32 vwpos0, vwpos1;
 static uptr vwbuf0;
 static u32 vlast_fp, vlast_vs;
 static u32 cur_fp, valid, d_off, d_len, big, rel[4];
+/* trailer +36 bit0 (stems4.py, 2026-11-24): the file's mix is EXACTLY the sum
+ * of its four planes, so mix - stem is a clean mute. Files without it (the
+ * mix is the master; stems are louder/quieter and may sit samples off it)
+ * are only ever mixed as a sum of planes. */
+static u32 exact;
 static u8 trailer[128];
 static u8 tmp[MAXB];
 static s32 acc[MAXB / 2];
@@ -105,6 +110,14 @@ static s32 acc[MAXB / 2];
  * mute: short read-ahead only, heard ~3 s after the tap. -DSM_DR = the
  * instant rewrite on top (emulator 0.12 s / 0.84 s at deck speed), for deck
  * experiments while it is made cheaper. */
+/* 2026-11-24 (1.3 instant): -DSM_MEDIA = the rewrite runs on the MEDIA
+ * task, inside the short read-ahead's wait (throttle), not on the player
+ * task's poll. See the SM_MEDIA notes at throttle(). Implies SM_DR. */
+#ifdef SM_MEDIA
+#ifndef SM_DR
+#define SM_DR
+#endif
+#endif
 #ifndef SM_DR
 #define SM_NODR
 #endif
@@ -157,6 +170,7 @@ static void probe(u32 fp)
     u32 pos = POS(fp);
     cur_fp = fp;
     valid = 0;
+    exact = 0;
     dr_stock = 1;                       /* the ring is the deck's original mix */
     wpos0 = wpos1 = wbuf0 = 0;          /* new file: windows restart */
     vwpos0 = vwpos1 = vwbuf0 = 0;
@@ -170,6 +184,7 @@ static void probe(u32 fp)
         big = trailer[12];
         for (int k = 0; k < 4; k++) rel[k] = t[4 + k];
         valid = trailer[13] == 4 && d_len;
+        exact = trailer[36] & 1u;
         sm_files += valid;
     }
     sm_valid = valid;
@@ -214,6 +229,39 @@ static int mixb(u8 *out, u32 pos, u32 n, u32 mask, u32 fp, u8 *tmp, s32 *acc)
 static int mix(u8 *out, u32 pos, u32 n, u32 mask, u32 fp)
 {
     return mixb(out, pos, n, mask, fp, tmp, acc);
+}
+
+/* 2026-11-24 (-DSM_RDSUB, the instant build): out holds the FILE MIX just
+ * read. With exactly one stem muted, play (mix - that stem): one stick trip
+ * per chunk instead of three, so a muted read costs 3 trips per 9408 B, not
+ * 7 -- that time goes to the rewrite (same task). It is also exactly what the
+ * rewrite's one-plane path writes into the chip (stored mix - stem), so the
+ * blocks the rewrite reached and the blocks read after the tap are the same
+ * kind of mix. Differs from (sum of the other three) only by the separation
+ * residual (mix != sum of stems), which is far under a click. Every other
+ * mask: the summed planes as before (0 muted = plain, 4 = silence). */
+static int mix_rd(u8 *out, u32 pos, u32 n, u32 mask, u32 fp)
+{
+#ifdef SM_RDSUB
+    if (exact && mask && !(mask & (mask - 1u))) {
+        int k = 0;
+        while (!(mask & (1u << k))) k++;
+        if (((fseek_t)FSEEK3)(fp, (s32)(pos + rel[k]), 0) != 0 || rd(tmp, n, fp) != n)
+            return 0;
+        u32 ns = n >> 1;
+        const int lo = big ? 1 : 0;
+        u8 *o = out;
+        const u8 *q = tmp;
+        for (u32 i = 0; i < ns; i++, o += 2, q += 2) {
+            s32 v = (short)((o[!lo] << 8) | o[lo]) - (short)((q[!lo] << 8) | q[lo]);
+            if (v > 32767) v = 32767;
+            if (v < -32768) v = -32768;
+            o[!lo] = (u8)(v >> 8); o[lo] = (u8)v;
+        }
+        return 1;
+    }
+#endif
+    return mix(out, pos, n, mask, fp);
 }
 
 /* extend the re-mix window over a data read (file [pos,pos+n) -> ram buf);
@@ -414,6 +462,7 @@ static u32 dr_on, dr_mask, dr_next, dr_end, dr_ablk, dr_aslot = ~0u;
 #endif
 u32 sm_drbump, sm_drms, sm_drfade, sm_drlate, sm_drsub, sm_drsubf, sm_drchk;
 u32 sm_drbat, sm_drtot;                 /* batches run / ms spent in them (deck: average cost) */
+extern u32 sm_drminl;
 u32 sm_drpk;                            /* longest masked section, samples (2026-11-11) */
 u32 sm_drbase, sm_drmask, sm_drold;     /* the subtract-path decision */
 static u32 dr_old = ~0u, dr_fade, dr_lead = DR_LEAD;
@@ -448,13 +497,18 @@ static s32 dacc[DRN * BLKF * 2];        /* in another task than mix-on-read     
 #define POLL_BUDGET 1u               /* blocks per poll: ~4.5x play speed, keeps the player task light */
 typedef u32 (*acc_t)(u32, u32, u32, u32);
 u32 sm_polls, sm_parm;                 /* poll calls / rewrites started there */
-static u32 dfp[CLONE_SZ / 4], dfp_of;
+#ifndef SM_MEDIA
+static u32 dfp[CLONE_SZ / 4];
+#endif
+static u32 dfp_of;
 static u32 pmask_seen = ~0u;
 
 static void clone_fp(u32 fp)
 {
+#ifndef SM_MEDIA                        /* the media task reads with fp itself */
     for (u32 i = 0; i < CLONE_SZ / 4; i++)
         dfp[i] = R32(fp + 4 * i);
+#endif
     dfp_of = fp;
     pmask_seen = R8(PMASK) & 15;        /* the reads from here on use it */
 }
@@ -885,7 +939,13 @@ static void dr_run(u32 fp, u32 budget)
             for (u32 i = 0; i < BLKF * 2; i++) old[i] = (short)dacc[i];
     }
     int sub = 0, subk = 0;
-    if (dr_base_ok && !dr_fade && dr_mask && dr_old < 16u &&
+    /* 2026-11-24 deck (Get Lucky): never subtract from the FILE MIX (old
+     * mask 0). It is a louder master than the four stems (gain 1.10,
+     * ~-20 dB residual) and may sit some samples off them, so mix - drums
+     * left the drums in plus an inverted copy. Only a store this module
+     * wrote as a plane sum (old mask != 0), or a file flagged exact (its mix
+     * IS the plane sum), is subtracted from. */
+    if (dr_base_ok && !dr_fade && dr_mask && (dr_old || exact) && dr_old < 16u &&
         dr_next + n <= dr_sube) {           /* never where a new-mask read may reach */
         u32 one = dr_mask ^ dr_old;         /* exactly one stem changed? */
         if (one && !(one & (one - 1u))) {
@@ -930,6 +990,7 @@ static void dr_run(u32 fp, u32 budget)
             u32 p2 = play_blk(0);       /* where the chip plays NOW */
             if (p2 == ~0u) { sm_drbusy++; break; }
             if (dr_next < p2 + DR_SAFE) { sm_drlate++; break; }   /* too late: leave it */
+            if (dr_next - p2 < sm_drminl) sm_drminl = dr_next - p2;
             { u32 tp = R32(MSCLK);
               int okp = dr_put(dr_next, sl[i], dacc + i * BLKF * 2);
               sm_tput += R32(MSCLK) - tp;
@@ -945,7 +1006,7 @@ static void dr_run(u32 fp, u32 budget)
     rl_t = R32(MSCLK);                  /* pace from the END of the batch */
 }
 
-static void dr_step(u32 fp)
+__attribute__((unused)) static void dr_step(u32 fp)
 {
     dr_run(fp, DR_BUDGET);
 }
@@ -1034,7 +1095,9 @@ static void map_step(void)
 }
 #endif
 
-static void poll_step(void)
+static void dr_arm(u32 mask, u32 dr_mask_now);
+u32 sm_drminl;                  /* lowest lead (blocks ahead of playback) at a write this pass */
+__attribute__((unused)) static void poll_step(void)
 {
     if (!valid || dfp_of != cur_fp)
         return;
@@ -1052,6 +1115,18 @@ static void poll_step(void)
     return;
     {
 #endif
+        dr_arm(mask, dr_mask_now);
+    }
+#ifndef SM_MEDIA
+    if (dr_on)
+        dr_run((u32)(uptr)dfp, dr_next + 8u < dr_end ? DR_CATCH : DR_KEEP);
+#endif
+}
+
+/* a mask change: start a pass over the chip's buffered blocks */
+static void dr_arm(u32 mask, u32 dr_mask_now)
+{
+    {
         /* A fresh file's ring is the deck's original mix, so the first tap
          * can subtract one plane too. After any pass, only a completed pass
          * proves the store is one known mix. */
@@ -1077,11 +1152,11 @@ static void poll_step(void)
         sm_drend = dr_end;
         sm_parm++;
         cap_pslot();            /* diagnostic: what the chip has at PSLOT */
+        sm_drminl = ~0u;
     }
-    if (dr_on)
-        dr_run((u32)(uptr)dfp, dr_next + 8u < dr_end ? DR_CATCH : DR_KEEP);
 }
 
+#ifndef SM_MEDIA
 u32 sm_stack[8192 / 4] __attribute__((aligned(8)));   /* smhook.S */
 u32 sm_stack_busy;
 
@@ -1094,6 +1169,7 @@ u32 sm_poll(u32 a, u32 b, u32 c, u32 d)
 #endif
     return r;
 }
+#endif /* !SM_MEDIA */
 #endif
 
 #ifndef SM_NATIVE
@@ -1106,8 +1182,49 @@ u32 sm_poll(u32 a, u32 b, u32 c, u32 d)
  * non-stems file read 8 times in a row (that is the audio stream). Reads of
  * any other handle pass straight through and touch nothing. */
 #define PREVIEW 0x0BA3BCCCu
-u32 sm_switch, sm_foreign;              /* file switches / foreign reads */
+/* The tasker's current-task id byte (the byte its switch routine indexes the
+ * task table with: 0x08DFCEE8-0x08DFCF0A). Emulator: the deck's audio reader
+ * is task 90 for every media read (22/22), and the idle task is 65. The LINK
+ * file server runs in its own task, so its reads carry a different id. */
+#define TASK_CUR 0x0B0E5D5Cu
+u32 sm_switch, sm_foreign, sm_taskrej, sm_bootrej, sm_srvrej;
+u32 sm_curfp;                           /* the adopted handle (probe) */
+/* 2026-11-25 read probe: the last 32 reads of a handle that is not the
+ * player's, {task, fp, pos, n, why}. why: 1 not armed, 2 task rejected,
+ * 3 candidate pending, 4 ADOPTED (a steal if fp != the player's), 5 boot
+ * latch. tools/stems_probe.py prints it; empty when the player is alone. */
+u32 sm_rlog[32 * 5];
+u32 sm_rlogn;
+/* installer: FNV of the first 8 preview words at install time (32 B, one
+ * BR read). 0 = no latch (older installs / emulator tests). */
+u32 sm_boot_hash;
 static u32 trk_hash, armed = 1, cand_fp, cand_n, cand_st;
+static u32 player_task;                 /* task that owns the audio read */
+static u32 boot_hash(void)
+{
+    u32 h = 2166136261u;
+    for (u32 i = 0; i < 8; i++) h = (h ^ R32(PREVIEW + 4 * i)) * 16777619u;
+    return h;
+}
+/* Boot race: before the player has been seen, refuse a read from a task the
+ * firmware's own table names as a LINK-side service (NFSD 22, the TCP/UDP
+ * wrappers 84-86, Streamd 89, lnkmain/lnkfrm/lnktimer 92-94; docs/
+ * TASK_TABLE.md). Unknown ids are allowed, so a different firmware cannot
+ * lose the mute -- only the boot window stays open there. */
+static u32 server_task(u32 t)
+{
+    return t == 22u || (t >= 84u && t <= 86u) || t == 89u ||
+           (t >= 92u && t <= 94u);
+}
+static void rlog(u32 why, u32 fp, u32 pos, u32 n)
+{
+    u32 k = (sm_rlogn++ & 31u) * 5u;
+    sm_rlog[k] = (u32)R8(TASK_CUR);
+    sm_rlog[k + 1] = fp;
+    sm_rlog[k + 2] = pos;
+    sm_rlog[k + 3] = n;
+    sm_rlog[k + 4] = why;
+}
 static u32 preview_hash(void)
 {
     u32 h = 2166136261u;
@@ -1117,7 +1234,7 @@ static u32 preview_hash(void)
 
 /* 1 = fp is the deck's current track file (probed now if it just became
  * current), 0 = some other file: pass it through untouched */
-static int current_file(u32 fp)
+static int current_file(u32 fp, u32 n)
 {
     u32 h = preview_hash();
     if (h != trk_hash) {                /* a new track was loaded */
@@ -1129,6 +1246,32 @@ static int current_file(u32 fp)
         return 1;
     if (!armed) {
         sm_foreign++;
+        rlog(1, fp, POS(fp), n);
+        return 0;
+    }
+    /* 2026-11-25 boot latch: before the first track load the preview is the
+     * boot image, and a LINK read arriving first would adopt and lock the
+     * player out. Adoption waits until the preview has changed. */
+    if (!player_task && server_task(R8(TASK_CUR))) {
+        sm_srvrej++;
+        sm_foreign++;
+        rlog(6, fp, POS(fp), n);
+        return 0;
+    }
+    if (!player_task && sm_boot_hash && boot_hash() == sm_boot_hash) {
+        sm_bootrej++;
+        sm_foreign++;
+        rlog(5, fp, POS(fp), n);
+        return 0;
+    }
+    /* Scope adoption by READER, not by file: a handle read by another task
+     * (the LINK file server serving this stick to the peer deck) must never
+     * become the player's file -- it would get this deck's mask mixed into
+     * the peer's bytes and make the player's own reads foreign. */
+    if (player_task && R8(TASK_CUR) != player_task) {
+        sm_taskrej++;
+        sm_foreign++;
+        rlog(2, fp, POS(fp), n);
         return 0;
     }
     if (fp != cand_fp) {
@@ -1145,11 +1288,16 @@ static int current_file(u32 fp)
         dr_checked = 0;                 /* new file: do not subtract from old mixes */
         dr_miss = 0;
         dr_end = 0; dr_sube = 0;
+        if (!player_task)
+            player_task = R8(TASK_CUR);
+        sm_curfp = fp;
         armed = 0;
         sm_switch++;
+        rlog(4, fp, POS(fp), n);
         return 1;
     }
     sm_foreign++;
+    rlog(3, fp, POS(fp), n);
     return 0;
 }
 #endif
@@ -1279,7 +1427,37 @@ static u32 thr_lvl(void)
     return (lv >= 1u && lv < LVL_MAX) ? lv : ~0u;
 }
 
-static void throttle(u32 pos, u32 n)
+/* 2026-11-24 SM_MEDIA (1.3 instant). The 11-23 deck instant build crackled:
+ * the rewrite ran on the PLAYER task's poll, one block per poll (~8 ms apart
+ * on the deck) plus a pause, and playback (75 blocks/s) overtook it twice
+ * (drbump 2) -> old and new mix alternated = crackle. But with the level gate
+ * the MEDIA task (this one: the deck's file reads) spends most of its time
+ * asleep right here, waiting for the chip's buffer to drain. That idle time
+ * now does the rewrite:
+ *  - the mask is checked every turn of the wait (a tap is seen within ms);
+ *  - each turn rewrites one block, then yields DR_YIELD_MS so the rest of
+ *    the deck runs -- no waiting for a poll, no work on the player task;
+ *  - PRIORITY: while a pass runs the read stays held (rewriting) until the
+ *    chip is down to DR_FLOOR blocks, not SM_AHEAD: the deck then only reads
+ *    what playback uses (75 blocks/s) and every other ms of the media task
+ *    goes to the rewrite. (First version held only while the pass was < 1 s
+ *    ahead; at deck speed the reads that refilled 300 -> 340 then starved the
+ *    pass and playback caught it once -- emulator, slowed build.) The deck's
+ *    own ~240-block slowdown stays ~60 blocks away;
+ *  - the pass uses fp itself (same task as the deck's reads: no handle copy,
+ *    position saved/restored around every batch, as mix-on-read does).
+ * Counters: sm_drmed (blocks written from here), sm_drprio (turns a read was
+ * held only for priority), sm_drminl (smallest lead at a write: >= 2 and the
+ * pass was never caught), sm_drbump (must stay 0). */
+#ifndef DR_FLOOR
+#define DR_FLOOR    300u            /* ...but never let the chip fall under 4 s */
+#endif
+#ifndef DR_YIELD_MS
+#define DR_YIELD_MS 1u
+#endif
+u32 sm_drmed, sm_drprio;
+static u32 dr_stall;                    /* wait turns in a row without progress */
+static void throttle(u32 pos, u32 n, u32 fp)
 {
     u32 last = ~0u, lastlv = ~0u, t0 = R32(MSCLK_U), tl = t0, w = SM_AHEAD * BLKF * 4u;
     int held = 0;
@@ -1295,6 +1473,24 @@ static void throttle(u32 pos, u32 n)
             ok = p != ~0u && pos + n <= d_off + (p + SM_AHEAD) * BLKF * 4u;
             by = 2;
         }
+#ifdef SM_MEDIA
+        {
+            u32 mk = R8(PMASK) & 15;
+            if (mk != pmask_seen) {      /* a tap: start the pass now */
+                u32 was = pmask_seen;
+                pmask_seen = mk;
+                dr_arm(mk, was);
+                dr_stall = 0;
+            }
+            /* not while the pass is stuck (dr_stall: 8 turns without a block
+             * written -- it waits for a block or its successor still on the
+             * way to the chip, which arrives only if the deck keeps reading) */
+            if (ok && dr_on && dr_stall < 8u && pos + n - thr_run0 > w && lv != ~0u && lv >= DR_FLOOR) {
+                ok = 0;
+                sm_drprio++;
+            }
+        }
+#endif
         if (ok) {
             if (!held && p != ~0u && pos + n - thr_run0 > SM_AHEAD * BLKF * 4u) {
                 u32 fb = (pos + n - d_off) / (BLKF * 4u);
@@ -1316,6 +1512,19 @@ static void throttle(u32 pos, u32 n)
             held = 1; sm_thr++;
             if (by == 1) sm_lvlh++; else sm_posh++;
         }
+#ifdef SM_MEDIA
+        if (dr_on) {
+            u32 b0 = sm_drblk;
+            dr_run(fp, DRN);
+            sm_drmed += sm_drblk - b0;
+            dr_stall = sm_drblk != b0 ? 0 : dr_stall + 1u;
+#ifdef DR_SIMCOST                       /* EMULATOR ONLY: a deck-like cost per written block */
+            if (sm_drblk != b0) ((dly_t)DLY)(DR_SIMCOST);
+#endif
+            ((dly_t)DLY)(DR_YIELD_MS);
+            continue;
+        }
+#endif
         ((dly_t)DLY)(DLY_MS);
     }
     if (held) sm_thrms += R32(MSCLK_U) - t0;
@@ -1331,7 +1540,7 @@ u32 sm_fread(void *buf, u32 size, u32 count, u32 fp)
 {
     sm_calls++;
 #ifndef SM_NATIVE
-    if (!current_file(fp))
+    if (!current_file(fp, size * count))
         return ((fread_t)sm_prev)(buf, size, count, fp);
 #else
     if (fp != cur_fp)
@@ -1339,7 +1548,7 @@ u32 sm_fread(void *buf, u32 size, u32 count, u32 fp)
 #endif
 #ifndef SM_NATIVE
     if (valid && SM_AHEAD && size && count)
-        throttle(POS(fp), size * count);     /* mask read AFTER the wait */
+        throttle(POS(fp), size * count, fp);     /* mask read AFTER the wait */
 #endif
     u32 mask = R8(PMASK) & 15;
     u32 pos = POS(fp), n = size * count;
@@ -1372,7 +1581,7 @@ u32 sm_fread(void *buf, u32 size, u32 count, u32 fp)
             /* the decoded copy in the audio chip: from the playhead up to
              * what was read before this change (later reads get mixed).
              * Driven from sm_poll once that runs (fast trigger above). */
-#ifdef SM_NODR
+#if defined(SM_NODR) || defined(SM_MEDIA)
             if (0) {
 #else
             if (!sm_polls) {
@@ -1385,7 +1594,7 @@ u32 sm_fread(void *buf, u32 size, u32 count, u32 fp)
 #endif
         }
 #ifndef SM_NATIVE
-#ifndef SM_NODR
+#if !defined(SM_NODR) && !defined(SM_MEDIA)
         if (!sm_polls)
             dr_step(fp);            /* restores fp to pos */
 #endif
@@ -1431,7 +1640,7 @@ u32 sm_fread(void *buf, u32 size, u32 count, u32 fp)
         u32 m = b - a;
         if (m > MAXB) m = MAXB;
         m &= ~3u;
-        if (!m || !mix((u8 *)buf + (a - pos), a, m, mask, fp))
+        if (!m || !mix_rd((u8 *)buf + (a - pos), a, m, mask, fp))
             break;
         a += m;
     }

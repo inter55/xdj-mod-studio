@@ -575,6 +575,81 @@ struct trk { u32 dst, src, rows, n, perm; };
 static struct trk trk[NTRK];
 u32 tf_skips;
 
+/* 2026-11-29 (report: "track xyz opened as abc"): the deck LOADS from the
+ * DB result, not from the shown list: cursor i -> result rows[perm[i]]
+ * (perm = the result's u16 sort permutation at +0x34). Compacting only the
+ * shown rows made row i load the UNFILTERED row i. So the permutation is
+ * compacted the same way, and its original entries are kept here and put
+ * back before the deck copies from / into that result again (re-entering
+ * the list, BACK, a new query) -- the result stays full, as before. A list
+ * that cannot be handled this way (no permutation, counts differ, too long)
+ * is shown unfiltered (tf_unsafe counts it): never a wrong track. */
+#define PMAX 20000
+static unsigned short tf_perm[PMAX];
+static u8 tf_vis[(PMAX + 7) / 8];
+static u32 p_src, p_perm, p_rows, p_n;  /* whose order tf_perm holds */
+u32 tf_unsafe, tf_prest;
+/* Without a permutation (a result the deck saved back on BACK has none)
+ * the deck loads result rows[i] directly. Those rows are then reordered:
+ * kept rows first, the others after them (none lost); tf_perm[k] = the
+ * new place of row k. move(1) applies it, move(0) puts every row back. */
+static void row_cp(u32 d, u32 s)
+{
+    u32 w;
+    for (w = 0; w < 20; w += 4)
+        R32(d + w) = R32(s + w);
+}
+static void move(u32 rows, u32 n, int fwd)
+{
+    u32 a[5], b[5], s, k, w;
+    for (k = 0; k < (n + 7) / 8; k++)
+        tf_vis[k] = 0;
+    for (s = 0; s < n; s++) {
+        if ((tf_vis[s >> 3] >> (s & 7)) & 1)
+            continue;
+        k = s;
+        if (fwd) {                           /* row k goes to tf_perm[k] */
+            for (w = 0; w < 5; w++) a[w] = R32(rows + 20 * s + 4 * w);
+            do {
+                u32 t = tf_perm[k];
+                tf_vis[k >> 3] |= 1u << (k & 7);
+                for (w = 0; w < 5; w++) {
+                    b[w] = R32(rows + 20 * t + 4 * w);
+                    R32(rows + 20 * t + 4 * w) = a[w];
+                    a[w] = b[w];
+                }
+                k = t;
+            } while (k != s);
+        } else {                             /* row at tf_perm[k] -> k */
+            for (w = 0; w < 5; w++) a[w] = R32(rows + 20 * s + 4 * w);
+            for (;;) {
+                u32 t = tf_perm[k];
+                tf_vis[k >> 3] |= 1u << (k & 7);
+                if (t == s) {
+                    for (w = 0; w < 5; w++) R32(rows + 20 * k + 4 * w) = a[w];
+                    break;
+                }
+                row_cp(rows + 20 * k, rows + 20 * t);
+                k = t;
+            }
+        }
+    }
+}
+static void perm_restore(void)
+{
+    if (p_src && R32(p_src + 0x34) == p_perm && R16(p_src + 2) == p_n &&
+        R32(p_src + 0x4C) == p_rows) {
+        u32 i;
+        if (p_perm)
+            for (i = 0; i < p_n; i++)
+                R16(p_perm + 2 * i) = tf_perm[i];
+        else
+            move(p_rows, p_n, 0);
+        tf_prest++;
+    }
+    p_src = 0;
+}
+
 static struct trk *tracked(u32 dst)
 {
     int i;
@@ -589,6 +664,8 @@ int tf_copy(u32 dst, u32 src)
 {
     if (!tf_sane())                      /* stock routine: tf_prev is state too */
         return ((copy_t)STOCK_COPY)(dst, src);
+    if (p_src && (dst == p_src || src == p_src))
+        perm_restore();                      /* the result is full again */
     struct trk *t = tracked(src);
     if (t && t->src == dst && R32(dst + 0x4C) == t->rows && R16(dst + 2) == t->n
         && R32(dst + 0x34) == t->perm) {
@@ -632,6 +709,20 @@ int tf_copy(u32 dst, u32 src)
 #ifdef TF_PROBE
     if (!tf_pbn) { probe(T_SMT, I_SMTC, 32); probe(T_SMT, I_SMTC, 33); probe(T_MT, I_MT, 1); probe(T_MT, I_MT, 2360286408u); }
 #endif
+    u32 perm = R32(src + 0x34), srows = R32(src + 0x4C);
+    if (filt && (src == dst || R16(src + 2) != n || n > PMAX ||
+                 srows < 0x08000000u || srows >= 0x10000000u || srows == rows)) {
+        filt = 0;                            /* cannot keep load in step */
+        tf_unsafe++;
+    }
+    if (filt) {
+        if (p_src)
+            perm_restore();
+        if (perm)
+            for (i = 0; i < n; i++)
+                tf_perm[i] = R16(perm + 2 * i);
+        p_src = src; p_perm = perm; p_rows = srows; p_n = n;
+    }
     int any = 0;
     for (i = 0; i < n; i++) {
         u32 r = rows + 20 * i, a, tb;
@@ -645,14 +736,24 @@ int tf_copy(u32 dst, u32 src)
             }
             na++;
         }
+        if (filt && !perm)
+            tf_perm[i] = (unsigned short)k;  /* 1 kept (places set below) */
         if (!k)
             continue;
         if (j != i) {
             u32 d = rows + 20 * j, w;
             for (w = 0; w < 20; w += 4)
                 R32(d + w) = R32(r + w);
+            if (filt && perm)
+                R16(perm + 2 * j) = tf_perm[i];
         }
         j++;
+    }
+    if (filt && !perm) {                     /* result rows: kept first */
+        u32 kk = 0, dd = j;                  /* (dst row i was src row i:  */
+        for (i = 0; i < n; i++)              /*  equal counts, no sort)    */
+            tf_perm[i] = (unsigned short)(tf_perm[i] ? kk++ : dd++);
+        move(srows, n, 1);
     }
     if (!any)
         return ret;

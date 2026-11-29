@@ -65,7 +65,10 @@ try:
     print(f"stems build on the deck: {path}")
     rd = lambda n: u32(syms[n]) if n in syms else None
     base = {k: rd("sm_" + k) for k in ("calls", "hits", "files", "valid", "maxn", "lastn",
-                                       "lastpos", "remix", "remixb")}
+                                       "lastpos", "remix", "remixb",
+                                       "switch", "foreign", "taskrej", "bootrej",
+                                       "srvrej",
+                                       "curfp", "boot_hash")}
     fast = {k: rd("sm_" + k) for k in ("polls", "parm", "drblk", "drscan", "drskip", "drbusy",
                                        "drnoslot", "drwfail", "hpibusy", "dranc", "drbump", "drms", "drfade", "drlate", "drsub", "drsubf", "drchk", "drbat", "drtot", "drpk", "drlastp", "drlastb",
                                        "drcal", "calp", "cals", "drps", "drlab0")}
@@ -79,6 +82,15 @@ try:
         print(f"  rewrite cost: {fast['drbat']} batches, {fast['drtot']} ms in them "
               f"(average {fast['drtot'] / fast['drbat']:.1f} ms, longest {fast['drms']} ms), "
               f"longest masked section {fast.get('drpk', '-')} samples")
+    # 2026-11-24 instant (SM_MEDIA build): the rewrite runs in the read wait
+    med = {k: rd("sm_" + k) for k in ("drmed", "drprio", "drminl", "drend")}
+    if med.get("drmed") is not None:
+        ml = med["drminl"]
+        print(f"  INSTANT verdict: {med['drmed']} blocks rewritten from the read wait, "
+              f"{med['drprio']} priority holds, closest the playhead came: "
+              f"{'-' if ml in (None, 0xFFFFFFFF) else ml} blocks, overtaken {fast.get('drbump')} "
+              f"(want overtaken 0 and closest >= 2; finish block {med['drend']}, "
+              f"last written {fast.get('drlastb')})")
     tm = {k: rd("sm_" + k) for k in ("tget", "tusb", "tput", "tn")}
     if tm.get("tn"):
         n = tm["tn"]
@@ -105,6 +117,19 @@ try:
             print(f"            holds: chip buffer {fed.get('lvlh') or 0}, "
                   f"position fallback {fed.get('posh') or 0} (fallback > 0 = the level word "
                   f"was unreadable or implausible on this deck)")
+    if "sm_rlog" in syms:
+        tot = rd("sm_rlogn") or 0
+        why = {1: "not armed", 2: "TASK REJECTED", 3: "candidate",
+               4: "ADOPTED", 5: "boot latch", 6: "SERVER TASK (boot)"}
+        print(f"  foreign reads: {tot} (cur_fp {rd('sm_curfp') and hex(rd('sm_curfp'))}, "
+              f"boot latch {rd('sm_boot_hash') and hex(rd('sm_boot_hash'))}, "
+              f"blocked by it {rd('sm_bootrej')})")
+        for k in range(max(0, tot - 32), tot):
+            e = syms["sm_rlog"] + (k % 32) * 20
+            t, fp, pos, ln = (u32(e + 4 * i) for i in range(4))
+            w = u32(e + 16)
+            print(f"    {k:>4}: task {t:3d}  fp {fp:#010x}  pos {pos:<9} n {ln:<6} "
+                  f"{why.get(w, w)}")
     print("  pool", hex(pool), "direct", hex(u32(0x08DDFFD4)))
 finally:
     h.close()

@@ -127,7 +127,7 @@ int pm_dy;                       /* 0 main screen, -103 on PERFORM: kept in
 
 /* ---- master (linked deck) tap ----
  * The link-state RAM carries a beat-in-bar byte per player: 0x0A8D042E and
- * 0x0A8BE662 (2026-10-31, docs/DECK_SESSION_2026-10-31.md: link_beat_search
+ * 0x0A8BE662 (2026-10-31, link_beat_search
  * with THIS deck paused found both cycling 1..4 -- "one own / one linked
  * deck"). They only agree while the two players sit on the same bar, so the
  * first build's `a != b -> return` left the orange row empty on the deck
@@ -159,18 +159,37 @@ typedef struct {
     u32 pos;                     /* monotonic beat count (per change) */
     u32 t;                       /* SYS_MS of the last accepted change */
     u32 p;                       /* smoothed period (ms); 0 = unknown */
+    u32 a;                       /* smoothed beat time (ms) the row draws on */
+    u32 own;                     /* changes in a row that matched OUR bar */
+    u32 lock;                    /* changes counted towards a lock (5 = locked) */
+    u32 s0;                      /* SYS_MS where that count started */
+    u32 miss;                    /* stray changes in a row while locked */
 } mtap;
 static mtap mt[2];               /* one tap per link mirror */
 static u32 m_sel;                /* the mirror the orange row follows */
 u32 pm_mtap;                     /* accepted changes, both taps (diag) */
 u32 pm_msel;                     /* the tap the row follows (diag) */
 
-static void tap_one(mtap *m, u32 v, u32 ms)
+/* 2026-11-24 report (1.2, stick loader): "Phase meter 1 is choppy and
+ * stuttering when linked". Two causes, both fixed here:
+ *  1. the row was anchored on the RAW time we saw each bar change. That time
+ *     carries the link's delivery jitter and our own frame rate, so every
+ *     beat the whole ruler snapped by tens of ms (several px). It now draws
+ *     on a smoothed beat time `a`: each change moves it a quarter of the way
+ *     to the observed time (a phase-locked loop), a big error (a jump or a
+ *     new track) snaps.
+ *  2. with both players playing, the two mirrors (one per player) are both
+ *     fresh and "newest wins" flipped the row between them every beat. A
+ *     mirror whose changes keep matching THIS deck's own bar (while this deck
+ *     plays) is our own and never chosen while another fresh one exists, and
+ *     the choice is sticky: it only moves when the chosen tap goes quiet. */
+u32 pm_mrelock;                  /* loop lost and relocked (diag) */
+static void tap_one(mtap *m, u32 v, u32 ms, u32 ownbar)
 {
     if (v < 1 || v > 4) return;                  /* mid-write / not live */
     if (!m->prev) {                              /* first sighting */
         m->prev = m->bar = v;
-        m->t = ms;
+        m->t = m->a = ms;
         return;
     }
     if (v == m->prev) return;
@@ -180,8 +199,38 @@ static void tap_one(mtap *m, u32 v, u32 ms)
     m->t = ms;
     m->pos++;
     pm_mtap++;
-    if (d > 150 && d < MST_MAXP)                 /* one plausible period */
-        m->p = m->p ? (m->p * 3 + d) / 4 : d;    /* EMA, ~4 beats settle */
+    if (ownbar && ownbar == v) { if (m->own < 8) m->own++; }
+    else m->own = 0;
+    if (m->lock < 5) {                           /* not locked yet */
+        if (!m->lock || d <= 150 || d >= MST_MAXP) {
+            m->s0 = ms;                          /* (re)start the count */
+            m->lock = 1;
+        } else {
+            m->lock++;                           /* average over the span: */
+            m->p = (ms - m->s0) / (m->lock - 1); /* jitter / beats, no EMA */
+        }
+        if (m->p) m->a = ms;
+        return;
+    }
+    /* locked: nearest predicted beat to this change; the beat time moves a
+     * quarter and the period a sixteenth of the error (2nd-order loop). One
+     * stray change is ignored; two in a row = the master really jumped. */
+    int p = (int)m->p, e = (int)(ms - m->a);
+    int n = (e + p / 2) / p;
+    if (n < 1) n = 1;
+    int err = e - n * p;
+    if (err > p / 3 || err < -(p / 3) || n > 4) {
+        if (++m->miss < 2) return;
+        m->miss = 0;
+        m->a = m->s0 = ms;                       /* jump / new track: relock */
+        m->lock = 1;
+        pm_mrelock++;
+        return;
+    }
+    m->miss = 0;
+    m->a = m->a + (u32)(n * p) + (u32)(err / 4);
+    p += err / (16 * n);
+    if (p > 150 && p < (int)MST_MAXP) m->p = (u32)p;
 }
 
 /* a tap that changed within the last 4 periods is the one that is playing */
@@ -190,15 +239,24 @@ static int fresh(const mtap *m, u32 ms)
     return m->p && (int)(ms - m->t) < (int)(4 * m->p + 500);
 }
 
-static void tap_master(u32 ms)
+u32 pm_mflip;                    /* selection changes (diag) */
+static void tap_master(u32 ms, u32 ownbar)
 {
-    tap_one(&mt[0], R8(UNCACHED(MST_BAR)), ms);
-    tap_one(&mt[1], R8(UNCACHED(MST_BAR2)), ms);
-    int f0 = fresh(&mt[0], ms), f1 = fresh(&mt[1], ms);
-    if (f0 && f1)
-        m_sel = (int)(mt[0].t - mt[1].t) >= 0 ? 0 : 1;
-    else if (f0) m_sel = 0;
-    else if (f1) m_sel = 1;                      /* neither: hold, freeze */
+    tap_one(&mt[0], R8(UNCACHED(MST_BAR)), ms, ownbar);
+    tap_one(&mt[1], R8(UNCACHED(MST_BAR2)), ms, ownbar);
+    int c0 = fresh(&mt[0], ms) && mt[0].own < 3;
+    int c1 = fresh(&mt[1], ms) && mt[1].own < 3;
+    if (!c0 && !c1) {                            /* only our own (or none) */
+        c0 = fresh(&mt[0], ms);
+        c1 = fresh(&mt[1], ms);
+    }
+    u32 sel = m_sel;
+    if (sel == 0 ? !c0 : !c1) {                  /* sticky: move only when */
+        if (c0) sel = 0;                         /* the chosen one is out */
+        else if (c1) sel = 1;                    /* neither: hold, freeze */
+    }
+    if (sel != m_sel) pm_mflip++;
+    m_sel = sel;
     pm_msel = m_sel;
 }
 
@@ -209,10 +267,10 @@ static void draw_master(u16 *lay, int stride, int ms, u16 tick)
     /* frozen when the master stopped (byte quiet > 1 period): read "now"
      * as last-change + 1 period so the ruler holds its position */
     int now = ms;
-    int lim = (int)(m->t + m->p + m->p / 2);
+    int lim = (int)(m->a + m->p + m->p / 2);
     if (now > lim) now = lim;
     for (int k = -4; k <= 4; k++) {
-        int t = (int)(m->t + (u32)(k * (int)m->p));
+        int t = (int)(m->a + (u32)(k * (int)m->p));
         int x = CX + (t - now) * (int)(X1 - X0) / (8 * (int)m->p);
         int bi = (int)(m->bar - 1) + k;
         bi %= 4;
@@ -360,7 +418,12 @@ void pm_draw(u16 *lay, int stride)
     u16 now = L ? flip(C_WH) : C_WH;
     if (pm_n) i = beat_at(ms, &frac);
     u32 sms = R32(SYS_MS);                      /* free-running 1 ms */
-    tap_master(sms);
+    /* our own bar, only while THIS deck's position moves (own-mirror test) */
+    static u32 lastpos;
+    u32 rawpos = R32(UNCACHED(POSL));
+    u32 ownbar = (i >= 0 && rawpos != lastpos) ? pm_bar[i] : 0;
+    lastpos = rawpos;
+    tap_master(sms, ownbar);
     for (int y = TOPY; y <= BOTY; y++)
         for (int x = X0 - 2; x <= X1 + 2; x++) put(lay, stride, x, y, bg);
     for (int x = X0; x <= X1; x++) {

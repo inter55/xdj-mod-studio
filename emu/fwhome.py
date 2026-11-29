@@ -56,6 +56,33 @@ DIGIT_Y, DIGIT_H, DIGIT_W = 154, 53, 79
 PERFORM_TAP = (709, 37)
 
 
+def pad_edges_ok(a):
+    """True when pad art really is the stock pad (dark grey-blue, no black).
+    2026-11-29 (Windows report: beat jump numbers without a pad
+    background): if first-run setup could not open PERFORM it cut the art
+    from another screen."""
+    import numpy as np
+    a = np.asarray(a, dtype=np.uint32)
+    if a.shape != (63, 22):
+        return False
+    r, g, b = a >> 11, (a >> 5) & 63, a & 31
+    dark = (r <= 12) & (g <= 24) & (b <= 16)
+    return bool(dark.mean() >= 0.9 and (a != 0).mean() >= 0.8)
+
+
+def synth_pad_edges():
+    """A plain pad (our own pattern, no firmware pixels): border column
+    each side, two-tone dither inside, darker top and bottom rows."""
+    import numpy as np
+    a = np.empty((63, 22), np.uint16)
+    for y in range(63):
+        for x in range(22):
+            a[y, x] = 0x29C9 if (x + y) & 1 else 0x21A9
+    a[:, 0] = a[:, 21] = 0x3A4C
+    a[0, :] = a[62, :] = 0x2188
+    return a
+
+
 def home():
     from .paths import app_support_dir
     d = os.environ.get("XDJ_FW_DIR") or os.path.join(app_support_dir(),
@@ -211,6 +238,9 @@ def setup(upd, progress=lambda f, note: None, steps=None):
     np.savez_compressed(os.path.join(d, "screens.npz"), main=main_fb, perform=perf_fb)
     y0, y1 = EDGE_ROWS
     edges = np.hstack([perf_fb[y0:y1, a:b] for a, b in EDGE_COLS])
+    if not pad_edges_ok(edges):
+        print("fwhome: pad art not found on screen; using a plain pad")
+        edges = synth_pad_edges()
     np.save(os.path.join(d, "pad_edges.npy"), edges.astype(np.uint16))
     np.savez_compressed(os.path.join(d, "pad_digits.npz"), **{
         k: perf_fb[DIGIT_Y:DIGIT_Y + DIGIT_H, x:x + DIGIT_W].astype(np.uint16)

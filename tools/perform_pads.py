@@ -269,6 +269,8 @@ MKC = (TAB_X, TAB_Y[2])
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from emu import fwhome as _FWH                       # noqa: E402
 PADART_DATA = np.load(_FWH.path("pad_edges.npy"))    # from the user's firmware
+if not _FWH.pad_edges_ok(PADART_DATA):               # a bad capture (setup
+    PADART_DATA = _FWH.synth_pad_edges()             # never saw PERFORM)
 K_Y, K_H = 12, 50
 K_BOX = ((100, 36), (140, 76), (220, 36))    # [-] name [+]
 WHITE, ORANGE, DIM, KFILL, KEDGE, KPRESS = \
@@ -636,6 +638,11 @@ pht3a:
   rts
   mov #43,r0
 phrow:                      ; BEAT JUMP mode: the whole hot-cue row is ours
+  mov r5,r0                 ; 2026-11-29: only x 114..619 -- QUANTIZE and
+  add #-114,r0              ; MEMORY/DELETE sit right of the row (zones 20,
+  mov.l @({GATEW:#x},pc),r1 ; 17 at x 642/715) and were swallowed (report)
+  cmp/hs r1,r0
+  bt phk
   mov.l @({PST:#x},pc),r1
   mov.b @(2,r1),r0
   tst r0,r0

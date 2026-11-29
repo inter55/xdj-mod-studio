@@ -1,3 +1,18 @@
+# XDJ Mod Studio v1.2.2
+
+Install the mods again after updating (cable, USB-stick file or a flash).
+
+- **Colour waveforms over Pro DJ Link.** A deck that loads its track from
+  the other deck's stick now shows that track's RGB / 3-BAND colours (it
+  reads the colour data from the other deck's stick). On the deck with the
+  stick, SEARCH or BROWSE can no longer leave another track's colours on
+  the loaded track. Installed automatically with RGB / 3-BAND, by cable and
+  in the USB-stick file. Contributed by paulposada (PR #18), thank you!
+  USB-stick file: the deck without a stick picks up the mods when your
+  stick goes in once after power-on; you can take it out again after.
+- New, so tested in the emulator only so far (no real two-deck LINK
+  test of this exact build yet). If a LINK track stays blue, tell us.
+
 # XDJ Mod Studio v1.2.1
 
 Install the mods again after updating (cable, USB-stick file or a flash).

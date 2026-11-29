@@ -95,7 +95,7 @@ UIHTML = os.path.join(BUNDLE, "studio", "ui.html") if FROZEN else os.path.join(H
 
 APP_SUPPORT = app_support_dir()
 # the app's own release number (GitHub release tag v<APP_VERSION>)
-APP_VERSION = "1.2.1"
+APP_VERSION = "1.2.2"
 RELEASES_API = "https://api.github.com/repos/inter55/xdj-mod-studio/releases/latest"
 RELEASES_PAGE = "https://github.com/inter55/xdj-mod-studio/releases/latest"
 SETTINGS = os.path.join(APP_SUPPORT, "studio.json")
@@ -1695,6 +1695,7 @@ INSTALL_STEPS = [          # sessions per step (mock-deck measured 2026-10-12)
     ("2b", "Safety check of the mod area", 1),
     ("4/5", "Eject the USB stick from the deck now", 1),
     ("5/5", "Centre waveform", 1),
+    ("5c", "Colour waveforms over LINK", 1),
     ("5b", "Key & stem switching", 1),
     ("5u", "UTILITY rows", 1),
     ("5d", "PERFORM pads", 1),

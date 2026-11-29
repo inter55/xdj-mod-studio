@@ -38,6 +38,11 @@ VENDOR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))
 # vendor/hid in front of it: doing that made tools/stick_pack.py record (and
 # mock_install.py) report "deck not found over USB" while a real-hid module
 # was what they had actually imported.
+# Windows source checkout (PR #18): Python >= 3.8 ignores PATH / the venv
+# folder for ctypes DLL loads; a hidapi.dll dropped in vendor/ (the app
+# ships one in _internal/) is found once vendor/ is a registered DLL dir.
+if os.name == "nt" and os.path.isfile(os.path.join(VENDOR, "hidapi.dll")):
+    os.add_dll_directory(VENDOR)
 if (not os.environ.get("XDJ_MOCK_SOCK")
         and os.path.isdir(os.path.join(VENDOR, "hid"))
         and VENDOR not in sys.path):

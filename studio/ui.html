@@ -1119,7 +1119,7 @@ $('#deckgo').onclick = async () => {
   if (tfilter) parts.push('track filter');
   if (flac) parts.push(opus ? 'FLAC & Opus playback' : 'FLAC playback');
   // same session plan as the server (studio/app.py INSTALL_STEPS, ~50 s each)
-  const mins = Math.round(((ST.surveyed ? 1 : 5) + 3 + 1 + 1 + 1 + 1 + 2 + (pads ? (stems ? 3 : 2) : 0) + (themes ? 4 : 0) + (liveks ? 2 : 0) + (touchfx ? 4 : 0) + (phase ? 3 : 0) + (tfilter ? 2 : 0) + (flac ? (opus ? 5 : 2) : 0)) * 70 / 60);
+  const mins = Math.round(((ST.surveyed ? 1 : 5) + 3 + 1 + 1 + 1 + 1 + 1 + 2 + (pads ? (stems ? 3 : 2) : 0) + (themes ? 4 : 0) + (liveks ? 2 : 0) + (touchfx ? 4 : 0) + (phase ? 3 : 0) + (tfilter ? 2 : 0) + (flac ? (opus ? 5 : 2) : 0)) * 70 / 60);
   if (await ask('Install mods on the deck?',
     `${parts.join(' · ')}. It takes about ${mins} minutes, plus the moment you eject the stick when asked. Keep the USB stick out of the deck until the log asks for it. Nothing is written to the deck, so when it finishes the mods are in its memory: LEAVE THE DECK SWITCHED ON — switching it off returns it to stock.`, 'Install'))
     api('/api/deck/install', {mode: wave, pads, themes, liveks, touchfx, stems, phase, flac, opus, tfilter}).then(r => r && watch());

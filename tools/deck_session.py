@@ -12,6 +12,9 @@ RAM-only; a power-cycle always returns the deck to stock):
   5. RGB centre waveform            (tools/rgb_detail_apply.py, re-run
                                      until PASS; refuses if a track is
                                      loaded)
+  5c colour waveforms over LINK  (tools/linkrgb_apply.py: fetches a LINK
+                                     track's colours from the other deck's
+                                     stick; skipped with --no-linkrgb / blue)
   5b stems version switching (tools/vredirect_apply.py, same gate)
   (5c MY SETTINGS rows: retired in 1.0, UTILITY has them all)
   .. (old)                          (tools/mysettings_apply.py, same gate:
@@ -163,6 +166,8 @@ def main():
                     help="FLAC only in 5h (no Ogg Opus decoder): much shorter")
     ap.add_argument("--no-flac", action="store_true",
                     help="skip 5h (FLAC playback)")
+    ap.add_argument("--no-linkrgb", action="store_true",
+                    help="skip 5c: colour waveforms on a deck that loads over LINK")
     ap.add_argument("--no-themes", action="store_true",
                     help="skip 5e (on-deck theme switching)")
     ap.add_argument("--brake", type=float, default=0,
@@ -284,6 +289,17 @@ def main():
         r = until_pass(["tools/rgb_detail_apply.py"], "centre")
         if r is not True:
             sys.exit("STOP: centre install failed - switch the deck off and on, then install again (once).")
+    if a.no_linkrgb or a.mode == "blue":
+        print("5c  colour waveforms over LINK skipped")
+    else:
+        # 2026-11-29 (PR #18, paulposada): a deck that loads its track over
+        # Pro DJ Link fetches that track's colour sections from the other
+        # deck's stick; also keeps SEARCH/BROWSE from ever showing another
+        # track's colours on the deck with the stick. Needs 2/5 + 5/5.
+        print("5c  colour waveforms over Pro DJ Link")
+        r = until_pass(["tools/linkrgb_apply.py"], "link colours")
+        if r is not True:
+            sys.exit("STOP: LINK colour install failed - switch the deck off and on, then install again (once).")
     print("5b  stems version switching (per-stem deck file) -- always on")
     r = until_pass(["tools/vredirect_apply.py"], "versions")
     if r is not True:

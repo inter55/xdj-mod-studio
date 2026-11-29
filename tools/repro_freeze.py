@@ -39,7 +39,7 @@ def install(m, parts):
     import perform_pads as PP
     import theme_switch as TS
     if "core" in parts:
-        parts |= {"ov", "centre", "vr", "ms"}
+        parts |= {"ov", "centre", "vr", "ms", "link"}
     if "ov" in parts:
         for a, b in RO.plan(RO.MODES[WMODE])[1]:
             mem.w8(a, b)
@@ -54,6 +54,23 @@ def install(m, parts):
             for o, v in ((0, 0), (4, RD.TAG_PWV7), (8, len(sec)), (12, 0x0F100000)):
                 mem.w32(ix + 4 + 16 * n + o, v)
             mem.w32(ix, n + 1)
+    if "link" in parts and "ov" in parts and "centre" in parts:
+        # 5c colour over LINK: same bytes + hooks as tools/linkrgb_apply.py
+        import linkrgb as LR
+        code, ent = LR.build()
+        for a in range(LR.LBASE, LR.DATA_END, 4):
+            mem.w32(a, 0)
+        for i, b in enumerate(code):
+            mem.w8(LR.LBASE + i, b)
+        for a, b in LR.data_init():
+            for i, x in enumerate(b):
+                mem.w8(a + i, x)
+        mem.w32(LR.overview_pool_word(WMODE), ent["snap"])
+        mem.w32(LR.CENTRE_POOL, ent["lcol"])
+        for i, (p_, _, _) in enumerate(LR.READ_HOOKS):
+            mem.w32(p_, ent[f"lrs{i}"])
+        mem.w32(LR.POOL_OPEN, ent["lopen"])
+        mem.w32(LR.V["EN"], 3)
     if "vr" in parts:
         for a, b in VR.plan():
             mem.w8(a, b)

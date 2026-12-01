@@ -95,7 +95,7 @@ UIHTML = os.path.join(BUNDLE, "studio", "ui.html") if FROZEN else os.path.join(H
 
 APP_SUPPORT = app_support_dir()
 # the app's own release number (GitHub release tag v<APP_VERSION>)
-APP_VERSION = "1.2.2"
+APP_VERSION = "1.3"
 RELEASES_API = "https://api.github.com/repos/inter55/xdj-mod-studio/releases/latest"
 RELEASES_PAGE = "https://github.com/inter55/xdj-mod-studio/releases/latest"
 SETTINGS = os.path.join(APP_SUPPORT, "studio.json")
@@ -414,7 +414,8 @@ def _scan(stick):
             sz = 0
         if is_stems_file(p):
             stemsfiles.append({"path": os.path.relpath(p, stick),
-                               "mb": round(sz / 1e6, 1)})
+                               "mb": round(sz / 1e6, 1),
+                               "exact": stems_exact(p)})
         elif is_version_file(p):
             vers.append({"path": os.path.relpath(p, stick),
                          "names": version_names(p), "mb": round(sz / 1e6, 1)})
@@ -454,6 +455,37 @@ def is_stems_file(p):
             return f.read(4) == b"XST4"
     except OSError:
         return False
+
+
+def stems_exact(p):
+    """1.3: trailer +36 bit0 = the mix is exactly the sum of the stems, which
+    the deck's instant mute needs (tools/stems4.py; older files are mixed
+    the slow, safe way until repaired)."""
+    try:
+        with open(p, "rb") as f:
+            f.seek(-128 + 36, 2)
+            return bool(f.read(1)[0] & 1)
+    except (OSError, IndexError):
+        return False
+
+
+def j_stems_repair(log, prog, paths):
+    """Line older STEMS files up with their mix and set the exact flag
+    (stems4.py realign, in place, same size) so the instant mute uses them."""
+    stick = settings().get("stick") or ""
+    todo = [p for p in paths if p and os.path.isfile(os.path.join(stick, p))]
+    if not todo:
+        raise RuntimeError("no stems files to repair")
+    bad = 0
+    for i, rel in enumerate(todo):
+        prog(i / len(todo), f"Repairing {os.path.basename(rel)}")
+        rc, _ = run_tool(log, ["tools/stems4.py", "realign", os.path.join(stick, rel)])
+        bad += 1 if rc else 0
+    _SCAN.clear()                       # the list re-reads the flags
+    if bad:
+        raise RuntimeError(f"{bad} of {len(todo)} files could not be repaired -- see the log")
+    log(f"{len(todo)} stems file(s) repaired: they now mute instantly on the deck.")
+    prog(1.0, "Stems files repaired")
 
 
 def version_names(p):
@@ -2726,6 +2758,9 @@ class H(BaseHTTPRequestHandler):
                                              j_stems, b["audio"], [],
                                              b.get("quality", "opus"),
                                              b.get("replace", True) is not False)})
+            if p == "/api/stems/repair":
+                return self.send({"job": job("Repair stems files", j_stems_repair,
+                                             list(b.get("paths") or []))})
             if p == "/api/filter/playlists":
                 opts = {k: str(b.get(k) or "").strip() for k in
                         ("bpm", "key", "colour", "genre", "search", "name",

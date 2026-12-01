@@ -32,10 +32,10 @@
  *   - MODS are on and PM_MODE == 1,
  *   - the meter is actually visible (stock box border pixel, or our own
  *     sentinel pixel) -> an open Browse list / popup is never painted over.
- * Data (see CLAUDE.md §65): beat grid = ANLZ ctx [0x09826BE4] + 0xD7C
- * ("PQTZ", count @+0x14, ptr @+0x18; LE {u16 beat-in-bar, u16 bpm*100,
- * u32 ms}), snapshotted when the loaded track changes (browsing reuses
- * the ctx); position = [0x0C0E6D18] (POSL, 150 Hz -- the time digits'
+ * Data: beat grid = the player's own table for the loaded track
+ * (0x0BA3C05C count, 0x0BA3C060 {u32 ms, u32 bar}; see snapshot_grid --
+ * until 2026-12-01 it was the ANLZ cache, which a LINK track never fills),
+ * copied when it changes; position = [0x0C0E6D18] (POSL, 150 Hz -- the time digits'
  * own source, live on a real deck; the old 0x09D246E0 word freezes
  * on hardware: CLAUDE.md sec. 103/104).
  *
@@ -51,9 +51,6 @@ typedef unsigned int u32;
 #define UNCACHED(p) (((u32)(p) & 0x1FFFFFFFu) | 0xA0000000u)
 
 #define MODEW      0x0BA371D4u   /* 1 main, 2 browse, 7 PERFORM */
-#define CTX_TAB    0x09826BE4u
-#define PQTZ_OFF   0xD7Cu
-#define TAG_PQTZ   0x5A545150u   /* "PQTZ" as stored */
 /* position: POSL (150/s) is what the time digits show -- derived from the
  * DSP stream copy and LIVE on a real deck. The word we used first,
  * [0x09D246E0] (75 Hz), freezes at the load position on real silicon
@@ -114,7 +111,6 @@ volatile u8 pm_mode;             /* 0 = stock meter, 1 = Type 1 */
 u32 pm_light;                    /* LIGHT's number in the theme switcher
                                   * (0 = none): the installer sets it; the
                                   * white/grey bits below follow the theme */
-static u32 pm_hash;
 static u32 pm_n;
 static u32 pm_ms[MAXBEATS];
 static u8 pm_bar[MAXBEATS];      /* beat-in-bar 1..4 */
@@ -309,14 +305,6 @@ static u16 flip(u16 c)
     return (u16)(((v >> 3) << 11) | ((v >> 2) << 5) | (v >> 3));
 }
 
-static u32 hash_preview(void)
-{
-    u32 h = 2166136261u;
-    const u32 *p = (const u32 *)PREVIEW;
-    for (int i = 0; i < 100; i++) h = (h ^ p[i]) * 16777619u;
-    return h;
-}
-
 /* 2026-10-25 DECK: deck 1 froze twice while deck 2 played a track loaded
  * from deck 1's stick over Pro DJ Link. Deck 1's analysis code then serves a
  * SECOND track through the same ANLZ context we read here, so the grid can
@@ -328,51 +316,103 @@ static u32 hash_preview(void)
  * normal state for the first frames of a LINK-loaded track (2026-11-08). */
 #define RAM_LO 0x08000000u
 #define RAM_HI 0x10000000u
-static int in_ram(u32 a, u32 len)
-{
-    return a >= RAM_LO && a < RAM_HI && len <= RAM_HI - a;
-}
-
 u32 pm_rejects;                      /* diagnostic: discarded snapshots */
+
+/* 2026-12-01 (tester, LINK): "a track started via LINK: only one row moves".
+ * The grid used to come from the ANLZ cache ([0x09826BE4] + 0xD7C), which
+ * belongs to THIS deck's own stick: a LINK-loaded track never goes through
+ * it, so the blue row had no grid (or another track's). The player keeps
+ * its OWN table for the loaded track, next to the overview the deck draws
+ * (emulator, real audio chip, 2 tracks: exactly the PQTZ grid):
+ *   0x0BA3C050 track length (1/150 s)   0x0BA3C05C beat count
+ *   0x0BA3C060 entries {u32 ms, u32 beat-in-bar 1..4}, 8 B each
+ * Same loaded-track block as PREVIEW, which IS filled for LINK tracks (the
+ * deck draws their overview). Copied when count / first / last change;
+ * every entry checked (bar 1..4, rising ms) and the header read again after
+ * the copy. NOT yet seen on a deck for a LINK-loaded track. */
+#define PTAB_N     0x0BA3C05Cu
+#define PTAB       0x0BA3C060u
+static u32 pk_n, pk_first, pk_last;  /* key of the table we copied */
+
+static int table_key(u32 *n, u32 *first, u32 *last)
+{
+    u32 c = R32(PTAB_N);
+    if (c < 2 || c > MAXBEATS) return 0;
+    *n = c;
+    *first = R32(PTAB);
+    *last = R32(PTAB + 8 * (c - 1));
+    return 1;
+}
 
 static int snapshot_grid(void)
 {
-    u32 ctx = R32(CTX_TAB);
+    u32 n, f, l;
     pm_n = 0;
-    /* NOT "final": a track that just started loading has no context yet, and
-     * a LINK-served one gets its analysis well after its overview. Returning
-     * 1 here is what kept the blue row empty for a whole track. */
-    if (!in_ram(ctx, PQTZ_OFF + 0x1C) || (ctx & 3))
-        return 0;                    /* no track context yet */
-    u32 q = ctx + PQTZ_OFF;
-    if (R32(q) != TAG_PQTZ || R32(q + 0x10) != 8)
-        return 0;                    /* no PQTZ header yet */
-    u32 n = R32(q + 0x14), ep = R32(q + 0x18);
-    if (n < 2)
-        return 0;                    /* header there, beats not yet */
-    if (n > MAXBEATS) n = MAXBEATS;
-    if (!in_ram(ep, 8 * n)) {
-        pm_rejects++;
-        return 0;
-    }
-    const u8 *e = (const u8 *)ep;
+    pk_n = 0;
+    if (!table_key(&n, &f, &l))
+        return 0;                    /* no track / not filled in yet */
     u32 prev = 0;
-    for (u32 i = 0; i < n; i++, e += 8) {
-        u32 ms = e[4] | e[5] << 8 | e[6] << 16 | (u32)e[7] << 24;
-        if (e[0] < 1 || e[0] > 4 || (i && ms <= prev)) {
+    for (u32 i = 0; i < n; i++) {
+        u32 ms = R32(PTAB + 8 * i), b = R32(PTAB + 8 * i + 4);
+        if (b < 1 || b > 4 || (i && ms <= prev)) {
             pm_rejects++;
             return 0;                /* half-written or not a grid */
         }
-        pm_bar[i] = e[0];
+        pm_bar[i] = (u8)b;
         pm_ms[i] = prev = ms;
     }
-    if (R32(ctx + PQTZ_OFF) != TAG_PQTZ || R32(q + 0x14) < n
-        || R32(q + 0x18) != ep || R32(CTX_TAB) != ctx) {
+    u32 n2, f2, l2;
+    if (!table_key(&n2, &f2, &l2) || n2 != n || f2 != f || l2 != l) {
         pm_rejects++;
         return 0;                    /* changed under us */
     }
+    pk_n = n; pk_first = f; pk_last = l;
     pm_n = n;
     return 1;
+}
+
+/* the table we hold still matches the deck's (cheap: 3 words) */
+static int grid_current(void)
+{
+    u32 n, f, l;
+    if (!table_key(&n, &f, &l)) return pk_n == 0;
+    return n == pk_n && f == pk_first && l == pk_last;
+}
+
+/* Position between POSL updates, extrapolated on the 1 ms system clock
+ * (tester 2026-12-01: rows "choppy and stuttering"). POSL (150/s) is
+ * re-read every frame; when it has not moved since the last frame the
+ * position runs on at the rate POSL itself moved (learned: follows the
+ * tempo), for at most 1.5x the usual gap between POSL updates. Unchanged
+ * for more than 2 gaps = stopped: the real value, exactly (paused tracks
+ * sit where the deck says). */
+static u32 xp_pos, xp_sys, xp_base, xp_rate, xp_ivl;  /* rate Q8, ivl ms */
+u32 pm_pchg;                         /* POSL changes seen (diag) */
+u32 pm_gmax;                         /* longest gap between draws, ms (diag) */
+u32 pm_ivl;                          /* usual gap between POSL updates (diag) */
+static u32 xp_lastdraw;
+
+static u32 pos_ms(u32 sys)
+{
+    u32 p = R32(UNCACHED(POSL));      /* P2: DSP-written, cache stale */
+    u32 ms = p * 20u / 3u;
+    u32 dt = sys - xp_sys;
+    if (p != xp_pos) {
+        if (xp_pos && p > xp_pos && dt > 0 && dt < 500) {
+            u32 r = ((ms - xp_base) << 8) / dt;
+            if (r > 512) r = 512;
+            xp_rate = xp_rate ? (xp_rate * 3 + r) >> 2 : r;
+            xp_ivl = xp_ivl ? (xp_ivl * 7 + dt) >> 3 : dt;
+            pm_ivl = xp_ivl;
+        }
+        xp_pos = p; xp_sys = sys; xp_base = ms;
+        pm_pchg++;
+        return ms;
+    }
+    if (!xp_ivl || dt > 2 * xp_ivl) return xp_base;   /* stopped */
+    u32 cap = xp_ivl + (xp_ivl >> 1);
+    if (dt > cap) dt = cap;
+    return xp_base + ((dt * xp_rate) >> 8);
 }
 
 static inline void put(u16 *lay, int stride, int x, int y, u16 c)
@@ -411,13 +451,16 @@ void pm_draw(u16 *lay, int stride)
 {
     /* the row lines (full width), dim when the row has no data */
     int i = -1, frac = 0;
-    u32 ms = R32(UNCACHED(POSL)) * 20u / 3u;    /* P2: DSP-written, cache stale */
+    u32 sms = R32(SYS_MS);                      /* free-running 1 ms */
+    if (xp_lastdraw && sms - xp_lastdraw > pm_gmax && sms - xp_lastdraw < 10000)
+        pm_gmax = sms - xp_lastdraw;
+    xp_lastdraw = sms;
+    u32 ms = pos_ms(sms);
     int L = lit();                              /* light: whites/greys flip */
     u16 bg = L ? flip(0) : (u16)0;              /* box + label clear */
     u16 tick = L ? flip(C_TICK) : C_TICK;
     u16 now = L ? flip(C_WH) : C_WH;
     if (pm_n) i = beat_at(ms, &frac);
-    u32 sms = R32(SYS_MS);                      /* free-running 1 ms */
     /* our own bar, only while THIS deck's position moves (own-mirror test) */
     static u32 lastpos;
     u32 rawpos = R32(UNCACHED(POSL));
@@ -689,10 +732,9 @@ void pm_hook(u32 dev, u32 req)
         pm_vispx = (u32)lay[OY * stride + 476] << 16 | lay[BY * stride + 200];
         return;
     }
-    u32 h = hash_preview();
-    /* the hash marks "this track is now settled" only once a grid exists, so
-     * a track whose grid arrives late (LINK) keeps being asked about */
-    if (h != pm_hash && snapshot_grid()) pm_hash = h;   /* 0 = retry */
+    /* re-copy when the deck's table changed (new track, or a LINK track's
+     * grid arriving after its overview); retried every frame until valid */
+    if (!pm_n || !grid_current()) snapshot_grid();
     pm_draw(lay, stride);
     pm_layer = w[14];
 }

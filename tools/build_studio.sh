@@ -204,7 +204,7 @@ stale() {   # stale <shipped file> <source file or dir> [source...]
 _stale=0
 stale build/phasemeter/pm.bin          tools/phasemeter     || _stale=1
 stale build/hotcue8/hc.bin             tools/hotcue8        || _stale=1
-stale build/utility/ut.bin             tools/utility        || _stale=1
+stale build/utility/ut.bin             tools/utility build/phasemeter/pm.syms || _stale=1
 stale build/trackfilter/tf.bin         tools/trackfilter    || _stale=1
 stale build/stems/sm.bin               tools/stems          || _stale=1
 stale build/xflac/vfile.bin            tools/xflac          || _stale=1

@@ -101,7 +101,8 @@ def main():
             if es.get("state") == "running" or es.get("error"):
                 break
             time.sleep(2)
-        chk(f"emulator running ({es.get('state')}, err {es.get('error')})",
+        chk(f"emulator running ({es.get('state')}, err {es.get('error')}, "
+            f"status {es.get('status')!r})",
             es.get("state") == "running" and not es.get("error"))
         r = post("/api/emu/cmd", {"cmd": "mods", "wave": "rgb"})
         time.sleep(3)

@@ -51,7 +51,8 @@ import vredirect as VR
 import aafont
 
 PC0 = RO.CAVE + 0x3600              # 0x081DBF00 (image zero run -> 0x081E03EB)
-PDRAW = PC0 + 0x600                   # 2026-11-03: was 0x5F0; +0x10
+PDRAW = PC0 + 0x660                   # 2026-11-29: was 0x600 (stock-screen
+                                     # check in pblit, +64 B). 2026-11-03: was 0x5F0; +0x10
                                      # so the touch hook can gate stem
                                      # taps on STEMSOK. DRAW_SRC still
                                      # ends <= KSSTEP (8 B spare).
@@ -109,6 +110,32 @@ MSOFF = MSET.MSOFF                  # 1 = MODS OFF -> PERFORM stays stock
 RT_NOPSITE, RT_KEYWORD = 0x08D36B3A, 0x09D24DD8
 RTKEY, RTMODE = PST + 60, PST + 61      # i8 semitones, u8 1 = real-time panel
 PBUSY = PST + 63                        # PP_GUARD: pblit re-entrancy latch
+# 2026-11-29 (deck, user): the FIRST PERFORM open after power-on showed our
+# rows ~1 s before the stock PERFORM screen (MODEW is already 7 while the
+# deck is still loading the stock artwork; the emulator draws both in the
+# same frame, so only the deck shows it). pblit now paints only once the
+# stock BEAT LOOP row is in the UI layer: at y 180 the left edge of pad
+# "1/2" (x 116) and right edge of pad "16" (x 614) are non-black and the
+# left edge differs from the pad inside (x 120). Themes map colours
+# one-to-one, so this holds under any theme; the main screen leaves the
+# row black there. Touch FX covers that row with its panel -> skip the
+# check while TOUCH FX is open (its mode word reads 0 when not installed).
+def _tfx_mode():
+    for d in ("build/touchfx", "prebuilt/deck/touchfx"):
+        try:
+            for ln in open(os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                                        "..", d, "tfx.syms")):
+                a, _, n = ln.split()
+                if n == "_tfx_mode":
+                    return int(a, 16)
+        except OSError:
+            pass
+    return None
+STOCKROW_Y = 180
+TFX_MODEW = _tfx_mode()
+TFXCHK = (f"  mov.l @({TFX_MODEW:#x},pc),r7\n  mov.l @r7,r0\n  tst r0,r0\n"
+          "  bf pbgo                   ; TOUCH FX open: its panel covers the row\n"
+          ) if TFX_MODEW else ""
 # 2026-10-21 freeze fix (tester: MT off -> key shift -> MT on froze the
 # deck): real-time key shift is MT-only by design (the DSP's MT-off
 # resampler path is not wrapped), so the tab is INERT while MT is off and
@@ -1013,6 +1040,25 @@ pblit:                      ; = FUN_08E7D278(r4 dev, r5 req, ..)
   mov.l r2,@r1
   add r3,r3
   mov.l r3,@(4,r1)          ; PSTR bytes
+  mov.l @({1600:#x},pc),r7  ; stock-screen check (first PERFORM open):
+  cmp/eq r7,r3              ; only for the 800-px layer we know
+  bf pbgo
+{TFXCHK}  mov.l @({STOCKROW_Y * 1600 + 2 * 116:#x},pc),r0
+  mov.w @(r0,r2),r1         ; pad 1/2 left edge
+  extu.w r1,r1
+  tst r1,r1
+  bt pbo                    ; black: stock PERFORM not drawn yet
+  mov.l @({STOCKROW_Y * 1600 + 2 * 614:#x},pc),r0
+  mov.w @(r0,r2),r7         ; pad 16 right edge
+  extu.w r7,r7
+  tst r7,r7
+  bt pbo
+  mov.l @({STOCKROW_Y * 1600 + 2 * 120:#x},pc),r0
+  mov.w @(r0,r2),r7         ; pad 1/2 inside
+  extu.w r7,r7
+  cmp/eq r1,r7
+  bt pbo                    ; flat colour: not the pad row
+pbgo:
   sts.l pr,@-r15
   mov.l r4,@-r15
   mov.l r5,@-r15

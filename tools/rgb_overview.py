@@ -54,7 +54,7 @@ MODE_ADDR = CAVE + 0x7F0    # u8: 0 = stock blue, 1 = RGB, 2 = 3-band
 SCRATCH = CAVE + 0x7F4      # u32: 3-band scale K (computed per track)
 RECIP = CAVE + 0x580        # u16[256]: 65535 // m  (in the code blob)
 COPY5 = CAVE + 0x2800 + 0x100   # rgb_detail.py snapshot routine
-SAME = CAVE + 0x480         # same-track check (in this cave's padding)
+SAME = CAVE + 0x4BC         # same-track check (in this cave's padding; 2026-11-29: was 0x480, the 3-band fallback grew the paint code)
 PREVIEW = 0x0BA3BCCC        # overview painter input: LOADED track's PWAV as
 PREVIEW_WORDS = 200         #   400 (height, whiteness) byte pairs
 PWAV_OFF = 0xD9C            # ctx + 0xD9C: the ANLZ cache's own PWAV section
@@ -67,6 +67,13 @@ MODES = {"blue": 0, "rgb": 1, "3band": 2}
 C_LOW, C_MID, C_HIGH = 0x1B1A, 0xE4A5, 0xEF18   # 3-band blue/orange/cream
 THEME_FLAG = MODE_ADDR + 1  # u8: 1 = run theme pass once (tools/theme_deck.py)
 P5FLAG = MODE_ADDR + 2      # u8: this paint draws RGB from PWV5 (centre look)
+# 2026-11-29 (1.3): 3-BAND on a track whose analysis has no PWV6 used to
+# leave the overview stock blue -- a tester read that as "3-band broken"
+# (most exports never got Track Builder > Add 3-band). Each paint now
+# works out the mode it really draws: 3-band without a PWV6 snapshot but
+# with a PWV4 one -> RGB. Only this painter reads EMODE; the user's choice
+# in MODE_ADDR (UTILITY row, centre waveform) is never changed.
+EMODE = MODE_ADDR + 3       # u8: effective mode of the current paint
 # 2026-10-11: OFF. Max-of-~57-PWV5-entries per column saturates (every
 # column full height, colour of one transient = the "distorted" overview
 # the user saw on deck + emu). The XDJ-1000MK2 draws its overview from
@@ -101,12 +108,31 @@ cave:
   jsr @r1                   ; recolour artwork regions (clobbers r0-r14)
   nop
 nothm:
+  mov.l @({MODE_ADDR:#x},pc),r1 ; effective mode for this paint
+  mov.b @r1,r0
+  extu.b r0,r0
+  cmp/eq #2,r0
+  bf emset
+  mov.l @({SLOT6:#x},pc),r1
+  mov.l @r1,r2
+  mov.l @({TAG_PWV6:#x},pc),r3
+  cmp/eq r3,r2
+  bt emset                  ; 3-band data there: 3-band
+  mov.l @({SLOT4:#x},pc),r1
+  mov.l @r1,r2
+  mov.l @({TAG_PWV4:#x},pc),r3
+  cmp/eq r3,r2
+  bf emset                  ; no colour data at all: stays stock blue
+  mov #1,r0                 ; no PWV6 but PWV4: draw RGB
+emset:
+  mov.l @({EMODE:#x},pc),r1
+  mov.b r0,@r1
   mov.l @(36,r15),r8        ; painter @(0,r15): stride in px
   add r8,r8                 ; -> bytes per row
   mov.l @(40,r15),r9        ; painter @(4,r15): layer pointer
   tst r9,r9
   bt x1
-  mov.l @({MODE_ADDR:#x},pc),r0
+  mov.l @({EMODE:#x},pc),r0
   mov.b @r0,r0
   extu.b r0,r0
   tst r0,r0                 ; mode 0 = stock blue: leave it
@@ -138,7 +164,7 @@ ffound:
   mov.b @(7,r10),r0         ; BE header length (low byte)
   extu.b r0,r0
   add r0,r10                ; column data
-  mov.l @({MODE_ADDR:#x},pc),r0
+  mov.l @({EMODE:#x},pc),r0
   mov.b @r0,r0
   cmp/eq #2,r0
   bf nopre
@@ -194,7 +220,7 @@ nopre:
   mov #0,r0
   mov.l @({P5FLAG:#x},pc),r1
   mov.b r0,@r1
-  mov.l @({MODE_ADDR:#x},pc),r0
+  mov.l @({EMODE:#x},pc),r0
   mov.b @r0,r0
   cmp/eq #{1 if OVERVIEW_FROM_PWV5 else 99},r0   ; 99 = never: PWV4 path
   bf p5no
@@ -258,7 +284,7 @@ clorig:
   add r0,r0
   add r1,r0                 ; 3*idx
   mov r0,r13
-  mov.l @({MODE_ADDR:#x},pc),r0
+  mov.l @({EMODE:#x},pc),r0
   mov.b @r0,r0
   cmp/eq #2,r0
   bf rgbcol

@@ -1,3 +1,30 @@
+# XDJ Mod Studio v1.3
+
+Install the mods again after updating (cable, USB-stick file or a flash).
+
+- **Instant stem mute.** Tapping a stem in PERFORM > STEMS now mutes it
+  straight away on most taps (about a second at worst), instead of ~5 s.
+  Tested on the deck. It needs stems files made by this version: older ones
+  still work, at the old speed, until you repair them (next item).
+- **Repair stems files.** Track Builder's stems list shows which files are
+  ready for the instant mute; one button repairs older ones in place
+  (a few seconds each, same size).
+- **PERFORM opens cleanly.** The first PERFORM open after power-on no
+  longer shows our tabs and rows for a moment before the deck's own screen.
+- **3-BAND never falls back to blue.** A track with no 3-band data (most
+  exports until you run Track Builder > Add 3-band) now shows its RGB
+  colours under WAVEFORM COLOR 3-BAND, on the overview and the centre
+  waveform, instead of stock blue.
+- **Phase meter on LINK tracks.** A track loaded from another player over
+  LINK now gets its own (blue) row too: the meter reads the beat grid the
+  player keeps for the loaded track instead of the USB stick's cache, which
+  a LINK track never goes through. Tested in the emulator; LINK loading
+  itself can only be tried on decks.
+- **Smoother phase meter.** The rows keep moving between the player's
+  position updates instead of stepping from one to the next.
+- **Hot cue gate explained.** The app now says what UTILITY > HOT CUE GATE
+  does: a hot cue plays while you hold the pad and pauses when you let go.
+
 # XDJ Mod Studio v1.2.2
 
 Install the mods again after updating (cable, USB-stick file or a flash).

@@ -138,10 +138,10 @@ def col_mode2(binimg, syms, sec, ts=None):
     return rows, [mem.r16(tbl + 2 * k) for k in range(min(rows or 0, 64))]
 
 
-def col(binimg, syms, entries, rate, first, step):
+def col(binimg, syms, entries, rate, first, step, mode=1):
     """cw_col(first, step, 0) on a fresh module image; returns rows."""
     mem_data = {CW_BASE: binimg, SLOT5: pwv5_section(entries, rate),
-                MODE_ADDR: bytes([1])}       # SNAP_HASH stays 0 == last_hash
+                MODE_ADDR: bytes([mode])}    # SNAP_HASH stays 0 == last_hash
     c, mem, _ = run_code(STUB, regs={0: syms["cw_col"], 4: first * 8,
                                      5: step, 6: 0}, data=mem_data,
                          limit=5_000_000)
@@ -186,6 +186,15 @@ def main():
             bad += 1
             print(f"FAIL rate150 k={k}: rows {rows} != {erows} or colour "
                   f"{colours[:1]} != {ecol:#06x}")
+    # 1b. 2026-11-29: 3-BAND chosen, track has no PWV7 (SLOT7 empty) but
+    #     has PWV5 -> the RGB colours, not stock blue
+    for k in (0, 5, 60000):
+        rows, colours = col(binimg, syms, entries, 150, k, 2, mode=2)
+        erows, ecol = expected(entries, k, 2)
+        if not (rows == erows and colours and colours[0] == ecol):
+            bad += 1
+            print(f"FAIL 3band->RGB fallback k={k}: rows {rows} != {erows} "
+                  f"or colour {colours[:1]} != {ecol:#06x}")
     # 2. rate 200: painter index k maps to entry k*200/150
     for k in (0, 30, 999, 74999 // 4 * 3):
         j = k * 200 // 150

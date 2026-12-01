@@ -50,13 +50,20 @@ BUILDS = {"clean": "-DSM_AHEAD=340u", "stock": "-DSM_AHEAD=0u",
           # MEDIA task inside the read-ahead wait (no player-task poll hook),
           # one block per turn + 1 ms yield, reads held until the pass is 1 s
           # ahead (never below 300 blocks). Emulator: see STEMS_MUTE_LATENCY.md.
-          "media": "-DSM_AHEAD=340u -DSM_MEDIA -DSM_RDSUB -DPCN=8u -DDR_FIRST=8u -DDR_PACE_MS=0u"}
+          "media": "-DSM_AHEAD=340u -DSM_MEDIA -DSM_RDSUB -DPCN=8u -DDR_FIRST=8u -DDR_PACE_MS=0u",
+          # 2026-11-29: the deck tuning run (11-24) -- lead 8 overtaken 4/19
+          # taps, 24 overtaken 0 but ~1 s late, 16 faster but glitched; 20 =
+          # the one left to try, now as its own build (no byte patch)
+          "media20": "-DSM_AHEAD=340u -DSM_MEDIA -DSM_RDSUB -DPCN=8u -DDR_FIRST=20u -DDR_PACE_MS=0u"}
 
 
 def build():
     import perform_pads as PP
     env = dict(os.environ, PMASK=hex(PP.PMASK))
-    which = os.environ.get("STEMS_BUILD", "clean")     # 1.2: deck-proven 2026-11-23 (~5 s, clean)
+    # 2026-11-29 deck (FAMP864580YY): media20 = instant most taps, <=1 s at
+    # worst, 1 overtaken in 12 taps, 5.5 ms/block -- user: "the best we can
+    # do". clean (1.2, ~5 s) stays available as STEMS_BUILD=clean.
+    which = os.environ.get("STEMS_BUILD", "media20")
     if which not in BUILDS:
         sys.exit(f"STEMS_BUILD={which}: use one of {', '.join(BUILDS)}")
     env.setdefault("SM_CFLAGS", BUILDS[which])

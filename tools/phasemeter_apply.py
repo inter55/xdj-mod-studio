@@ -38,11 +38,11 @@ def main():
     s = syms()
     base = s["pm_entry"]
     img = open(f"{OUT}/pm.bin", "rb").read()
-    end = max(s["pm_mode"], s["pm_n"], s["pm_layer"]) + 4
+    end = max(s["pm_mode"] + 4, s["pm_n"] + 4, s["pm_layer"] + 4, s.get("end", 0))
     # REFUSE to touch a deck if any symbol we own falls outside the region
     # this tool reserves and the survey proves zero. pm_dy sat 4 bytes past
     # it until 2026-11-08 (declared after pm_mode, i.e. last in the bss).
-    outside = sorted((v, k) for k, v in s.items() if v >= end)
+    outside = sorted((v, k) for k, v in s.items() if v >= end and k != "end")
     if outside:
         sys.exit(f"REFUSED: {outside[0][1]} at {outside[0][0]:#x} is outside "
                  f"the cave end {end:#x} -- move it into the state block")

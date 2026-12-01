@@ -33,6 +33,10 @@ def main():
               f"stripped {r32(h, s['pm_stripped']) if 'pm_stripped' in s else '?'}, "
               f"rejects {r32(h, s['pm_rejects']) if 'pm_rejects' in s else '?'}")
         g = lambda n, k=1: [r32(h, s[n] + 4 * i) for i in range(k)] if n in s else ["?"]
+        if "pm_gmax" in s:   # smoothness (2026-12-01): frame gaps + position updates
+            print(f"  longest gap between meter frames {g('pm_gmax')[0]} ms, "
+                  f"position updates seen {g('pm_pchg')[0]}, usual gap between them "
+                  f"{g('pm_ivl')[0]} ms, table beats at 0x0BA3C05C {r32(h, 0x0BA3C05C)}")
         print(f"  gate fails {g('pm_visfail')[0]} last px {g('pm_vispx')[0]:#x}" if 'pm_visfail' in s else "  (old build: no gate diag)")
         if "pm_nmiss" in s:
             print(f"  not stripped (touching the meter): {g('pm_nmiss')[0]}, last "

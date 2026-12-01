@@ -673,7 +673,7 @@ dialog h2 { font-size: 16px; margin-bottom: 6px; }
         <div><div class="bakeh ok">Baked into the file</div><ul>
           <li>Overview waveform (blue, RGB or 3-band)</li>
           <li>PERFORM tabs and beat jump pads (if ticked)</li>
-          <li>Mod settings in UTILITY (hold MENU): MODS, WAVEFORM COLOR, VINYL BRAKE LENGTH, HOT CUE GATE (always)</li>
+          <li>Mod settings in UTILITY (hold MENU): MODS, WAVEFORM COLOR, VINYL BRAKE LENGTH, HOT CUE GATE (always). <span class="faint">HOT CUE GATE on = a hot cue pad plays only while you hold it and pauses when you let go.</span></li>
           <li>The extras you ticked above (live stems and 8 hot cues need the PERFORM pads)</li>
           <li>The version number above, shown in UTILITY so you can tell it apart</li></ul></div>
         <div><div class="bakeh">Want live themes and FLAC too?</div>
@@ -879,6 +879,7 @@ const HOME_MODS = () => [
   {n: 'Stems', ok: ST.demucs, d: ST.demucs ? 'mute vocals / drums / bass / other live' : 'needs Demucs — see Settings', go: ST.demucs ? 'tracks' : 'settings'},
   {n: 'Phase meter', ok: true, d: 'scrolling beat meter (UTILITY › PHASE METER)', go: 'mods'},
   {n: 'Vinyl brake length', ok: true, d: 'UTILITY › VINYL BRAKE LENGTH', go: 'mods'},
+  {n: 'Hot cue gate', ok: true, d: 'UTILITY › HOT CUE GATE: a hot cue plays while you hold the pad and pauses when you let go', go: 'mods'},
 ];
 $('#dimples').innerHTML = Array.from({length: 36}, (_, k) => { const a = k / 36 * Math.PI * 2; return `<circle cx="${75 + 46 * Math.cos(a)}" cy="${75 + 46 * Math.sin(a)}" r="1.8"/>`; }).join('');
 $('#hgo').onclick = () => showTab('mod'); $('#hemu').onclick = () => showTab('emu');
@@ -1408,11 +1409,14 @@ function render() {
   if (!ST.stick_ok) { $('#list').innerHTML = `<div class="empty">No library folder yet.<br><br><button class="btn primary" id="gosettings">Choose library folder</button></div>`; $('#gosettings').onclick = () => showTab('settings'); selc(); return; }
   if (FILTER === 'vers') {
     const sf = LIB.stems_files || [];
-    const rowsH = sf.map(v => `<div class="tr" style="grid-template-columns:minmax(0,2fr) 90px minmax(0,2fr)"><span class="t">${esc(v.path.split('/').pop())}</span>
-      <span class="tag ok"><i></i>stems</span><span class="t dim">${v.mb} MB · replaces the track</span></div>`).join('')
+    const old = sf.filter(v => !v.exact);
+    const fix = old.length ? `<div class="notice" style="margin:8px 0"><span>${old.length} stems file${old.length > 1 ? 's were' : ' was'} made before 1.3: ${old.length > 1 ? 'they mute' : 'it mutes'} after a few seconds on the deck. Repair them (in place, a few seconds each) for the instant mute.</span><button class="btn" id="stemsfix">Repair stems files</button></div>` : '';
+    const rowsH = fix + sf.map(v => `<div class="tr" style="grid-template-columns:minmax(0,2fr) 90px minmax(0,2fr)"><span class="t">${esc(v.path.split('/').pop())}</span>
+      <span class="tag ok"><i></i>stems</span><span class="t dim">${v.mb} MB · replaces the track${v.exact ? ' · instant mute' : ' · <b>repair for instant mute</b>'}</span></div>`).join('')
       + LIB.versions.map(v => `<div class="tr" style="grid-template-columns:minmax(0,2fr) 90px minmax(0,2fr)"><span class="t">${esc(v.path.split('/').pop())}</span>
       <span class="dim">stems</span><span class="t dim">${v.names.versions.map(esc).join(', ')}</span></div>`).join('');
     $('#list').innerHTML = rowsH || '<div class="empty">No stems files yet. Select tracks, then choose Make stems.</div>';
+    if ($('#stemsfix')) $('#stemsfix').onclick = () => api('/api/stems/repair', {paths: old.map(v => v.path)}).then(r => r && watch());
     return;
   }
   const r = rows();

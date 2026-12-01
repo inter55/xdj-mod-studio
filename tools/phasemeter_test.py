@@ -103,21 +103,27 @@ def read_grid(mem, s):
     return [(bar[i], struct.unpack_from("<I", ms, 4 * i)[0]) for i in range(n)]
 
 
+PTAB_N, PTAB = 0x0BA3C05C, 0x0BA3C060     # the player's loaded-track table
+
+
 def install_grid(mem, bpm=128.0, n=1000):
-    """Write a synthetic beat grid into the ANLZ ctx (the emu_track_loaded
-    track was loaded without one: PQTZ tag present, n=0). 8 B per beat:
-    [u8 bar 1..4][pad][u32 ms LE] -- the same records rekordbox writes."""
-    CTX_TAB, PQTZ_OFF = 0x09826BE4, 0xD7C
-    GRID = 0x0BC00000                      # high DDR scratch
-    assert mem.r_block(GRID, 64) == b"\0" * 64, "grid scratch not free"
+    """Write a synthetic beat grid into the PLAYER's loaded-track table
+    (0x0BA3C05C count, 0x0BA3C060 {u32 ms, u32 bar}) -- what pm.c reads since
+    2026-12-01. The ANLZ cache gets a DECOY grid at another tempo: a track
+    loaded over LINK never goes through that cache, so it can hold another
+    track's grid, and the meter must not draw it."""
     step = 60000 / bpm                     # ms per beat
-    blob = bytearray()
     for i in range(n):
-        blob += bytes([(i % 4) + 1, 0, 0, 0]) + struct.pack("<I", int(i * step))
-    for i, b in enumerate(blob):
-        mem.w8(GRID + i, b)
+        mem.w32(PTAB + 8 * i, int(i * step))
+        mem.w32(PTAB + 8 * i + 4, (i % 4) + 1)
+    mem.w32(PTAB_N, n)
+    CTX_TAB, PQTZ_OFF = 0x09826BE4, 0xD7C  # the decoy (100 BPM, offset)
+    GRID = 0x0BC00000
+    for i in range(400):
+        mem.w32(GRID + 8 * i, (i % 4) + 1)
+        mem.w32(GRID + 8 * i + 4, 777 + i * 600)
     ctx = mem.r32(CTX_TAB)
-    mem.w32(ctx + PQTZ_OFF + 0x14, n)
+    mem.w32(ctx + PQTZ_OFF + 0x14, 400)
     mem.w32(ctx + PQTZ_OFF + 0x18, GRID)
     return [((i % 4) + 1, int(i * step)) for i in range(n)]
 
@@ -150,11 +156,10 @@ def main():
     TDGM.TDG.quad_tex = quad_tex
     mem.w32(MODE, 5)                      # playing
     want_grid = install_grid(mem)
-    mem.w32(PREVIEW, mem.r32(PREVIEW) ^ 1)  # force a grid snapshot
     m.cpu.run(limit=30_000_000)
     g = read_grid(mem, s)
     print(f"grid: {len(g)} beats" + (f", first {g[0]}, last {g[-1]}" if g else ""))
-    ok = len(g) >= 2
+    ok = g == want_grid                     # the table's, not the cache decoy
     for i, target_ms in enumerate((20000, 20493, 29333, 53333)):
         mem.w32(MODE, 5)                       # playing again for the seek
         mem.w32(SH_POS, target_ms * 3 // 40)   # 75 Hz seek (HLE adopts)
@@ -186,54 +191,37 @@ def main():
         ok &= match and d1 > d0
         print(f"POSL {posl} ({ms} ms): draws +{d1-d0}, "
               f"{'MATCH' if match else 'DIFF'} got {sorted(got_n.items())} want {sorted(want.items())}")
-    # broken / changing track structure (2026-10-25 deck: deck 1 froze twice
-    # while deck 2 played a track served from deck 1's stick over LINK -- the
-    # shared ANLZ context gets rewritten under the meter). pm must reject
-    # wild pointers and half-written grids, never fault, and recover.
-    CTX_TAB, PQTZ_OFF = 0x09826BE4, 0xD7C
-    q = mem.r32(CTX_TAB) + PQTZ_OFF
-    good_ptr, good_n = mem.r32(q + 0x18), mem.r32(q + 0x14)
+    # broken / changing table (2026-10-25 deck: deck 1 froze twice while
+    # deck 2 played a track served from deck 1's stick over LINK). pm must
+    # reject wild counts and half-written grids, never fault, and recover.
+    good_n = mem.r32(PTAB_N)
     e0, r0 = m.exc_total, mem.r32(s["pm_rejects"])
-    for k, (tag, ptr, n) in enumerate((("wild pointer", 0xFFFFFF00, good_n),
-                                       ("pointer below RAM", 0x00001000, good_n),
-                                       ("half-written grid", 0x0BC00000 + 8 * 600, good_n))):
-        mem.w32(q + 0x18, ptr)
-        mem.w32(q + 0x14, n)
-        if tag == "half-written grid":          # times stop rising mid-way
-            for i in range(10, 20):
-                mem.w32(ptr + 8 * i + 4, 5)
-        mem.w32(PREVIEW, mem.r32(PREVIEW) ^ (0x100 << k))  # a new track
+    for tag, n, rej in (("wild count", 0x7FFFFFFF, False),
+                        ("half-written grid", good_n, True)):
+        mem.w32(PTAB_N, n)
+        if rej:                                 # times stop rising mid-way
+            for i in range(610, 620):
+                mem.w32(PTAB + 8 * i, 5)
         d0 = mem.r32(s["pm_draws"])
         m.cpu.run(limit=20_000_000)
         rj, n_now = mem.r32(s["pm_rejects"]), mem.r32(s["pm_n"])
         print(f"{tag}: rejects +{rj - r0}, beats {n_now}, draws +{mem.r32(s['pm_draws']) - d0}, "
               f"exceptions +{m.exc_total - e0}")
-        ok &= rj > r0 and n_now == 0 and m.exc_total == e0
+        ok &= (rj > r0 or not rej) and n_now == 0 and m.exc_total == e0
         r0 = rj
-    mem.w32(q + 0x18, good_ptr)                # the real grid back
-    mem.w32(q + 0x14, good_n)
-    for i in range(10, 20):                     # undo the corruption above
-        mem.w32(0x0BC00000 + 8 * 600 + 8 * i + 4, int((600 + i) * 60000 / 128.0))
+    for i in range(610, 620):                   # undo the corruption above
+        mem.w32(PTAB + 8 * i, int(i * 60000 / 128.0))
+    mem.w32(PTAB_N, good_n)
     m.cpu.run(limit=20_000_000)
     rec = mem.r32(s["pm_n"]) == good_n
     print(f"recovered: beats {mem.r32(s['pm_n'])} (want {good_n})")
     ok &= rec
-    # 2026-11-08 deck, BOTH decks on 1.0.4 and LINKED: the orange MASTER
-    # CLOCK row came in on the linked deck but ITS OWN blue row stayed a
-    # flat line. A track served over LINK carries its overview long before
-    # its analysis, and the meter used to record the track as settled on the
-    # first look, so the blue row stayed empty for the whole track. That is
-    # this leg: a NEW track (new overview hash), PQTZ present with 0 beats,
-    # then the grid lands WITHOUT the hash changing again. The old code
-    # stored the hash on the first look and never asked again -> 0 beats
-    # forever (this leg FAILS on it; verified as a positive control).
-    mem.w32(q + 0x14, 0)                    # PQTZ, no beats yet
-    mem.w32(q + 0x18, 0)
-    mem.w32(PREVIEW, mem.r32(PREVIEW) ^ (0x7 << 8))    # the overview lands
+    # a track whose grid arrives after the meter first looked (LINK): count 0,
+    # then the table fills -> the row must pick it up without a new overview
+    mem.w32(PTAB_N, 0)
     m.cpu.run(limit=20_000_000)
     n_wait = mem.r32(s["pm_n"])
-    mem.w32(q + 0x18, good_ptr)             # the analysis lands, late
-    mem.w32(q + 0x14, good_n)
+    mem.w32(PTAB_N, good_n)
     m.cpu.run(limit=20_000_000)
     n_late = mem.r32(s["pm_n"])
     print(f"late grid (LINK-style load): {n_wait} beats while it waits, "

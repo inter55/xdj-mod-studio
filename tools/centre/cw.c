@@ -219,6 +219,11 @@ static u32 col(u32 idx8, u32 step, u32 white, u32 rmax, u32 pal)
     }
     u32 mode = R8(MODE_ADDR), first = idx8 >> 3;
     theme_sync();
+    /* 2026-11-29 (1.3): 3-BAND on a track with no PWV7 (most exports never
+     * got Track Builder > Add 3-band) drew stock blue and read as "3-band
+     * broken". Fall back to RGB when the PWV5 snapshot is there; the
+     * overview cave does the same with PWV6 -> PWV4. */
+    if (mode == 2 && !(R32(SLOT7) == TAG_PWV7 && k7)) mode = 1;
     if (mode == 1 && R32(SLOT5) == TAG_PWV5) {
         const u8 *s = (const u8 *)SLOT5;
         /* entry count is the BE u32 @+16. Until 2026-10-27 only the low 16

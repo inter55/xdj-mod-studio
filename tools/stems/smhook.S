@@ -13,6 +13,9 @@
         .align 2
 _sm_table:
         .long   _sm_fread
+#ifdef SM_MEDIA
+        .long   0x08BF2BCC      /* no poll hook: the stock accessor (arming it = no-op) */
+#else
         .long   _sm_poll_entry
 
         .text
@@ -57,3 +60,4 @@ _sm_poll_entry:
 .Ltop:  .long   _sm_stack + 8192
 .Lbody: .long   _sm_poll
 .Lacc:  .long   0x08BF2BCC
+#endif

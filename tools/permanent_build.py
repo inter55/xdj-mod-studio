@@ -222,9 +222,10 @@ def bake_phasemeter(mem, log):
     s = _syms("build/phasemeter/pm.syms")
     img = _blob("build/phasemeter/pm.bin")
     base = s["pm_entry"]
-    end = (max(s["pm_mode"], s["pm_n"], s["pm_layer"]) + 4 + 3) & ~3
+    end = (max(s["pm_mode"] + 4, s["pm_n"] + 4, s["pm_layer"] + 4, s.get("end", 0)) + 3) & ~3
     for k, v in s.items():   # every byte we own must be inside the cave
-        assert v < end, f"phase-meter symbol {k} at {v:#x} is past {end:#x}"
+        assert v < end or (k == "end" and v == end), \
+            f"phase-meter symbol {k} at {v:#x} is past {end:#x}"
     mem.region(base, end, "phase meter")
     live = mem.r32(FLUSH_POOL)
     assert live in (PP.ORIG_BLIT, PP.hooks()[1][2]), hex(live)

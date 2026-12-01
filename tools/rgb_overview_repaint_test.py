@@ -29,6 +29,15 @@ if not seen: sys.exit("no repaint")
 stride,layer=seen[-1]
 if mode==0:   # stock blue = the cave returns before drawing; inspect the PNG
     print(f"blue: stock painter output left as-is (see {sys.argv[2]})"); sys.exit(0)
-want=R.model_pixels(R.section_from_file(EXT,b"PWV6" if mode==2 else b"PWV4"),mode)
+# 2026-11-29: 3-BAND on a track with no PWV6 falls back to RGB (PWV4)
+p6=None
+if mode==2:
+    try: p6=R.section_from_file(EXT,b"PWV6")
+    except Exception: p6=None
+if mode==2 and not p6:
+    print("3band: this track has no PWV6 -> expect the RGB fallback")
+    want=R.model_pixels(R.section_from_file(EXT,b"PWV4"),1)
+else:
+    want=R.model_pixels(p6 if mode==2 else R.section_from_file(EXT,b"PWV4"),mode)
 bad=sum(1 for col in range(R.COLS) for k in range(R.ROWS) if mem.r16((layer+((33-k)*stride+col)*2)&0x1FFFFFFF)!=want[col][k])
 print(f"{sys.argv[1]}: {R.COLS*R.ROWS-bad}/{R.COLS*R.ROWS} px match model")

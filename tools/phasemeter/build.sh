@@ -18,7 +18,7 @@ import theme_switch as TS; print(hex(TS.TS_DATA))")
   -Wl,--section-start=.entry=$BASE -Wl,-Ttext=$(printf '0x%X' $((BASE + 0x40))) \
   -o "$OUT/pm.elf" pmhook.S pm.c -lgcc
 "$SH/sh-elf-objcopy" -O binary -j .entry -j .text -j .rodata -j .data "$OUT/pm.elf" "$OUT/pm.bin"
-"$SH/sh-elf-nm" "$OUT/pm.elf" | grep -E " (_pm_|_label)" > "$OUT/pm.syms"
+"$SH/sh-elf-nm" "$OUT/pm.elf" | grep -E " (_pm_|_label|_end$)" > "$OUT/pm.syms"
 "$SH/sh-elf-size" "$OUT/pm.elf"
 N=$("$SH/sh-elf-objdump" -d "$OUT/pm.elf" | awk -F'\t' 'NF>=3{print $3}' | grep -cE '^(f[a-z.]+|frchg|fschg)\s|fpscr|fpul' || true)
 echo "FPU instructions: $N (must be 0)"; [ "$N" = 0 ]

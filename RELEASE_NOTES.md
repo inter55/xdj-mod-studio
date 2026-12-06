@@ -1,3 +1,52 @@
+# XDJ Mod Studio v1.3.1
+
+A small fix release. If 1.3 works for you apart from stems, this is the
+only change.
+
+## What this fixes
+
+- **Make stems and Repair stems work again.** In 1.3 every Make stems and
+  every Repair stems files job failed straight away, for MP3s and every
+  other format. The new stems code used a maths library (SciPy) that the
+  installed Mac and Windows apps don't include. It now uses its own code
+  and the results are the same. Checked: the stems file self-test and a
+  full MP3 stems build, with that library blocked the way it is in the app.
+
+Nothing on the deck side changed: no need to reinstall the mods if they
+already work. Stems files made with 1.3.1 get the instant mute (same as 1.3
+was meant to).
+
+## What this does NOT fix (known, still being worked on)
+
+- **Phase meter with two linked decks.** If only the deck with the USB
+  stick is playing, both rows move; if only the linked deck plays, one row
+  moves. The top row follows the link's MASTER player, and a deck playing
+  alone is the master. "Playing alone" and "synced to another playing deck"
+  look the same in the data the meter reads, so this needs one more test on
+  two real decks before it can be fixed properly.
+- **Mods on a linked deck with only one stick.** The USB-stick mods still
+  only load on the deck the stick is in. Loading them on the linked deck
+  too is built and works in the emulator, but has not been tried on two
+  real decks yet, so it is not in this release.
+- **Hot cues: short pause on the first press after changing page.** The
+  deck loads a cue the first time you press it; after that it is instant.
+  A safe way to preload them is still being researched.
+- **Live key shift and TOUCH FX at the same time.** Still one or the other
+  (they share the same spot on the audio chip). This is the next thing
+  being built (planned for 1.4).
+- **TOUCH FX showing "FX ENGINE NOT INSTALLED" after a USB-stick install**
+  was reported once and could not be reproduced: a fresh 1.3.1 mods file
+  installs the engine. If you see it, please send your deck's UTILITY
+  version and the app's Activity > Details log.
+
+## Tips
+
+- Beat jump with QUANTIZE on waits for the next beat; switch QUANTIZE off
+  for instant jumps.
+- Hot cues D-H: tap the HOT CUE tab to page A-C -> D-F -> G-H.
+
+---
+
 # XDJ Mod Studio v1.3
 
 Install the mods again after updating (cable, USB-stick file or a flash).

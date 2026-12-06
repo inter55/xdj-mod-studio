@@ -124,6 +124,32 @@ def plane_lag(mix, planes, secs=30):
     return k - MAXLAG
 
 
+def _stft(x, n, hop):
+    """numpy STFT (periodic Hann, zero-padded by n at both ends). 1.3.1: the
+    packaged apps ship numpy but NOT scipy, so scipy.signal made every stems
+    job (and Repair) fail there -- Reddit 2026-12-03."""
+    w = np.hanning(n + 1)[:-1]
+    x = np.concatenate([np.zeros(n), np.asarray(x, np.float64), np.zeros(n)])
+    nf = 1 + max(0, (len(x) - n + hop - 1) // hop)
+    x = np.pad(x, (0, (nf - 1) * hop + n - len(x)))
+    idx = np.arange(n)[None, :] + hop * np.arange(nf)[:, None]
+    return np.fft.rfft(x[idx] * w, axis=1)
+
+
+def _istft(F, n, hop, length):
+    """inverse of _stft (weighted overlap-add): _istft(_stft(x)) == x"""
+    w = np.hanning(n + 1)[:-1]
+    fr = np.fft.irfft(F, n, axis=1) * w
+    nf = fr.shape[0]
+    out = np.zeros((nf - 1) * hop + n)
+    ws = np.zeros_like(out)
+    for i in range(nf):
+        out[i * hop:i * hop + n] += fr[i]
+        ws[i * hop:i * hop + n] += w * w
+    out = np.where(ws > 1e-8, out / np.maximum(ws, 1e-8), 0.0)
+    return out[n:n + length]
+
+
 def split_residual(res, planes, seg=44100 * 20, ctx=8192, nper=2048, pw=1.0):
     """Share what the separation missed (res = mix - sum of scaled stems)
     between the four stems by who owns each time/frequency cell (Wiener-style
@@ -131,7 +157,6 @@ def split_residual(res, planes, seg=44100 * 20, ctx=8192, nper=2048, pw=1.0):
     2026-11-24 deck: folding ALL of it into OTHER left a drum ghost when
     DRUMS was muted. Float arrays (frames, ch) in, list of 4 float arrays out;
     they sum to res (to float rounding)."""
-    from scipy.signal import stft, istft
     n = len(res)
     out = [np.zeros_like(res) for _ in planes]
     hop = nper // 4
@@ -139,15 +164,12 @@ def split_residual(res, planes, seg=44100 * 20, ctx=8192, nper=2048, pw=1.0):
         b = min(n, a + seg)
         lo, hi = max(0, a - ctx), min(n, b + ctx)
         for ch in range(res.shape[1]):
-            P = [stft(p[lo:hi, ch], nperseg=nper, noverlap=nper - hop)[2] for p in planes]
+            P = [_stft(p[lo:hi, ch], nper, hop) for p in planes]
             E = [np.abs(x) ** (2 * pw) for x in P]
             tot = sum(E) + 1e-9
-            R = stft(res[lo:hi, ch], nperseg=nper, noverlap=nper - hop)[2]
+            R = _stft(res[lo:hi, ch], nper, hop)
             for k in range(len(planes)):
-                y = istft(R * (E[k] / tot), nperseg=nper, noverlap=nper - hop)[1]
-                y = y[:hi - lo]
-                if len(y) < hi - lo:
-                    y = np.pad(y, (0, hi - lo - len(y)))
+                y = _istft(R * (E[k] / tot), nper, hop, hi - lo)
                 out[k][a:b, ch] = y[a - lo:b - lo]
     return out
 

@@ -298,6 +298,11 @@ KS_PADDR = (0xC001CD40, 0xC001CD98, 0xC001CE34, 0xC001CE48)
 KS_POLD = (0x3356B828, 0x0308C168, 0x01D6B828, 0x0188C168)
 KS_NOP_SITE = 0x08D36B3A                # tempo-copy store -> mailbox BD8
 KS_STATE = 0x260                        # zeroed after the code (as ksh.c)
+# TOUCH FX engine: its state struct is smaller and the live installer zeroes
+# 0x180 (tools/fx_dsp/build_fxh.sh -DZSTATE=0x180). With 0x260 the 2,480 B
+# engine ran 0xD0 past 0xC0060000 and every Touch FX flash build failed
+# (since 1.1; found 2026-12-06).
+FX_STATE = 0x180
 
 
 def ks_parts(engine="keyshift"):
@@ -321,7 +326,8 @@ def ks_newcall():
 
 def bake_keyshift(mem, log, engine="keyshift"):
     ks, pbuf = ks_parts(engine)
-    new_len = KS_IMG_LEN + ((len(ks) + 7) & ~7) + KS_STATE
+    new_len = KS_IMG_LEN + ((len(ks) + 7) & ~7) + (
+        KS_STATE if engine == "keyshift" else FX_STATE)
     assert new_len <= 0x60000                     # 0xC0060000 = runtime cos table
     assert mem.r32(KS_POOL_LEN) == KS_IMG_LEN
     assert mem.r32(KS_POOL_SRC) == KS_IMG | 0xA0000000

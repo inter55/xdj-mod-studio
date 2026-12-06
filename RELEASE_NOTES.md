@@ -1,3 +1,33 @@
+# XDJ Mod Studio v1.3.2
+
+Another small fix release, on top of 1.3.1.
+
+## What this fixes
+
+- **Firmware flash files with TOUCH FX build again.** Since 1.1, ticking
+  TOUCH FX on the Permanent (flash file) page made the build fail, so no
+  flash file with TOUCH FX could be made. The space reserved for the effect
+  engine's working memory was sized for live key shift, which is bigger,
+  and ran just past its limit. Checked: a TOUCH FX + UTILITY flash file now
+  builds and boots in the emulator, with the effect engine loaded by the
+  deck's own audio-chip start-up. The 1.3.1 code fails the same build.
+
+Only the flash-file route was affected. Cable and USB-stick installs of
+TOUCH FX were never affected, and nothing on the deck side changed. If your
+mods already work, you don't need to reinstall.
+
+## Still a limit
+
+- **TOUCH FX + stems + UTILITY together don't fit in a flash file** (about
+  1.8 KB over the space the firmware has). The app tells you so. Leave one
+  of them out, or use the cable / USB-stick route, which has no such limit.
+- Everything listed under "What this does NOT fix" in 1.3.1 below is still
+  being worked on: linked phase meter, mods on a linked deck with one stick,
+  the first-press hot cue pause, and live key shift + TOUCH FX at the same
+  time (next, 1.4).
+
+---
+
 # XDJ Mod Studio v1.3.1
 
 A small fix release. If 1.3 works for you apart from stems, this is the

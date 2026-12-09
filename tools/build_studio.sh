@@ -93,6 +93,9 @@ sh tools/lighttext/build.sh >/dev/null
 # ... and reads build/trackfilter/tf.syms (the TRACK FILTER rows), so the
 # track filter is built before it too
 sh tools/trackfilter/build.sh >/dev/null
+# ... and build/tweaks/tw.syms (the QUANTIZE BEAT VALUE row; it says NOT
+# INSTALLED until the tweaks module is on the deck)
+sh tools/tweaks/build.sh >/dev/null
 mkdir -p "$REPO/build/trackfilter"
 cp build/trackfilter/tf.bin build/trackfilter/tf.syms "$REPO/build/trackfilter/"
 sh tools/utility/build.sh >/dev/null

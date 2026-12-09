@@ -737,21 +737,27 @@ static u32 master_key(void)
 {
     static const u8 CAM[12] = {8, 3, 10, 5, 12, 7, 2, 9, 4, 11, 6, 1};
     static const u8 PC[7] = {9, 11, 0, 2, 4, 5, 7};
+    /* TRKKEY is the title widget's shared text buffer (2026-12-07): the
+     * stock draw writes the title, then the key, so a track WITHOUT a key
+     * leaves its title there ("Get Lucky" read as G). Accept only text that
+     * is exactly a key: the character after it must end the string. */
     u16 c0 = R16(TRKKEY), c1 = R16(TRKKEY + 2), c2 = R16(TRKKEY + 4);
+    u16 c3 = R16(TRKKEY + 6);
     if (c0 >= '1' && c0 <= '9') {                       /* Camelot */
         u32 n = c0 - '0';
-        u16 l = c1;
-        if (c1 >= '0' && c1 <= '2') { n = n * 10 + (c1 - '0'); l = c2; }
-        if (n < 1 || n > 12) return 0;
+        u16 l = c1, e = c2;
+        if (c1 >= '0' && c1 <= '2') { n = n * 10 + (c1 - '0'); l = c2; e = c3; }
+        if (n < 1 || n > 12 || e) return 0;
         if ((l | 0x20) == 'a') return 2 * n - 1;
         if ((l | 0x20) == 'b') return 2 * n;
         return 0;
     }
     if ((c0 | 0x20) < 'a' || (c0 | 0x20) > 'g') return 0;
     int pc = PC[(c0 | 0x20) - 'a'];
-    u16 m = c1;
-    if (c1 == '#') { pc++; m = c2; }
-    else if (c1 == 'b') { pc--; m = c2; }
+    u16 m = c1, e = c2;
+    if (c1 == '#') { pc++; m = c2; e = c3; }
+    else if (c1 == 'b') { pc--; m = c2; e = c3; }
+    if (m == 'm' ? e != 0 : m != 0) return 0;
     pc = (pc + 12) % 12;
     if (m == 'm') return 2u * CAM[(pc + 3) % 12] - 1;
     return 2u * CAM[pc];

@@ -363,9 +363,9 @@ Echo/Flanger remain unshippable until a playback-time survey finds a block
 that reads zero both while playing and after a write marker, which needs one
 deliberate deck run (tools/fxmem_marker.py --write, denormal markers).
 
-Next: `docs/DECK_SESSION_TOUCHFX.md` — the 2–3 minute session that settles it
-(survey with a track playing, then either install and listen, or one denormal
-marker write).
+Next: one deliberate 2–3 minute deck session that settles it (survey with
+a track playing, then either install and listen, or one denormal marker
+write).
 
 ## Decision (2026-11-06, deck session): ship three effects, no ring
 

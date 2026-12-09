@@ -154,15 +154,38 @@ def main():
     tfi, tfs = TFL.build()
     tf_in = mem.r32(tfs["tf_head"]) == TFL.MAGIC
 
+    # title-bar key + double-tap MT (5y, after the filter): in FRONT of both
+    _tk = {}
+    try:
+        for ln in open("build/titlekey/tk.syms"):
+            a_, _, n_ = ln.split()
+            _tk[n_.lstrip("_")] = int(a_, 16)
+    except OSError:
+        pass
+    tk_in = bool(_tk) and mem.r32(0x08D5278C) == _tk["tk_touch_entry"]
+    if tk_in:
+        print("  ok   title-bar key in front of the touch chain")
+        tkb = open("build/titlekey/tk.bin", "rb").read()
+        live_tk = set()
+        for k in ("tk_prev", "tk_prev_touch", "tk_mode"):
+            live_tk |= set(range(_tk[k], _tk[k] + 4))
+        bad = [i for i in range(len(tkb))
+               if _tk["tk_entry"] + i not in live_tk
+               and mem.r8(_tk["tk_entry"] + i) != tkb[i]]
+        print(f"  {'ok  ' if not bad else 'FAIL'} title-bar key code ({len(tkb)} B)")
+        ok &= not bad
+
     def touch_head():
         t = mem.r32(0x08D5278C)
+        if tk_in and t == _tk["tk_touch_entry"]:
+            t = mem.r32(_tk["tk_prev_touch"])
         if tf_in and t == tfs["tfs_touch_entry"]:
             t = mem.r32(tfs["tfs_prev_touch"])
         return t
     for pool, old, new in PP.hooks():
         if pool == 0x08C92E20:            # flush hook: hot cues -> phase? -> pads
             continue
-        if pool == 0x08D5278C and tf_in and mem.r32(pool) == tfs["tfs_touch_entry"]:
+        if pool == 0x08D5278C and (tf_in or tk_in) and touch_head() != mem.r32(pool):
             t = touch_head()
             if t in (new, _tfx_touch, _hp_touch):
                 print(f"  ok   TRACK FILTER screen in front of the touch chain ({t:#x})")
@@ -214,8 +237,10 @@ def main():
              lt.get("lt_flush"): ("light add-on", lt.get("lt_prev"))}
     if tf_in:
         heads[tfs["tfs_flush_entry"]] = ("TRACK FILTER screen", tfs["tfs_prev_flush"])
+    if _tk:
+        heads[_tk["tk_entry"]] = ("title-bar key", _tk["tk_prev"])
     heads.pop(None, None)
-    for _ in range(4):
+    for _ in range(6):
         if flush not in heads:
             break
         name, prevp = heads[flush]

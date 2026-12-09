@@ -30,10 +30,12 @@ KEYWORD, NOPSITE, MTW = 0x09D24DD8, 0x08D36B3A, 0x0B6C4308
 WORD_OFF = 0x00100000
 EFFECTS = ("filter", "crush", "gate")
 # screen geometry (must match tfx.c)
-TAB = (16 + 46, 297 + 6)
-PAD = (116, 70, 521, 309)
-RX, RW, GB_W, GB_H, GB_DX, GB_DY, GB_Y0 = 530, 256, 125, 24, 131, 28, 86
-DEP_Y, BTN_Y, BTN_H, BTN_W = 214, 236, 34, 125
+TAB = (16 + 46, 292 + 7)
+# panel geometry = tools/touchfx/tfx.c (2026-12-07 stock-grid layout)
+PAD = (116, 70, 616, 296)
+RX, RW, GB_W, GB_H, GB_DX, GB_DY, GB_Y0 = 642, 140, 68, 30, 72, 34, 88
+BTN_Y, BTN_H, BTN_W = 232, 63, 68
+DF_X, DF_W, DF_Y0, DF_Y1 = 42, 32, 90, 206          # vertical DEPTH fader
 
 
 def build():
@@ -61,10 +63,17 @@ def blob():
     return open(BIN, "rb").read()
 
 
-def word(eff, x, y, depth, on=1):
-    """the tagged SH->DSP word (same layout as tools/fx_dsp/fx.c)"""
-    return (0x80000000 | (on << 29) | ((eff & 7) << 26) | ((x & 0xFF) << 18) |
-            ((y & 0xFF) << 10) | ((depth & 0xFF) << 2))
+FX_KEY = os.environ.get("FX_KEY", "1") != "0"   # 1.4 panel/engine default
+
+
+def word(eff, x, y, depth, on=1, key=0):
+    """the tagged SH->DSP word (same layout as tools/fx_dsp/fx.c; FX_KEY:
+    depth 5 bits at 9..5, signed key semitones at 4..0)"""
+    w = (0x80000000 | (on << 29) | ((eff & 7) << 26) | ((x & 0xFF) << 18) |
+         ((y & 0xFF) << 10))
+    if FX_KEY:
+        return w | (((depth & 0xFF) >> 3) << 5) | (key & 31)
+    return w | ((depth & 0xFF) << 2)
 
 
 def install(mem, engine=True):
@@ -98,6 +107,7 @@ def plan():
 # ----------------------------------------------------------------- emu -----
 def emu():
     import numpy as np
+    build()   # never test a stale panel (FX_PITCH / FX_KEY flags)
     from emu.machine import Machine
     from emu import panl
     from ghosttap_emu import fb_png
@@ -105,7 +115,7 @@ def emu():
     ck = sys.argv[2] if len(sys.argv) > 2 else "cache/emu_perform_track.pkl"
     m = Machine.load(ck)
     mem, c = m.mem, m.cpu
-    PP.install(mem)
+    PP.install(mem, PP.featbits(fxword=FX_KEY))   # 1.4: TOUCH FX owns the word
     if os.environ.get("TFX_HC") == "1":
         # the real install order: 8 hot cues hook the touch pool BEFORE
         # TOUCH FX, so TOUCH FX chains in front of them (1.0.7 fix)
@@ -194,7 +204,7 @@ def emu():
     buf = fb_png(m, "screenshots/touchfx/0_perform.png")
     # the TOUCH FX button under the tab stack
     global TAB                       # KEY SHIFT slot when that tab is hidden
-    TAB = (16 + 46, 264 + 7) if mem.r8(PP.FEATB) & 1 else (16 + 46, 297 + 6)
+    TAB = (16 + 46, 262 + 7) if mem.r8(PP.FEATB) & 1 else (16 + 46, 292 + 7)
     chk("tab drawn", px(buf, 20, TAB[1]) != 0 and v("tfx_draws") > 0)
     state("start")
 
@@ -258,10 +268,10 @@ def emu():
     chk("back to gate", v("tfx_eff") == 2)
     state("gate")
     # 5. DEPTH bar to ~half
-    tap((RX + RW // 2, DEP_Y + 4), tag="depth")
+    tap((DF_X + DF_W // 2, (DF_Y0 + DF_Y1) // 2), tag="depth")
     chk("depth ~half", 115 <= v("tfx_depth") <= 140)
     # 6. HOLD on, touch + lift -> stays active
-    tap((RX + RW - BTN_W // 2, BTN_Y + BTN_H // 2), tag="hold")
+    tap((RX + GB_DX + BTN_W // 2, BTN_Y + BTN_H // 2), tag="hold")
     chk("hold on", v("tfx_hold") == 1)
     tap((250, 200))
     state("hold")
@@ -302,6 +312,61 @@ def emu():
     run(40_000_000)
     buf = fb_png(m, "screenshots/touchfx/8_closed_later.png")
     chk("stock back after close (REV button)", px(buf, 50, 100) != 0)
+    # 11b. 1.4 combined engine: the KEY SHIFT tab steps the key, TOUCH FX
+    #      writes it into the word (alone, and together with a held effect)
+    if FX_KEY:
+        import vredirect as VR
+        mem.w32(VR.VTBL + 8, 0)                       # no version file
+        kl, km, kr = ((b[0] + b[2] // 2, b[1] + b[3] // 2) for b in (PP.KSL, PP.KSM, PP.KSR))
+        tap((16 + 46, PP.TAB_Y[2] + 7), tag="ks tab")
+        chk("KEY SHIFT tab", mem.r8(PP.PST + 2) == 2)
+        tap(kr, tag="key up"); tap(kr, tag="key up2")
+        run(6_000_000)
+        k = mem.r8(PP.RTKEY)
+        chk(f"key +2 ({k})", k == 2)
+        chk(f"key-only word {mem.r32(KEYWORD):#x}", mem.r32(KEYWORD) == 0x80000002)
+        chk("pads wrote the shadow, not the word",
+            mem.r32(PP.KWSHADOW) == PP.KQWORDS[8])
+        tap(TAB, tag="open with key")
+        run(6_000_000)
+        w = word(v("tfx_eff"), v("tfx_x"), v("tfx_y"), v("tfx_depth"), key=2)
+        chk(f"effect + key word {mem.r32(KEYWORD):#x} want {w:#x}",
+            v("tfx_active") == 1 and mem.r32(KEYWORD) == w)
+        tap(TAB, tag="close with key")
+        run(6_000_000)
+        chk("closed: key stays", mem.r32(KEYWORD) == 0x80000002)
+        mem.w32(KEYWORD, 0)                           # a track load clears it
+        run(6_000_000)
+        chk("key put back after a clear", mem.r32(KEYWORD) == 0x80000002)
+        tap((16 + 46, PP.TAB_Y[2] + 7), tag="ks tab2")
+        tap(km, tag="key reset")
+        run(6_000_000)
+        chk("reset -> plain pass-through", mem.r8(PP.RTKEY) == 0 and mem.r32(KEYWORD) == WORD_OFF)
+        tap(kl, tag="key down")
+        run(6_000_000)
+        chk("key -1 word", mem.r32(KEYWORD) == 0x8000001F)
+        mem.w8(PP.MSOFF, 1); run(6_000_000)
+        chk("MODS OFF -> pass-through", mem.r32(KEYWORD) == WORD_OFF)
+        mem.w8(PP.MSOFF, 0); tap(km, tag="key reset2"); run(6_000_000)
+        # 11c. MT off + a tap on [>]: MT switches itself on, the key stays 0
+        #      (pads ignore keys with MT off: 2026-10-21 freeze); the next
+        #      tap steps the key; MT off by hand afterwards is left alone
+        run(5_000_000, keys=["MasterTempo"]); run(30_000_000)
+        chk("11c: MT off", mem.r8(MTW) != 1)
+        n0 = v("tfx_mtkey")
+        tap(kr, tag="key up mt")
+        run(30_000_000)
+        chk(f"11c: tap turned MT on, key still 0 (mtkey +{v('tfx_mtkey') - n0}, key {mem.r8(PP.RTKEY)})",
+            mem.r8(MTW) == 1 and v("tfx_mtkey") == n0 + 1 and mem.r8(PP.RTKEY) == 0)
+        tap(kr, tag="key up after mt")
+        run(6_000_000)
+        chk(f"11c: next tap steps the key ({mem.r8(PP.RTKEY)})", mem.r8(PP.RTKEY) == 1)
+        run(5_000_000, keys=["MasterTempo"]); run(30_000_000)
+        chk("11c: MT off by hand stays off (key reset by the pads)",
+            mem.r8(MTW) != 1 and v("tfx_mtkey") == n0 + 1 and mem.r8(PP.RTKEY) == 0)
+        run(5_000_000, keys=["MasterTempo"]); run(30_000_000)
+        chk("11c: MT back on", mem.r8(MTW) == 1)
+        tap((16 + 46, PP.TAB_Y[0] + 7))               # back to HOT CUE
     # 12. FEATB bit 4 (TOUCH FX hidden): the button is no longer drawn
     mem.w8(PP.FEATB, mem.r8(PP.FEATB) | 4)
     d0 = v("tfx_draws")

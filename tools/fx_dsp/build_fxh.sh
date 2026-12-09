@@ -10,7 +10,13 @@ ROOT=$(cd "$(dirname "$0")/../.." && pwd)
 SH=$ROOT/work/sh-tools/bin
 OUT=$ROOT/build/fx
 BASE=${KSH_BASE:-0x09800000}
-FX_PITCH=1 FX_NO_RING=1 sh "$ROOT/tools/fx_dsp/build.sh" >/dev/null
+# 1.4: the engine carries key shift too (FX_KEY, one word for both; the
+# TOUCH FX panel is the only writer). FX_KEY=0 = the old effect-only engine.
+if [ "${FX_KEY:-1}" != 0 ]; then
+  FX_KEY=1 FX_PITCH=1 FX_NO_RING=1 sh "$ROOT/tools/fx_dsp/build.sh" >/dev/null
+else
+  env -u FX_KEY FX_PITCH=1 FX_NO_RING=1 sh "$ROOT/tools/fx_dsp/build.sh" >/dev/null
+fi
 PBUF=$(awk '$3=="FX"{print "0x"$1}' "$OUT/fx.syms")
 [ -n "$PBUF" ] || { echo "FX symbol missing"; exit 1; }
 W=$OUT/inst

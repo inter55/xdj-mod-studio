@@ -1,0 +1,193 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>XDJ-700 web patcher -- XDJ Mod Studio</title>
+<meta name="description" content="Build a modded XDJ-700 update file in your browser from your own official firmware. Nothing is uploaded.">
+<link rel="icon" href="../favicon.svg" type="image/svg+xml">
+<style>
+:root {
+  --bg: #0e0f12; --bg2: #16181c; --line: #2a2d35;
+  --text: #eceef2; --dim: #a0a4af; --faint: #6b6f7b;
+  --blue: #3d8bff; --green: #3ecf8e; --amber: #ffb020; --red: #ff5d5d;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--text);
+  font: 16px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+main { max-width: 760px; margin: 0 auto; padding: 40px 20px 80px; }
+a { color: var(--blue); }
+h1 { font-size: 30px; margin: 0 0 6px; }
+.lead { color: var(--dim); margin: 0 0 28px; }
+.card { background: var(--bg2); border: 1px solid var(--line); border-radius: 14px;
+  padding: 20px 22px; margin: 0 0 16px; }
+.card h2 { font-size: 17px; margin: 0 0 10px; }
+.n { display: inline-block; width: 24px; height: 24px; border-radius: 12px; background: var(--line);
+  text-align: center; font-size: 14px; line-height: 24px; margin-right: 8px; }
+label { display: block; margin: 8px 0; }
+select, input[type=text] { background: var(--bg); color: var(--text); border: 1px solid var(--line);
+  border-radius: 8px; padding: 8px 10px; font: inherit; }
+select { width: 100%; }
+input[type=text] { width: 90px; }
+button { background: var(--blue); color: #fff; border: 0; border-radius: 10px; padding: 12px 20px;
+  font: inherit; font-weight: 600; cursor: pointer; }
+button:disabled { background: var(--line); color: var(--faint); cursor: default; }
+.ok { color: var(--green); } .bad { color: var(--red); } .warn { color: var(--amber); }
+.small { font-size: 14px; color: var(--dim); }
+.warnbox { border-color: #5a4316; }
+.warnbox li { margin: 4px 0; }
+pre { background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 10px;
+  max-height: 220px; overflow: auto; font-size: 12px; color: var(--dim); white-space: pre-wrap; }
+#dl { display: none; }
+</style>
+</head>
+<body>
+<main>
+  <p class="small"><a href="../">&larr; XDJ Mod Studio</a></p>
+  <h1>XDJ-700 web patcher</h1>
+  <p class="lead">Build a modded update file from <b>your own</b> official XDJ-700 v1.15 firmware, right
+    here in your browser. Your file is never uploaded: the builder runs on your computer.
+    Same builder as the desktop app.</p>
+
+  <div class="card warnbox">
+    <h2 class="warn">Before you flash</h2>
+    <ul class="small">
+      <li>Flashing changes your player's firmware. A wrong file, or losing power while it flashes, can leave the
+        player needing a repair. Keep the <b>official v1.15 update</b> on a second USB stick, and use mains power.</li>
+      <li>Every preset here was boot-tested in our emulator, and this page only hands out a file whose firmware
+        matches the tested one exactly. That is still not the same as a real player: flashing is your call.</li>
+      <li>No flashing needed at all? The desktop app installs the mods over a USB cable into the player's
+        memory instead (switch off = stock).</li>
+      <li>Not affiliated with Pioneer DJ / AlphaTheta. Pioneer's firmware is never on this site.</li>
+    </ul>
+  </div>
+
+  <div class="card">
+    <h2><span class="n">1</span>Your official update file</h2>
+    <p class="small">XDJ700.UPD, firmware version 1.15, from Pioneer DJ's XDJ-700 support page.</p>
+    <input type="file" id="file" accept=".UPD,.upd">
+    <p id="filemsg" class="small"></p>
+  </div>
+
+  <div class="card">
+    <h2><span class="n">2</span>What to build</h2>
+    <label>Preset<select id="preset"></select></label>
+    <label id="modewrap">Waveform colours
+      <select id="mode">
+        <option value="rgb">RGB</option>
+        <option value="3band">3-BAND</option>
+        <option value="blue">Blue (stock)</option>
+      </select></label>
+    <label>Version number the player will show <input type="text" id="banner" value="1.16"></label>
+    <p class="small">Must differ from what your player shows now: a player on 1.16 needs 1.17 (UTILITY shows
+      the version).</p>
+    <label><input type="checkbox" id="mainonly"> Main firmware only (<code>XDJ700M.UPD</code>: the
+      button panel's own chip is not reflashed)</label>
+  </div>
+
+  <div class="card">
+    <h2><span class="n">3</span>Build</h2>
+    <label><input type="checkbox" class="ack"> I keep the official v1.15 file on another stick to go back.</label>
+    <label><input type="checkbox" class="ack"> I will not switch the player off while it updates.</label>
+    <label><input type="checkbox" class="ack"> I understand this is unofficial and at my own risk.</label>
+    <p><button id="go" disabled>Build my update file</button></p>
+    <p id="status" class="small"></p>
+    <p><a id="dl" download><button>Download</button></a></p>
+    <pre id="log" hidden></pre>
+  </div>
+
+  <p class="small">How it works: the page loads Python (Pyodide) and the project's own open-source builder,
+    reads your file locally, applies the mods at the same addresses the cable installers use, recompresses and
+    re-checks every checksum. The result's firmware image must match a fingerprint we recorded after
+    boot-testing that preset. <a href="https://github.com/inter55/xdj-mod-studio">Source on GitHub</a>.</p>
+</main>
+<script>
+let presets = null, fileBuf = null, fileOk = false, busy = false;
+const $ = (id) => document.getElementById(id);
+const worker = new Worker("worker.js");
+
+async function sha256(buf) {
+  const h = await crypto.subtle.digest("SHA-256", buf);
+  return [...new Uint8Array(h)].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+function keyFor() {
+  const p = $("preset").value;
+  return presets.modes[p] ? `${p}:${$("mode").value}` : `${p}:-`;
+}
+function refresh() {
+  if (!presets) return;
+  const p = $("preset").value;
+  $("modewrap").style.display = presets.modes[p] ? "" : "none";
+  const tested = !!(presets.images || {})[keyFor()];
+  const acks = [...document.querySelectorAll(".ack")].every((c) => c.checked);
+  const bannerOk = /^\d\.\d\d$/.test($("banner").value) && $("banner").value !== "1.15";
+  $("go").disabled = busy || !fileOk || !tested || !acks || !bannerOk;
+  if (!busy) $("status").textContent = !tested ? "This combination has not been boot-tested yet."
+    : !bannerOk ? "Version number: like 1.16, and not 1.15." : "";
+}
+
+fetch("presets.json", { cache: "no-cache" }).then((r) => r.json()).then((db) => {
+  presets = db;
+  presets.modes = {};
+  const seen = {};
+  for (const [k, v] of Object.entries(db.images || {})) {
+    const [p, m] = k.split(":");
+    if (m !== "-") presets.modes[p] = true;
+    seen[p] = v.title;
+  }
+  const order = ["loader", "full", "colours", "touchfx", "stock"];
+  for (const p of order.filter((x) => seen[x]).concat(Object.keys(seen).filter((x) => !order.includes(x)))) {
+    const o = document.createElement("option"); o.value = p; o.textContent = seen[p]; $("preset").appendChild(o);
+  }
+  refresh();
+});
+
+$("file").onchange = async () => {
+  const f = $("file").files[0];
+  fileOk = false; refresh();
+  if (!f) return;
+  $("filemsg").textContent = "Checking...";
+  fileBuf = await f.arrayBuffer();
+  const h = await sha256(fileBuf);
+  fileOk = presets && h === presets.official_sha256;
+  $("filemsg").innerHTML = fileOk ? '<span class="ok">Official XDJ-700 v1.15 update file.</span>'
+    : '<span class="bad">This is not the official XDJ-700 v1.15 update file' +
+      ' (a modded, older or other-model file will not work).</span>';
+  refresh();
+};
+for (const id of ["preset", "mode", "banner", "mainonly"]) $(id).oninput = refresh;
+document.querySelectorAll(".ack").forEach((c) => (c.onchange = refresh));
+
+$("go").onclick = () => {
+  busy = true; refresh();
+  $("dl").style.display = "none";
+  $("log").hidden = false; $("log").textContent = "";
+  worker.postMessage({ file: fileBuf.slice(0), preset: $("preset").value,
+                       mode: $("mode").value, banner: $("banner").value,
+                       mainOnly: $("mainonly").checked });
+};
+worker.onmessage = (ev) => {
+  const m = ev.data;
+  if (m.kind === "status") $("status").textContent = m.text;
+  if (m.kind === "log") { $("log").textContent += m.text + "\n"; $("log").scrollTop = 1e9; }
+  if (m.kind === "error") {
+    busy = false; refresh();
+    $("status").innerHTML = '<span class="bad">Stopped: ' + m.text + "</span>";
+  }
+  if (m.kind === "done") {
+    busy = false; refresh();
+    const want = (presets.images[keyFor()] || {}).sha256;
+    if (m.hash !== want) {
+      $("status").innerHTML = '<span class="bad">REFUSED: the built firmware does not match the' +
+        " boot-tested one, so no file is offered. Please report this on GitHub.</span>";
+      return;
+    }
+    const url = URL.createObjectURL(new Blob([m.data], { type: "application/octet-stream" }));
+    $("dl").href = url; $("dl").download = m.name; $("dl").style.display = "";
+    $("status").innerHTML = `<span class="ok">Done: ${m.name} matches the boot-tested firmware.</span>` +
+      ` Copy it to the root of an empty USB stick and update the player the same way as with an official update file.`;
+  }
+};
+</script>
+</body>
+</html>

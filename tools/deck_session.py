@@ -33,14 +33,18 @@ RAM-only; a power-cycle always returns the deck to stock):
                                      TEMPO ON)
   5x TOUCH FX                       (tools/keyshift_hot_apply.py --engine fx:
                                      the same live audio-chip patch as 5k,
-                                     carrying the FX engine instead -- one
-                                     of the two; then tools/touchfx_apply.py:
-                                     the PERFORM > TOUCH FX screen; MASTER
-                                     TEMPO ON)
+                                     carrying the FX engine, which since 1.4
+                                     also does key shift -- with --keyshift
+                                     too, 5k is skipped and this engine does
+                                     both; then tools/touchfx_apply.py: the
+                                     PERFORM > TOUCH FX screen; MASTER TEMPO ON)
   5t TRACK FILTER                  (tools/trackfilter_apply.py, opt-in
                                      --trackfilter: survey, then install;
                                      UTILITY > TRACK FILTER / FILTER BPM /
                                      BPM RANGE / KEY / COLOR / RATING)
+  5y TITLE-BAR KEY                 (tools/titlekey_apply.py, with key shift:
+                                     shifted key + offset in the title bar;
+                                     MASTER TEMPO twice = KEY SHIFT tab)
   5d PERFORM pads                  (tools/perform_pads_apply.py: BEAT JUMP
                                      row + hot-cue swipe, the touchscreen
                                      pads; hooks armed with
@@ -173,6 +177,16 @@ def main():
     ap.add_argument("--brake", type=float, default=0,
                     help="also 5v: VINYL BRAKE length x this (0.5..20; "
                          "stock = 1; opt-in until proven on hardware)")
+    ap.add_argument("--mkfont", action="store_true",
+                    help="also 5n: the XDJ-1000MK2 system font (needs your own "
+                         "1000MK2 firmware image, MK2_IMG; opt-in until proven "
+                         "on hardware)")
+    ap.add_argument("--no-titlekey", action="store_true",
+                    help="skip 5y: shifted key in the title bar + double-tap "
+                         "MASTER TEMPO -> KEY SHIFT tab (on with key shift)")
+    ap.add_argument("--fps30", action="store_true",
+                    help="also 5r: 30 fps screen (stock 20; opt-in until "
+                         "proven on hardware)")
     ap.add_argument("--phasemeter", action="store_true",
                     help="also 5m: Type 1 phase meter (needs the PERFORM pads; "
                          "opt-in until proven on hardware)")
@@ -188,9 +202,10 @@ def main():
                          "--keyshift, carrying the FX engine instead; needs the "
                          "pads; opt-in until proven on hardware)")
     a = ap.parse_args()
-    if a.touchfx and a.keyshift:
-        sys.exit("pick one: --keyshift or --touchfx (they share the audio "
-                 "chip's hook; real-time key shift OR TOUCH FX)")
+    # 1.4: --keyshift with --touchfx = the combined engine (tools/fx_dsp/fx.c
+    # FX_KEY): one audio-chip patch carries both, TOUCH FX writes the word
+    # and the KEY SHIFT tab only steps the key (pads --fx-word).
+    both = a.touchfx and a.keyshift
     if a.touchfx and a.no_pads:
         sys.exit("--touchfx needs the PERFORM pads (drop --no-pads)")
     # public checkouts have no build/ output (gitignored): stage the
@@ -318,6 +333,8 @@ def main():
         pp = ["tools/perform_pads_apply.py"]
         if not a.keyshift:
             pp.append("--hide-ks")       # no KEY SHIFT tab without the mod
+        if a.touchfx:
+            pp.append("--fx-word")       # TOUCH FX owns the key/effect word
         if a.no_stems:
             pp.append("--hide-stems")    # no STEMS tab without the mod
         r = until_pass(pp, "perform")
@@ -365,6 +382,29 @@ def main():
         if r is not True:
             print("    vinyl brake length not changed (everything else is "
                   "installed); tell Claude what it printed.")
+    if not a.mkfont:
+        print("5n  1000MK2 font skipped (opt-in: --mkfont)")
+    else:
+        import mkfont as MF
+        if not os.path.exists(MF.MK2_IMG):
+            print(f"5n  1000MK2 font skipped: no 1000MK2 firmware image at {MF.MK2_IMG}")
+        else:
+            print("5n  1000MK2 font (read-only area check, then install)")
+            out = run(["tools/mkfont_apply.py", "--survey"])
+            if "RESULT: PASS" not in out:
+                print("    font not installed: the deck uses that memory (everything else is installed)")
+            else:
+                r = until_pass(["tools/mkfont_apply.py"], "font")
+                if r is not True:
+                    print("    font not installed (everything else is); tell Claude what it printed.")
+    if not a.fps30:
+        print("5r  30 fps screen skipped (opt-in: --fps30)")
+    else:
+        print("5r  30 fps screen")
+        r = until_pass(["tools/fps30.py"], "30 fps")
+        if r is not True:
+            print("    screen left at 20 fps (everything else is installed); "
+                  "tell Claude what it printed.")
     if not a.phasemeter or a.no_pads:
         print("5m  phase meter skipped (opt-in: --phasemeter, needs the pads)")
     else:
@@ -379,6 +419,8 @@ def main():
                 sys.exit("STOP: phase meter install failed - switch the deck off and on, then install again (once).")
     if not a.keyshift:
         print("5k  real-time key shift skipped (opt-in: --keyshift)")
+    elif both:
+        print("5k  real-time key shift: carried by the TOUCH FX engine (5x)")
     else:
         # 2026-10-18: NO-RESET route (tools/keyshift_hot_apply.py, ksh.c):
         # the reload route (keyshift_dsp_apply.py) failed on hardware in
@@ -460,6 +502,22 @@ def main():
             r = until_pass(["tools/trackfilter_apply.py"], "trackfilter")
             if r is not True:
                 sys.exit("STOP: track filter install failed - switch the deck "
+                         "off and on, then install again (once).")
+    # 5y after 5t: it chains in front of the flush AND touch hooks, and the
+    # track filter installer only accepts the heads it knows
+    if a.no_titlekey or a.no_pads or not (a.keyshift or a.touchfx):
+        print("5y  title-bar key + double-tap MT skipped (needs pads + key shift)")
+    else:
+        print("5y  title-bar key + double-tap MASTER TEMPO (area check, then install)")
+        out = run(["tools/titlekey_apply.py", "--survey"])
+        if "SURVEY OK" not in out:
+            print("    WARNING: title-bar key NOT installed -- its memory is in "
+                  "use on this deck (nothing was written there). Everything "
+                  "else is installed.", flush=True)
+        else:
+            r = until_pass(["tools/titlekey_apply.py"], "titlekey")
+            if r is not True:
+                sys.exit("STOP: title-bar key install failed - switch the deck "
                          "off and on, then install again (once).")
     # 2026-11-03 deck: FLAC used to sit in the middle and its "a track is
     # loaded" refusal ended the whole run -> the phase meter, TOUCH FX and

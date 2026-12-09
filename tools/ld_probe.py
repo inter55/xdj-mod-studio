@@ -29,6 +29,9 @@ ST = ["IDLE", "NOFILE", "BADDEV", "HEADER", "DONE"]
 W = ["W_OK", "W_SIZE", "W_BAND", "W_LIVE", "W_SHORT", "W_CRC",
      "W2_WINDOW", "W2_ZERO", "W2_OLD", "W2_COUNT"]
 POOL = 0x08DE39A4                    # mount-open pool the loader is armed on
+LINK_POOL = 0x08D7A24C               # LINK mount-table setter pool (2026-12-02)
+LS = ["IDLE", "NOFILE", "BADDEV", "HEADER", "DONE", "TRACK", "ARGS", "LETTER",
+      "BUSY", "SKIP"]
 MAGIC = 0x5453444C                   # 'LDST'
 LDR2 = 0x3252444C                    # 'LDR2', ld.bin's first word
 
@@ -84,6 +87,22 @@ def main():
         pool = r32(h, POOL)
         print(f"  mount-open pool {POOL:#x} -> {pool:#x} "
               f"({'armed' if pool == entry else f'NOT armed: the loader entry is {entry:#x}'})")
+        link = r32(h, base + 12) if head == LDR2 else 0
+        if link:
+            lp = r32(h, LINK_POOL)
+            (lcalls, ltries, lpl, ldev, lletter, lstatus, ltype, lexits) = \
+                [r32(h, st + 36 + 4 * i) for i in range(8)]
+            print(f"  LINK pool {LINK_POOL:#x} -> {lp:#x} "
+                  f"({'armed' if lp == link else f'NOT armed: the LINK entry is {link:#x}'})")
+            print(f"  LINK: setter calls {lcalls}, remote stick mounts seen {ltries}, "
+                  f"last player {lpl} device {ldev} letter "
+                  f"{chr(lletter) if 65 <= lletter <= 90 else lletter}, "
+                  f"status {LS[lstatus] if lstatus < len(LS) else lstatus}, "
+                  f"handle type {ltype} (3 USB, 5 over LINK)"
+                  + ("" if lexits == lcalls else f"; a LINK read is RUNNING or stuck "
+                     f"({lcalls - lexits} not finished)"))
+        else:
+            print("  LINK entry: not in this loader (built before 2026-12-02)")
         if status == 4 and why:
             print(f"  the replay STOPPED at entry {bad} ({W[why] if why < len(W) else why}): "
                   "the mods file on the stick is damaged -- write it again")

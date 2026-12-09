@@ -25,6 +25,9 @@ d.update(LT_IDX=lt['lt_idx'])
 tf = {l.split()[2].lstrip('_'): int(l.split()[0], 16)
       for l in open('$ROOT/build/trackfilter/tf.syms')}
 d.update(TF_HEAD=tf['tf_head'], TF_CFG=tf['tf_cfg'], TF_PREV=tf['tf_prev'])
+tw = {l.split()[2].lstrip('_'): int(l.split()[0], 16)
+      for l in open('$ROOT/build/tweaks/tw.syms')}
+d.update(TW_HEAD=tw['tw_head'], TW_QV=tw['tw_qv'])
 print(' '.join(f'-D{k}={v:#x}u' for k, v in d.items()))")
 "$SH/sh-elf-gcc" -m4-nofpu -mdiv=call-div1 -ml -O2 -Wall -ffreestanding -fno-builtin \
   $DEFS -ffunction-sections -fdata-sections -nostdlib -Wl,--gc-sections -Wl,-e,_ut_head \

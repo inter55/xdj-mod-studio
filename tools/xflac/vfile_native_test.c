@@ -9,8 +9,9 @@ int vf_fread(void *, int, int, void *);
 int vf_seek(void *, int, int);
 int vf_tell(void *);
 int vf_size(void *, unsigned *);
-static int m_fread(void *b, int s, int c, void *fp) { return (int)fread(b, s, c, fp); }
-static int m_seek(void *fp, int o, int w) { return fseek(fp, o, w); }
+static long n_rd, n_rdcalls, n_sk;
+static int m_fread(void *b, int s, int c, void *fp) { int k = (int)fread(b, s, c, fp); n_rdcalls++; if (k > 0) n_rd += (long)k * s; return k; }
+static int m_seek(void *fp, int o, int w) { n_sk++; return fseek(fp, o, w); }
 static int m_tell(void *fp) { return (int)ftell(fp); }
 static int m_eof(void *fp) { return feof(fp); }
 static int m_size(void *fp, unsigned *o) { long p = ftell(fp); fseek(fp, 0, SEEK_END); *o = ftell(fp); fseek(fp, p, SEEK_SET); return 0; }
@@ -29,13 +30,18 @@ int main(int argc, char **argv)
         int k;
         vf_seek(fp, 0, 0);
         while ((k = vf_fread(buf, 1, sizeof buf, fp)) > 0) fwrite(buf, 1, k, stdout);
+        if (getenv("VF_IOSTAT"))
+            fprintf(stderr, "total stick bytes %ld in %ld reads, %ld seeks\n", n_rd, n_rdcalls, n_sk);
         return 0;
     }
     for (int i = 2; i + 1 < argc; i += 2) {   /* seek/len pairs */
         int off = atoi(argv[i]), len = atoi(argv[i + 1]);
+        long r0 = n_rd, c0 = n_rdcalls;
         vf_seek(fp, off, 0);
         unsigned char *b = malloc(len);
         int k = vf_fread(b, 1, len, fp);
+        if (getenv("VF_IOSTAT"))
+            fprintf(stderr, "seek %d: stick bytes %ld in %ld reads\n", off, n_rd - r0, n_rdcalls - c0);
         fwrite(b, 1, k, stdout);
         free(b);
     }

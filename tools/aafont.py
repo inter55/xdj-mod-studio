@@ -227,6 +227,12 @@ def key_glyphs():
 
 
 def blob(kind):
+    # website patcher (tools/webpatch): no system fonts and no firmware home
+    # in a browser -- the glyph tables come pre-rendered from the bundle
+    web = os.environ.get("XDJ_WEB_DATA")
+    if web:
+        with open(os.path.join(web, f"font_{kind}.bin"), "rb") as f:
+            return f.read()
     H, g, gap = {"pad": pad_glyphs, "small": small_glyphs, "tab": tab_glyphs,
                  "key": key_glyphs}[kind]()
     space = 4 if kind in ("pad", "small") else 3

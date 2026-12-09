@@ -169,6 +169,13 @@ FEATB = PST + 55                        # u8 hidden-feature bits (installer
                                         # Hidden tabs are not drawn and their
                                         # hit-test zone returns "none".
 FB_KEYSHIFT, FB_STEMS = 1, 2
+# bit2 (4) = TOUCH FX hidden (tools/touchfx/tfx.c FB_FX). bit3 (8) = 1.4
+# combined engine: TOUCH FX writes the key + effect word itself
+# (tools/fx_dsp/fx.c FX_KEY), so the KEY SHIFT tab's own writes go to a
+# shadow word nothing reads (KWSHADOW, the free word before KQTAB). The
+# tab still steps RTKEY (PST+60); tfx.c builds the word from it.
+FB_FXWORD = 8
+KWSHADOW = None                         # set below, once KQTAB is known
 
 
 def pbo_lit():
@@ -188,10 +195,12 @@ def pbo_lit():
     raise SystemExit("pads: normal-exit literal not found")
 
 
-def featbits(hide_keyshift=False, hide_stems=False):
-    """The FEATB byte for an install: 0 keeps every tab (old behaviour)."""
+def featbits(hide_keyshift=False, hide_stems=False, fxword=False):
+    """The FEATB byte for an install: 0 keeps every tab (old behaviour).
+    fxword: the 1.4 combined engine (TOUCH FX owns the key word)."""
     return ((FB_KEYSHIFT if hide_keyshift else 0) |
-            (FB_STEMS if hide_stems else 0))
+            (FB_STEMS if hide_stems else 0) |
+            (FB_FXWORD if fxword else 0))
 # 2026-10-18: the incremental (2 pads per flush) paint was built on the
 # "draw-call burst" theory; the real freeze was an illegal delay slot
 # (bsr pdswhint + PC-relative load). With that fixed, paint the whole BEAT
@@ -225,6 +234,7 @@ RTKEEP = PC0 + 0x1130                   # per-flush key re-assert (own unit)
                                         # 2026-10-21: +MT watch -> the units
                                         # below moved +0x20/+0x30
 KQTAB = PC0 + 0x1208                    # 13 tagged Q20 words, -6..+6
+KWSHADOW = KQTAB - 4                    # FB_FXWORD: the tab's key writes land here
                                         # (2026-10-25: +0x20 for rtkeep's
                                         # stale-jump-bit cleanup)
 PAYDOWN = 0x0B6C7A45                    # PAY+21 bit0: finger on the screen
@@ -278,8 +288,12 @@ STLBL = ("voc", "drm", "bas", "oth")
 PAGES = 3                           # sizes 1<<(2p) .. 1<<(2p+2)
 TABW = 30                           # << / >> tab on top of each pad
 NUM_DY = 27
-TAB_X, TAB_W, TAB_H = 16, 92, 15    # HOT CUE / BEAT JUMP / KEY SHIFT / STEMS
-TAB_Y = (232, 248, 264, 280)        # stack flush inside the row (232..295)
+TAB_X, TAB_W, TAB_H = 16, 92, 14    # HOT CUE / BEAT JUMP / KEY SHIFT / STEMS
+# 2026-12-07 (user photo): with TOUCH FX as a fifth tab (tfx.c, at the next
+# 15-px step) the old 15-px tabs every 16 px put it at 297..308, on the
+# panel's bottom border (310) -- "falling off". 14-px tabs every 15 px:
+# 232..290 for the four, TOUCH FX 292..305.
+TAB_Y = (232, 247, 262, 277)
 TAB_Y0, TAB_Y1 = TAB_Y[0], TAB_Y[1]
 KSL, KSM, KSR = (116, 240, 130, 48), (290, 236, 151, 57), (486, 240, 130, 48)
 HATCH = ((250, 255, 36, 18), (445, 255, 37, 18))
@@ -2670,9 +2684,8 @@ tkout:                      ; r0 tonic, r6 minor
   add r6,r0
   rts
   add #1,r0
-tkclassic:                  ; A..G (+ '#' / 'b') (+ 'm')
-  mov r2,r0
-  add #-65,r0
+tkclassic:                  ; A..G (+ '#' / 'b') (+ 'm'), then the end
+  add #-17,r0               ; c0 - 'A' (r0 held c0 - '0')
   mov #6,r3
   cmp/hi r3,r0
   bt tkbad
@@ -2693,9 +2706,8 @@ tkc1:
   extu.w r0,r0
   cmp/eq #35,r0             ; '#'
   bf tkc2
-  add #1,r4
   bra tkc3
-  nop
+  add #1,r4
 tkc2:
   cmp/eq #98,r0             ; 'b'
   bf tkc4
@@ -2708,7 +2720,10 @@ tkc4:
   cmp/eq #109,r0            ; 'm'
   bf tkc5
   mov #1,r6
-tkc5:
+  mov.w @r1,r0              ; the character after 'm'
+tkc5:                       ; 2026-12-09: the key must END here. The buffer
+  tst r0,r0                 ; is the title widget's shared text: a track
+  bf tkbad                  ; with no key leaves its TITLE ("Get Lucky" = G)
   bra tkmod
   mov r4,r0
 tkbad:
@@ -2718,8 +2733,13 @@ tkbad:
 
 def blobs(bits=0):
     h, d, k = assemble(HOOK_SRC), assemble(DRAW_SRC), assemble(KS_SRC)
-    st = assemble(KSSTEP_SRC)
-    rk = assemble(RTKEEP_SRC)
+    ks_src, rk_src = KSSTEP_SRC, RTKEEP_SRC
+    if bits & FB_FXWORD:                 # combined engine: key writes -> shadow
+        lit, sh = f"@({RT_KEYWORD:#x},pc)", f"@({KWSHADOW:#x},pc)"
+        assert ks_src.count(lit) == 1 and rk_src.count(lit) == 2, "key word literals moved"
+        ks_src, rk_src = ks_src.replace(lit, sh), rk_src.replace(lit, sh)
+    st = assemble(ks_src)
+    rk = assemble(rk_src)
     hs = assemble(HCSW_SRC)
     tk = assemble(TRKKEY_SRC)
     if os.environ.get("PP_NO_HINT") and False:   # hint removed 2026-10-18
@@ -2972,7 +2992,7 @@ def blobs(bits=0):
     assert PDRAW + len(d) <= KSSTEP, len(d)
     assert KSSTEP + len(st) <= HCSW, len(st)
     assert HCSW + len(hs) <= RTKEEP, len(hs)
-    assert RTKEEP + len(rk) <= KQTAB, len(rk)
+    assert RTKEEP + len(rk) <= KWSHADOW, len(rk)   # shadow word stays free
     assert KQTAB + len(kq) <= KSDRAW
     assert KSDRAW + len(k) <= PDATA, len(k)
     assert PADART + len(art) <= FONTP

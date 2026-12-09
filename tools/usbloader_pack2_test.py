@@ -181,6 +181,12 @@ def run(case):
                   sorted({names.get(near(a), "?") for a in wrong})[:12])
             # runtime counters, different in any two runs
             wrong = [a for a in wrong if names.get(near(a)) not in ("_pm_draws",)]
+        if wrong and os.environ.get("WRONGMAP"):
+            reg = {}
+            for a in wrong:
+                reg[a & ~0xFFF] = reg.get(a & ~0xFFF, 0) + 1
+            print("[good] wrong bytes by 4 KB page:",
+                  ", ".join(f"{k:#x}:{v}" for k, v in sorted(reg.items())[:40]))
         print(f"[good] bytes checked {len(fin)}, wrong {len(wrong)}"
               + (f" first {wrong[0]:#x}" if wrong else ""))
         ok &= v["status"] == 4 and v["mask"] == len(ents) and not wrong

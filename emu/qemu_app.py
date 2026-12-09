@@ -320,7 +320,7 @@ class QemuApp(EmuApp):
         self._mode_t = 0.0
         self.mods_on = False
         # the audio-chip slot: live key shift or TOUCH FX (one or the other)
-        self.audio_fx = "keyshift"
+        self.audio_fx = "touchfx"   # 1.4: carries key shift too
         self.theme_spec = None
         self._booted_key = None
         import atexit
@@ -633,6 +633,11 @@ class QemuApp(EmuApp):
             self._sn += 1
             argv += ["-drive", f"if=none,id=stk{self._sn},file={self._qnbd()},format=raw",
                      "-device", f"usb-storage,drive=stk{self._sn},id=stick{self._sn},port=1"]
+        # Pro DJ Link test bench (tools/link_bench_emu.py): one -netdev with
+        # id=djlink -- the deck's EtherMAC finds its backend by that id.
+        # On macOS vmnet-host needs root, so only that tool sets it.
+        if os.environ.get("XDJ_QEMU_NETDEV"):
+            argv += ["-netdev", os.environ["XDJ_QEMU_NETDEV"]]
         # macOS decides a process's cores from its scheduling class, and one
         # started from a server thread gets "utility": the system parks it on
         # the efficiency cores and takes slices away, which the deck has to
@@ -903,7 +908,8 @@ class QemuApp(EmuApp):
         self._rebuild_soon()
 
     def set_audio_fx(self, which):
-        """'keyshift' or 'touchfx': they share the audio chip's slot."""
+        """'keyshift' (key shift only) or 'touchfx' (since 1.4 the Touch FX
+        engine carries key shift as well)."""
         if which in ("keyshift", "touchfx"):
             self.audio_fx = which
             self._rebuild_soon()

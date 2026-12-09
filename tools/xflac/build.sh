@@ -7,7 +7,8 @@ ROOT=$(cd "$(dirname "$0")/../.." && pwd)
 OUT=$ROOT/build/xflac
 SH=$ROOT/work/sh-tools/bin
 BASE=${XF_BASE:-0x0F000000}
-INC="-I$ROOT/work/drflac"
+python3 "$ROOT/tools/xflac/patch_drflac.py" "$OUT/inc" >/dev/null
+INC="-I$OUT/inc"     # dr_flac + SH-4 MAC prediction (patch_drflac.py)
 mkdir -p "$OUT"
 cc -O2 -w $INC -o "$OUT/xflac_native" "$ROOT/tools/xflac/xflac.c"
 "$SH/sh-elf-gcc" -m4-nofpu -mdiv=call-div1 -ml -O2 -w -ffreestanding -fno-builtin \

@@ -114,10 +114,17 @@ static void decode(u32 w, struct par *p)
     p->eff = (w >> 26) & 7;
     p->x   = (float)((w >> 18) & 0xFF) * (1.0f / 255.0f);
     p->y   = (float)((w >> 10) & 0xFF) * (1.0f / 255.0f);
+#ifdef FX_KEY
+    p->wet = (float)((w >> 5)  & 31) * (1.0f / 31.0f);
+#else
     p->wet = (float)((w >> 2)  & 0xFF) * (1.0f / 255.0f);
+#endif
 }
 
 #define EFF_PITCH 5u
+#if defined(FX_KEY) && !defined(FX_PITCH)
+#define FX_PITCH 1      /* the key shift reuses the Pitch table + latch */
+#endif
 #define EFF_ROLL   6u
 #define EFF_REVERB 7u
 
@@ -212,6 +219,37 @@ static inline __attribute__((always_inline)) void premix(struct fx *s, const flo
         o[2 * j + 1] = a[1] + (b[1] - a[1]) * t;
     }
 }
+#ifdef FX_KEY
+/* 2026-11-29: key shift + effects at the same time. The effect runs first
+ * (into pbuf, at the source rate), then pbuf is resampled IN PLACE by k --
+ * no second buffer fits. Up-shifts (k >= 1) read ahead of where they write,
+ * so a forward pass is safe; down-shifts read behind, so they run back to
+ * front. Either way the one frame that may already be overwritten is the
+ * frame written just before (index j+1 going down), so its original is
+ * kept in (sl, sr). Reads past `valid` are clamped like premix's: those
+ * frames are never consumed (the latch keeps the budget inside valid). */
+static inline __attribute__((always_inline)) void respace(struct fx *s, float *o,
+                                                          int valid)
+{
+    int vl = valid - 1, last = -1;
+    float k = s->pk, phi = s->pphi, sl = 0.0f, sr = 0.0f;
+    int j = 0, dj = 1, je = NFR;
+    if (k < 1.0f) { j = NFR - 1; dj = -1; je = -1; }
+    for (; j != je; j += dj) {
+        float pos = phi + (float)j * k;
+        int i = (int)pos;
+        float t = pos - (float)i;
+        if (i >= vl) { i = vl; t = 0.0f; }
+        int ib = i < vl ? i + 1 : i;
+        float al = i == last ? sl : o[2 * i], ar = i == last ? sr : o[2 * i + 1];
+        float bl = ib == last ? sl : o[2 * ib], br = ib == last ? sr : o[2 * ib + 1];
+        sl = o[2 * j]; sr = o[2 * j + 1]; last = j;
+        o[2 * j]     = al + (bl - al) * t;
+        o[2 * j + 1] = ar + (br - ar) * t;
+    }
+}
+#endif
+
 #endif  /* FX_PITCH */
 
 /* one stereo frame through the current effect; mutates cs (2 chans) +
@@ -363,8 +401,13 @@ int fx_pull(void)
     struct fx *s = &FX;
     const float *x = STAGE;
     float *o = s->pbuf;
+#ifndef FX_KEY                              /* combined build: the installer
+                                              * zero-fills the state; no marker
+                                              * or call counter (bytes) */
     if (s->magic != 0x46583031u) {           /* 'FX01' */
         s->magic = 0x46583031u;
+#ifndef FX_KEY                               /* state is zero-filled by the
+                                              * installer (ZSTATE) */
         s->calls = s->active = s->w = 0;
         s->gph = 0.0f;
         for (int c = 0; c < 2; c++) {
@@ -384,13 +427,66 @@ int fx_pull(void)
          * from surviving a reinstall (state is zero-filled anyway). */
         s->pk = 0.0f; s->pphi = 0.0f;
 #endif
+#endif  /* !FX_KEY */
     }
     s->calls++;
+#endif
     stage_inv();
     u32 w = MAILBOX_BD8;
+#ifndef FX_KEY
     s->w = w;
+#endif
     struct par p;
     decode(w, &p);
+#ifdef FX_KEY
+    /* Combined key shift + effects (one engine, one word). Key = signed
+     * semitones in bits 4..0 (-11..+11), written by the SH even while no
+     * effect is held; the Pitch pad's X adds to it while held. With no FX
+     * tag, no effect and no key this is the plain pass-through: frame()'s
+     * no-ring branch copies, the puller runs unchanged (bit-exact stock). */
+    int tag = (w & 0xC0000000u) == FX_TAG;
+    int fxon = tag && p.on && p.eff != EFF_PITCH;
+    int si = 11;
+    if (tag) {
+        si += ((int)(w << 27)) >> 27;
+        if (p.on && p.eff == EFF_PITCH) si += (int)((p.xi * 23u) >> 8) - 11;
+        if (si < 0) si = 0;
+        if (si > 22) si = 22;
+    }
+    if (!fxon) p.eff = 3;                    /* frame(): copy, no state */
+    u32 valid = STAGE_VALID;
+    if (BLOCKNO == 0) {                      /* k fixed per chunk */
+        float k = PK(si);
+        s->pk = 0.0f;
+        if (si != 11 && (float)(int)(SPEED >> 16) + 2.0f * k < 28.0f) {
+            s->pk = k; s->pkinv = PK(22 - si);
+        }
+    }
+    struct chan tmp[2]; float gtmp = s->gph, ftmp = s->flph; u32 dtmp = s->dpos;
+    tmp[0] = s->ch[0]; tmp[1] = s->ch[1];
+    for (int j = 0; j < NFR; j++)
+        frame(&p, tmp, &gtmp, &dtmp, &ftmp, 0, 0, x + 2 * j, o + 2 * j);
+    int used;
+    float k = s->pk;
+    if (k != 0.0f && valid >= 4) {
+        respace(s, o, (int)valid);
+        u32 sp0 = SPEED, sp1 = (u32)(int)((float)(int)sp0 * s->pkinv);
+        SPEED = sp1;
+        int ny = PULLER();
+        if (SPEED == sp1) SPEED = sp0;
+        float end = s->pphi + (float)ny * k;
+        used = (int)end;
+        if (used > (int)valid) used = (int)valid;
+        s->pphi = end - (float)used;
+    } else {
+        used = PULLER();
+    }
+    int n = used > NFR ? NFR : used;         /* <= 0: no frames */
+    float scratch[2];
+    for (int j = 0; j < n; j++)
+        frame(&p, s->ch, &s->gph, &s->dpos, &s->flph, 0, 1, x + 2 * j, scratch);
+    return used;
+#else
     if ((w & 0xC0000000u) != FX_TAG || !p.on) goto stock;  /* pass-through */
     s->active++;
 
@@ -465,7 +561,10 @@ int fx_pull(void)
               1, x + 2 * j, scratch);
     return used;
 
+#endif  /* FX_KEY */
+#ifndef FX_KEY
 stock:                                       /* bit-exact pass-through */
     for (int i = 0; i < NFR * 2; i++) o[i] = x[i];
     return PULLER();
+#endif
 }

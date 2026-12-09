@@ -135,14 +135,65 @@ static void *a_realloc(void *p, size_t n, void *u)
 }
 
 /* ---- real file access (stock functions; the firmware never sees it) ---- */
+/* READ-AHEAD (2026-12-07, GitHub: "searching with the buttons freezes for
+ * seconds, needle search very slow" with the FLAC mod). dr_flac pulls the
+ * file 4 KB at a time and every pull was its own deck fseek + fread through
+ * the USB/FAT stack. One shared buffer now serves those pulls: a pull that
+ * continues where the buffer ended fetches RB_SEQ (16 KB) in one deck call;
+ * a jump (seek, binary-search probe) fetches only RB_JUMP (4 KB, as before),
+ * so seeks cost no more bytes than they did. Dropped on every open/close
+ * (rb_drop) -- the bytes are the file's own, so a stale buffer for the same
+ * handle can only hold the same data. */
+#define RB_SEQ  0x4000u
+#define RB_JUMP 0x1000u
+static u8 rbuf[RB_SEQ];
+static vslot *rb_slot;
+static u32 rb_off, rb_len;
+u32 vf_rbstat[3];                 /* deck calls, bytes fetched, pulls served */
+static vslot *ib_slot;            /* whose input frames inbuf holds (fill_dec) */
+static long long ib_start;        /* input frame of inbuf[0] */
+static u32 ib_n;                  /* valid frames, ending at that slot's next_frame */
+static void rb_drop(void) { rb_slot = 0; rb_len = 0; }
+static void slot_drop(vslot *s)   /* slot reset / closed: forget its buffers */
+{
+    if (rb_slot == s) rb_drop();
+    if (ib_slot == s) ib_slot = 0;
+}
 static size_t rd_cb(void *u, void *buf, size_t n)
 {
     vslot *s = u;
-    ((fseek_t)o_seek)(s->fp, (int)s->rpos, 0);
-    int got = ((fread_t)o_fread)(buf, 1, (int)n, s->fp);
-    if (got < 0) got = 0;
-    s->rpos += (u32)got;
-    return (size_t)got;
+    u8 *o = buf;
+    size_t done = 0;
+    vf_rbstat[2]++;
+    while (done < n) {
+        if (rb_slot == s && s->rpos >= rb_off && s->rpos < rb_off + rb_len) {
+            u32 k = rb_off + rb_len - s->rpos;
+            if (k > n - done) k = (u32)(n - done);
+            memcpy(o + done, rbuf + (s->rpos - rb_off), k);
+            done += k;
+            s->rpos += k;
+            continue;
+        }
+        u32 want = (rb_slot == s && s->rpos == rb_off + rb_len) ? RB_SEQ : RB_JUMP;
+        if (n - done >= want) {                   /* big pull: straight in */
+            ((fseek_t)o_seek)(s->fp, (int)s->rpos, 0);
+            int got = ((fread_t)o_fread)(o + done, 1, (int)(n - done), s->fp);
+            vf_rbstat[0]++;
+            if (got <= 0) break;
+            vf_rbstat[1] += (u32)got;
+            done += (u32)got;
+            s->rpos += (u32)got;
+            rb_slot = s; rb_off = s->rpos; rb_len = 0;   /* next pull here = sequential */
+            continue;
+        }
+        ((fseek_t)o_seek)(s->fp, (int)s->rpos, 0);
+        int got = ((fread_t)o_fread)(rbuf, 1, (int)want, s->fp);
+        vf_rbstat[0]++;
+        if (got <= 0) { rb_drop(); break; }
+        vf_rbstat[1] += (u32)got;
+        rb_slot = s; rb_off = s->rpos; rb_len = (u32)got;
+    }
+    return done;
 }
 static drflac_bool32 sk_cb(void *u, int off, drflac_seek_origin o)
 {
@@ -525,7 +576,8 @@ static vslot *probe(void *fp)
         int got = ((fread_t)o_fread)(m, 1, 4, fp);
         ((fseek_t)o_seek)(fp, pos, 0);
         if (got != 4 || memcmp(m, s->kind == 2 ? "OggS" : "fLaC", 4)) {
-            memset(s, 0, offsetof(vslot, cache));
+            slot_drop(s);
+    memset(s, 0, offsetof(vslot, cache));
             neg[negi++ % NNEG] = fp;
             vf_stats[5]++;            /* stale-slot recoveries */
             return 0;
@@ -549,6 +601,7 @@ static vslot *probe(void *fp)
     }
     for (int i = 0; i < NSLOT; i++) if (!S[i].fp) { s = &S[i]; break; }
     if (!s) s = &S[0];                           /* evict the oldest */
+    slot_drop(s);
     memset(s, 0, offsetof(vslot, cache));
     s->fp = fp;
 #ifdef VF_OPUS
@@ -614,15 +667,33 @@ static int fill_dec(vslot *s, u32 k)
     u32 total = (u32)s->f->totalPCMFrameCount;
     long long a = in0 < 0 ? 0 : in0, b = in0 + need;
     if (b > total) b = total;
-    for (u32 i = 0; i < need * ch; i++) inbuf[i] = 0;
-    if (b > a) {
-        if ((u32)a != s->next_frame) {
-            if (!drflac_seek_to_pcm_frame(s->f, (u32)a)) return 0;
-        }
-        u32 got = (u32)drflac_read_pcm_frames_s32(s->f, (u32)(b - a),
-                                                   inbuf + (u32)(a - in0) * ch);
-        s->next_frame = (u32)a + got;
+    /* KEEP THE OVERLAP (2026-12-07): consecutive windows overlap by T-1
+     * input frames. They used to be re-read by seeking the decoder BACK
+     * T-1 frames every window; across a FLAC frame boundary that is a full
+     * binary-search seek, so a 24/96 file pulled ~16x its size off the stick
+     * while playing (GitHub: search/needle freezes). The overlap is now
+     * moved to the front of inbuf and only the new frames are decoded. */
+    u32 have = 0;
+    if (ib_slot == s && in0 >= ib_start && in0 < ib_start + ib_n &&
+        ib_start + ib_n == (long long)s->next_frame) {
+        have = (u32)(ib_start + ib_n - in0);
+        if (have > need) have = need;
+        memmove(inbuf, inbuf + (u32)(in0 - ib_start) * ch, (size_t)have * ch * sizeof(int));
     }
+    for (u32 i = have * ch; i < need * ch; i++) inbuf[i] = 0;
+    long long ra = in0 + have;
+    if (ra < a) ra = a;
+    if (b > ra) {
+        if ((u32)ra != s->next_frame) {
+            if (!drflac_seek_to_pcm_frame(s->f, (u32)ra)) { ib_slot = 0; return 0; }
+        }
+        u32 got = (u32)drflac_read_pcm_frames_s32(s->f, (u32)(b - ra),
+                                                   inbuf + (u32)(ra - in0) * ch);
+        s->next_frame = (u32)ra + got;
+    }
+    ib_slot = s; ib_start = in0;
+    ib_n = (long long)s->next_frame > in0 ? (u32)((long long)s->next_frame - in0) : 0;
+    if (ib_n > need) ib_n = 0;              /* decoder past the window: no reuse */
     for (u32 i = 0; i < nout; i++)
         for (u32 c = 0; c < ch; c++) {
             long long acc = 0;
@@ -773,7 +844,7 @@ int vfc_size(void *fp, u32 *out)
 int vfc_close(void *fp)
 {
     vslot *s = find(fp);
-    if (s) { s->fp = 0; L(6, fp, 0, 0, 0); }
+    if (s) { s->fp = 0; L(6, fp, 0, 0, 0); slot_drop(s); }
     for (int i = 0; i < NNEG; i++) if (neg[i] == fp) neg[i] = 0;
     return ((fclose_t)o_close)(fp);
 }

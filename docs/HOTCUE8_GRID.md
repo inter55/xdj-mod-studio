@@ -673,3 +673,112 @@ MSHCCOL; ut ends 0x09795B78. `tools/hotcue8_markers_test.py` now checks all
 three settings on pages 1 and 2 (PASS); `tools/utility.py` row positions from
 the end shifted by one and the new row is edited both ways.
 Screenshot comparison: `screenshots/hotcue8/markers_settings_bar.png`.
+
+## 15. 2026-11-24: "the first press after a page change pauses" (Reddit, 1.2)
+
+Report: after changing hot cue page, the FIRST press of each pad pauses the
+track and re-cues to the cue point; the second press plays normally.
+
+**What the pause is** (our emulator, real audio-chip program, scratch traces
++ `tools/hotcue8_pagepause_test.py`):
+- A pad whose state word (`0x0B6C3C78+4k`) is 3 makes the press LOAD the cue
+  (press path `0x08D391E6` -> `0x08D38F8E` says "load" for 3/4 -> `0x08D3974A`
+  -> state 5, queue `0x0B6C3C94`, -> `0x08D38696` -> load message 0x7DA built
+  from the live slot by `0x08D30D22`). The audio chip goes 2 -> 1 (loading)
+  -> 4 -> 2 and the playhead sits ON the cue for ~136M steps (~0.33 s of
+  deck time): that is the pause. A pad at 1 (with `0x0B6C3C68+4k` = 1) plays
+  at once; the chip never leaves 2.
+- **There is no silent preload.** Sent with no press, the load message alone
+  (host call of `0x08D30D22`, empty queue) still moved playback to the cue
+  and held it for the same time. The stock deck only loads pads inside the
+  track-load sequence (poll `0x08D38E80`, called at `0x08D4C286` while PADREQ
+  `0x0B6C42C8`==1 && PADEVAL `0x0BA14ADC`==1; the tail then sets PADREQ=0,
+  mode=2 and calls `0x08D3A8AC(0)` = cue the track -- exactly the "re-cued the
+  track" we saw on 2026-11-17 when both gates were forced). So a cue whose
+  audio the engine does not hold costs one load = one pause. Avoiding it
+  would need a new "fill pad cache without seeking" path in the player
+  engine / audio-chip program (key-shift-sized RE), not a RAM write.
+- **What can be skipped:** the engine records, per pad p, which cue its
+  cache holds: `0x09D247A0+p*0x68` = 1 once loaded, `0x09D247C4+p*0x68` = that
+  cue's time in 1/150 s (same record the stock loader `0x08D38BEC` compares
+  with the slot before it asks for a load). Before this change every page
+  change wrote 3 into all three pads, so coming BACK to a page whose cues the
+  pads still held reloaded them anyway.
+
+**Fix** (`tools/hotcue8/hc.c` `pad_reload`, "KEEP A CACHED CUE"): when paging
+(or `p1_restore`, `set_pad`) puts a cue on pad k and the engine record for
+pad k+1 says loaded with exactly that time, and the cue is not a loop, the
+pad gets 1/1 (instant) instead of 3/0. `hc_trust` limits this to records
+written by a load in THIS track (a pad seen going 3/5 -> 1 since the last
+track change). `hc_fast` counts skipped reloads. hc.bin `_end` 0x09791FE0
+(32 B under 0x09792000). hcpad must be rebuilt after (hc symbols moved).
+
+Effect for the DJ: the first press of a cue that is not cached still pauses
+(unchanged, unavoidable); going back and forth between pages no longer
+re-pauses pads whose cue is still cached (e.g. D, page 1, page 2, D = instant;
+A-C after visiting D-F without pressing were already instant since 1.1.1).
+
+**Gate** `tools/hotcue8_pagepause_test.py` (fixture `$TMPDIR/hc_rb_s0_loaded.pkl`;
+`HC_DIR=` tests a saved build). Each press reports whether the audio chip had
+to load (state 1/4 seen) and where the playhead landed:
+first A / first D / A after D / D after A / first E = load (expected);
+second A / second D / D after a page round trip / E after a round trip =
+no load, plays on. New build PASS (hc_fast 3); old build FAILs exactly the
+two round-trip presses (loads again).
+Emulator race found on the way: back-to-back loads with no pause between can
+lose the track or leave the chip in state 4 -- in BOTH builds, at different
+timings (old at PP_W1=100M/250M, new at 0) -- so the gate waits 250M steps
+between the two load steps.
+
+Not on a deck. Deck check: load a track, PERFORM, page to D-F, press D
+(pause, expected), page to A-C and back without pressing, press D: no pause.
+
+## 16. 2026-11-24: coloured pad strips + the side-switch return
+
+Cable-tester report (1.2):
+
+> the buttons themselves are all either green or orange (for saved loops),
+> with no colours displayed ... once D-H cues have been used, the first three
+> A-B-C cues are no longer coloured. When pressed again, they also start
+> activating with a delay ... I can switch between ABC and DEF using the side
+> switch
+
+The bar markers were already per-letter coloured (§14b). The pads were not:
+`letter()` painted the cue-set strip fixed green. Two changes in
+`tools/hotcue8/hc.c`:
+
+1. **Pad strip colour.** The strip now uses `MK_COL[idx]`, the same palette
+   as the markers (A green, B red, C blue, D orange, E cyan, F pink,
+   G yellow, H lavender). It is drawn for a set pad whose state is not 1
+   (the firmware draws its own bar once a pad is loaded). The UTILITY
+   HOT CUE COLORS byte still controls the overview markers only; the pads
+   always take the palette.
+2. **Do not save D-F over A-C.** `hc_hook` ran `p1_save()` whenever page 1
+   was showing. The deck's own side switch moves `HCPAGE` without calling
+   `load_page()`, so on the first flush back the live slots were still D-F
+   and `p1_save()` copied them over the saved A-C bytes. Those bytes are
+   what `p1_have()`/`mk_col()` use for the A-C letters and bar markers, so
+   the colours disappeared (and the saved models were wrong). `p1_save()`
+   now runs only when `hc_pagewas` -- the page the pads really showed -- was
+   already 0. The deck restores its own page-1 slots; the next flush saves
+   them again. `hc_pagewas` became a `u8`.
+
+The first-press load after D-H is unchanged and inherent: if the engine no
+longer caches that cue, the press must load it (§15).
+
+Size and gates (2026-11-24):
+
+| check | result |
+| --- | --- |
+| `hc.bin` end | 0x09791FC8 (56 B under the 0x09792000 light-mode boundary) |
+| FPU instructions | 0 |
+| `tools/hotcue8_repaint_test.py` | PASS (pixel-identical return, unused pads stay loaded) |
+| `tools/hotcue8_markers_test.py` | PASS (all three colour settings) |
+| `tools/hotcue8_test.py` | PASS (paging, swipes, REC, modes) |
+| `scratchpad/hc_colour_check.py` | PASS (D/E/F strips = palette; A-C copy survives a simulated side-switch return) |
+| `tools/hcpad/build.sh` | rebuilt (hc addresses moved), `_end` 0x09793414 |
+
+Screenshot: `screenshots/hotcue8/padcolour_check.png`. Not on a deck yet.
+Deck check: PERFORM page 2 -- D/E/F strips in three different colours;
+page back with the side switch -- A-C still coloured; the first press on a
+pad whose cue is not cached still takes the short load.

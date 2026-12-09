@@ -3,8 +3,9 @@
              [--no-pads] [--no-versions] [--extras all|centre,keyshift,...]
 EXPERIMENTAL: bake the mods into an update file ("permanent mode").
 
-!!! NEVER CONFIRMED ON A REAL DECK. Flashing firmware is the one thing in
-!!! this project that can leave a deck needing a service centre. Early tests
+!!! Flashed on the user's own decks (2026-12-07: both the modded update
+!!! and the stick-loader update worked). Flashing firmware is still the one
+!!! thing in this project that can leave a deck needing a service centre. Early tests
 !!! (Sept 2026) that changed the main firmware showed "MAIN CPU ERROR" and
 !!! were recovered by re-flashing the official file; the cause (a block
 !!! checksum the old packer did not update) has been fixed since, and every
@@ -299,9 +300,9 @@ KS_POLD = (0x3356B828, 0x0308C168, 0x01D6B828, 0x0188C168)
 KS_NOP_SITE = 0x08D36B3A                # tempo-copy store -> mailbox BD8
 KS_STATE = 0x260                        # zeroed after the code (as ksh.c)
 # TOUCH FX engine: its state struct is smaller and the live installer zeroes
-# 0x180 (tools/fx_dsp/build_fxh.sh -DZSTATE=0x180). With 0x260 the 2,480 B
-# engine ran 0xD0 past 0xC0060000 and every Touch FX flash build failed
-# (since 1.1; found 2026-12-06).
+# 0x180 (tools/fx_dsp/build_fxh.sh -DZSTATE=0x180). With 0x260 the 1.4
+# combined engine (2,480 B) ran 0xD0 past 0xC0060000 and every Touch FX
+# flash build failed (2026-12-06).
 FX_STATE = 0x180
 
 
@@ -441,6 +442,11 @@ def bake_utility(mem, log):
 # recorded cable install, tools/stick_pack.py) and replays it, then opens
 # what the deck asked for. No pack on the stick = a stock deck.
 LD_POOL, LD_STOCK_OPEN = 0x08DE39A4, 0x08DDF53C
+# second trigger (2026-12-02, docs/LINK_STICK_LOADER.md): the mount-table
+# state setter the main task calls when the OTHER player's stick has been
+# mounted over LINK and its library read -> the loader reads the pack from
+# that stick. Header +12 = ld_link (0 in loaders built before).
+LD_LINK_POOL, LD_STOCK_SETTER = 0x08D7A24C, 0x08CF4876
 
 
 def bake_stickloader(mem, log):
@@ -458,10 +464,17 @@ def bake_stickloader(mem, log):
     assert base == 0x09890000, "ld.bin built for another LD_BASE"
     assert img[:4] == b"LDR2", "not the stick loader"
     assert mem.r32(LD_POOL) == LD_STOCK_OPEN, "open pool not stock"
+    link = struct.unpack_from("<I", img, 12)[0]
+    assert link == s.get("ld_link", 0), "ld.bin header +12 disagrees with ld.syms"
+    if link:
+        assert mem.r32(LD_LINK_POOL) == LD_STOCK_SETTER, "LINK setter pool not stock"
     mem.region(base, (s["end"] + 3) & ~3, "USB-stick mods loader")
     mem.write(base, img)
     mem.w32(LD_POOL, s["ld_open"])
-    log(f"USB-stick mods loader ({base:#x}; opens XDJMODS/PACK.BIN at every stick mount)")
+    if link:
+        mem.w32(LD_LINK_POOL, link)
+    log(f"USB-stick mods loader ({base:#x}; opens XDJMODS/PACK.BIN at every stick mount"
+        + ("; and from the other player's stick over LINK)" if link else ")"))
 
 
 BAKERS = {"centre": bake_centre, "phasemeter": bake_phasemeter,
@@ -615,8 +628,10 @@ def apply_mods(mem, mode="rgb", versions=True, pads=True, log=print,
         # must NOT be marked hidden when touchfx is baked -- otherwise the
         # pads believe the slot is dead while the Touch FX tab still draws
         # and still takes taps (emu gate: "hidden tabs do nothing").
+        # 1.4: the TOUCH FX engine also carries key shift (fx.c FX_KEY), so
+        # with touchfx the KEY SHIFT tab stays and TOUCH FX writes the word.
         bits = PP.featbits("keyshift" not in extras and "touchfx" not in extras,
-                           "stems" not in extras)
+                           "stems" not in extras, "touchfx" in extras)
         PP.install(mem, bits)
         log("PERFORM pads (BEAT JUMP"
             + (" / KEY SHIFT" if "keyshift" in extras else "")
@@ -642,7 +657,7 @@ def apply_mods(mem, mode="rgb", versions=True, pads=True, log=print,
     if extras and not isinstance(mem, SplitMem):
         raise SystemExit("REFUSED: extras need the boot copier (SplitMem)")
     if all(e in extras for e in DSP_EXCLUSIVE):
-        raise SystemExit("REFUSED: key shift and TOUCH FX share the DSP slot: pick one")
+        raise SystemExit("REFUSED: tick TOUCH FX only: since 1.4 its engine carries key shift too")
     if not pads and set(extras) & {"hotcue8", "stems", "touchfx"}:
         raise SystemExit("REFUSED: 8 hot cues / live stems need the PERFORM pads")
     for e in EXTRAS:                    # fixed order: pm chains pads, hc chains pm
@@ -675,7 +690,7 @@ def mods_image(dec, mode="rgb", versions=False, pads=True,
 
 def build(stock, out, mode="rgb", banner="1.16", versions=True,
           pads=True, log=print, extras=(), stick_loader=False,
-          stock_only=False, boot_logo=None):
+          stock_only=False, boot_logo=None, main_only=False):
     h = hashlib.sha256(open(stock, "rb").read()).hexdigest()
     if h != OFFICIAL:
         raise SystemExit("REFUSED: not the official XDJ-700 v1.15 update file")
@@ -738,9 +753,25 @@ def build(stock, out, mode="rgb", banner="1.16", versions=True,
     main.pre = re.sub(r"(MAINVer)[0-9.]+", lambda m: m.group(1) + banner, main.pre, count=1)
     if main.pre == old:
         raise SystemExit("REFUSED: update banner not found")
-    open(out, "wb").write(fwtool.assemble(secs))
+    if main_only:
+        # 2026-12-07: XDJ700M.UPD = the MAIN section alone, no size header,
+        # no PANL section. The 700's update reader (FUN_08dd62f8, name table
+        # 0xA80F1C90.. "XDJ700G/D/M/P.UPD", "XDJ700.UPD") takes it as one
+        # section, so the button panel's own chip is never erased or
+        # reprogrammed -- a full XDJ700.UPD always does that at the end
+        # (format + panel facts: the 700 EVO project's notes; name table
+        # re-read in our image). Untested by this project on a deck.
+        open(out, "wb").write(secs[0].emit())
+    else:
+        open(out, "wb").write(fwtool.assemble(secs))
     # ---- verify the written file
-    _, chk = fwtool.parse(out)
+    if main_only:
+        raw_out = open(out, "rb").read()
+        if not raw_out.startswith(b"XDJ-700     MAINVer" + banner.encode()) or b"XDJ-700     PANL" in raw_out:
+            raise SystemExit("REFUSED: main-only file does not start with the MAIN header")
+        chk = [fwtool.Section(raw_out)]
+    else:
+        _, chk = fwtool.parse(out)
     if not all(okb for *_, okb in chk[0].check_blocks()):
         raise SystemExit("REFUSED: block checksum mismatch in the written file")
     h2, l2 = max(chk[0].blocks(), key=lambda t: t[1])
@@ -750,10 +781,13 @@ def build(stock, out, mode="rgb", banner="1.16", versions=True,
     sh, sl = min(s_secs[0].blocks(), key=lambda t: t[0])
     if bytes(chk[0].img[:sh + 4 + sl + 2]) != bytes(s_secs[0].img[:sh + 4 + sl + 2]):
         raise SystemExit("REFUSED: boot stub / block 0 changed")
-    if chk[1].emit() != s_secs[1].emit():
+    if not main_only and chk[1].emit() != s_secs[1].emit():
         raise SystemExit("REFUSED: PANL section changed")
-    log(f"written {out}: checksums OK, decodes exactly, boot stub + block 0 + "
-        f"PANL identical to stock, banner {banner}")
+    if main_only and chk[0].emit() != raw_out:
+        raise SystemExit("REFUSED: main-only file does not re-read exactly")
+    log(f"written {out}: checksums OK, decodes exactly, boot stub + block 0 "
+        + ("identical to stock, MAIN only (the panel is not touched)" if main_only
+           else "+ PANL identical to stock") + f", banner {banner}")
     return out
 
 
@@ -872,6 +906,8 @@ def stick_loader_check(m, dec, log=print):
     checks = [("loader copied to RAM", bytes(mem.r8(s["ld_head"] + i)
                                             for i in range(len(img))) == img),
               ("open pool armed", mem.r32(LD_POOL) == s["ld_open"]),
+              ("LINK setter pool armed", mem.r32(LD_LINK_POOL) ==
+               (s["ld_link"] if "ld_link" in s else LD_STOCK_SETTER)),
               ("nothing else changed: overview hook stock",
                mem.r32(0x08DBC5C8) == 0x08C2C984)]
     for name, c in checks:
@@ -1057,6 +1093,9 @@ def main():
     ap.add_argument("files", nargs="+")
     ap.add_argument("--mode", default="rgb", choices=["rgb", "3band", "blue"])
     ap.add_argument("--banner", default="1.16")
+    ap.add_argument("--main-only", action="store_true",
+                    help="write XDJ700M.UPD: the MAIN section only, so the "
+                         "button panel is never reflashed (name the file XDJ700M.UPD)")
     ap.add_argument("--no-pads", action="store_true")
     ap.add_argument("--no-versions", action="store_true")
     ap.add_argument("--extras", default="",
@@ -1088,10 +1127,9 @@ def main():
     build(a.files[0], a.files[1], a.mode, a.banner,
           not a.no_versions, not a.no_pads, extras=extras,
           stick_loader=a.stick_loader, stock_only=a.stock,
-          boot_logo=a.boot_logo)
-    print("RESULT: built. Boot-tested in the emulator only -- this build has not "
-          "been flashed by this project (a tester flashed a v1.16 build of this "
-          "family on a real deck). Boot-test: permanent_build.py --emu", a.files[1])
+          boot_logo=a.boot_logo, main_only=a.main_only)
+    print("RESULT: built. Boot-test it: permanent_build.py --emu", a.files[1],
+          "(builds of this family have been flashed on real decks)")
     return 0
 
 

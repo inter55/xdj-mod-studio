@@ -20,9 +20,11 @@ import aafont as AF
 
 CHARS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789%-:/.+"
 SETS = [
-    ("TG", AF.NEUE, 4, 10),     # button caps: condensed bold
+    ("TG", AF.NEUE, 4, 11),     # button caps: condensed bold (stock QUANTIZE/CALL: 11 px)
     ("TS", AF.NEUE, 0, 11),     # small labels: regular
     ("TT", AF.NEUE, 4, 9),      # tab strip: perform_pads tab face
+    ("TL", AF.NEUE, 10, 8),     # section labels: Neue Medium 8 px, measured
+                                # against the stock "BEAT LOOP" label
 ]
 out = []
 for pre, path, idx, H in SETS:

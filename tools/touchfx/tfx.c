@@ -78,25 +78,35 @@ typedef unsigned int u32;
  * shift and TOUCH FX share the DSP slot, so a deck has one or the other),
  * else a short tab under the stack (TAB_Y in tools/perform_pads.py). */
 #define TAB_KS (R8(FEATB) & 1u)
-#define TAB_Y (TAB_KS ? 264 : 297)
-#define TAB_H (TAB_KS ? 15 : 12)
-#define LX 18                 /* left column text */
+#define TAB_Y (TAB_KS ? 262 : 292)   /* pads' stack: 14-px tabs every 15 px from 232 */
+#define TAB_H 14
+/* 2026-12-07 (user: "looks like a weird GUI next to what Pioneer would
+ * ship"): laid out on the stock PERFORM grid. The XY pad spans exactly the
+ * stock pad rows (x 116..615, bottom 295); effects sit in the stock right
+ * column (642 / 714, 68 wide); FX ON / HOLD take QUANTIZE / MEMORY's exact
+ * places (y 232, 68x63); DEPTH is a vertical fader where REV sits. Section
+ * labels are the stock grey "BEAT LOOP" style with a rule; no stats column. */
 #define PAD_X0 116
 #define PAD_Y0 70
-#define PAD_X1 521
-#define PAD_Y1 309
-#define RX 530                /* right column */
-#define RW 256
-#define GB_W 125
-#define GB_H 24
-#define GB_DX 131
-#define GB_DY 28
-#define GB_Y0 86
-#define DEP_Y 214
-#define DEP_H 11
-#define BTN_Y 236
-#define BTN_H 34
-#define BTN_W 125
+#define PAD_X1 616            /* exclusive */
+#define PAD_Y1 296            /* exclusive */
+#define RX 642                /* right column: FX grid + FX ON / HOLD */
+#define RW 140                /* 642..781 */
+#define GB_W 68
+#define GB_H 30
+#define GB_DX 72
+#define GB_DY 34
+#define GB_Y0 88
+#define BTN_Y 232
+#define BTN_H 63
+#define BTN_W 68
+#define DF_X 42               /* depth fader slot (left column) */
+#define DF_W 32
+#define DF_Y0 90
+#define DF_Y1 206             /* exclusive */
+#define C_LBL RGB(107, 134, 156)   /* stock section-label blue-grey ("BEAT LOOP", measured) */
+#define C_RULE RGB(58, 77, 99)
+#define C_PADF RGB(6, 9, 14)       /* XY pad face */
 
 #include "tfx_glyphs.h"
 
@@ -113,6 +123,7 @@ u32 tfx_ver = 1;       /* bumps on every visible state change */
 u32 tfx_draws, tfx_full, tfx_touches;
 u32 tfx_log[32], tfx_logn;   /* diagnostic: down<<31 | x<<16 | y per call */
 static u32 lay_addr[2], lay_ver[2], lay_cx[2], lay_cy[2], lay_hasc[2];
+static u32 lay_act[2];      /* crosshair drawn in the active colour */
 static u16 lay_samp[2][16];
 /* 2026-11-10 (Reddit, 1.0.5 on a deck: "fast swipes or switching effects
  * fast: first the sound goes, then the screen freezes, sometimes it comes
@@ -185,6 +196,8 @@ u32 tfx_rexit;                 /* 0 idle, else parser frames of RELOOP/EXIT pres
 u32 tfx_rolls;                 /* diagnostic: rolls started */
 u32 tfx_mtpulse;               /* parser frames left pressing MASTER TEMPO */
 u32 tfx_mtauto;                /* diagnostic: times MT was switched on for FX */
+u32 tfx_kdown;                 /* finger down last frame (MT auto-on edge) */
+u32 tfx_mtkey;                 /* diagnostic: times MT was switched on for KEY SHIFT */
 static u32 tfx_tabx;           /* where a press on our tab landed (0x7FFF = moved) */
 static u32 roll_size(void) { return tfx_x * 4u / 256u; }   /* 0..3 = 1/2 1 2 4 */
 
@@ -234,10 +247,10 @@ static u16 mix(u16 fg, u16 bg, int a)          /* a 0..32 */
 typedef struct { int h, n, W; const char *cs; const unsigned char *w, *a; } tfont;
 static const tfont F_CAPS  = { TG_H, TG_N, TG_W, TG_chars, TG_w,
                                (const unsigned char *)TG_a };
-static const tfont F_SMALL = { TS_H, TS_N, TS_W, TS_chars, TS_w,
-                               (const unsigned char *)TS_a };
 static const tfont F_TAB   = { TT_H, TT_N, TT_W, TT_chars, TT_w,
                                (const unsigned char *)TT_a };
+static const tfont F_LBL   = { TL_H, TL_N, TL_W, TL_chars, TL_w,      /* stock grey labels */
+                               (const unsigned char *)TL_a };
 
 static int glyph(const tfont *f, char ch)
 {
@@ -282,39 +295,105 @@ static void num(char *p, u32 v)                /* "0".."100" + '%' */
     while (n) *p++ = t[--n];
     *p++ = '%'; *p = 0;
 }
+/* 2026-12-07: buttons drawn the way the deck's own are (colours measured on
+ * the stock PERFORM screen; nothing copied): REV-style tile = 1-px blue-grey
+ * edge, fine two-tone dither body, lighter upper half; a LED strip along the
+ * top on tall buttons. Modes: 0 normal, 1 unavailable (dim text), 2 selected
+ * (orange outline, as an active BEAT LOOP pad), 3 lit (red, as QUANTIZE on). */
+static void pbtn(int x, int y, int w, int h, const char *s, int mode)
+{
+    int lit = mode == 3, led = h >= 30 ? 5 : 0;
+    u16 eT = lit ? RGB(230, 4, 0) : RGB(58, 81, 99);
+    u16 eS = lit ? RGB(230, 4, 0) : RGB(58, 77, 99);
+    u16 eB = lit ? RGB(189, 8, 0) : RGB(49, 73, 99);
+    u16 u0 = lit ? RGB(123, 32, 49) : RGB(41, 61, 82), u1 = lit ? RGB(115, 28, 41) : RGB(41, 57, 74);
+    u16 l0 = lit ? RGB(99, 24, 33) : RGB(33, 53, 74), l1 = lit ? RGB(90, 20, 25) : RGB(33, 49, 66);
+    u16 d0 = lit ? RGB(90, 20, 25) : RGB(25, 45, 58);
+    static const u8 ledlit[4][3] = {{255, 53, 49}, {255, 65, 66}, {255, 81, 82}, {255, 101, 99}};
+    for (int j = 1; j < h - 1; j++) {
+        int k = j - 1;
+        u16 a, b;
+        if (led && k < led - 1) {                    /* LED strip */
+            if (lit) a = b = RGB(ledlit[k][0], ledlit[k][1], ledlit[k][2]);
+            else { a = RGB(16, 32, 49); b = RGB(25, 40, 58); }
+        } else if (led && k == led - 1) {
+            a = b = lit ? RGB(239, 4, 0) : RGB(58, 77, 99);
+        } else if (j >= h - 3) {
+            a = b = d0;
+        } else if (j < (h + led) / 2) {
+            a = u0; b = u1;
+        } else {
+            a = l0; b = l1;
+        }
+        for (int i = 1; i < w - 1; i++) {
+            int inset = led && k < led && (i < 4 || i >= w - 4);   /* strip is inset */
+            put(x + i, y + j, inset ? (((i + j) & 1) ? u1 : u0) : (((i + j) & 1) ? b : a));
+        }
+    }
+    for (int i = 0; i < w; i++) { put(x + i, y, eT); put(x + i, y + h - 1, eB); }
+    for (int j = 1; j < h - 1; j++) { put(x, y + j, eS); put(x + w - 1, y + j, eS); }
+    if (mode == 2) frame(x, y, w, h, RGB(255, 113, 0));
+    put(x, y, C_BG); put(x + w - 1, y, C_BG);          /* stock: soft corners */
+    put(x, y + h - 1, C_BG); put(x + w - 1, y + h - 1, C_BG);
+    u16 bg = mix(lit ? RGB(119, 30, 45) : RGB(37, 57, 76), lit ? RGB(95, 22, 29) : RGB(33, 51, 70), 16);
+    ctext(&F_CAPS, x, y + led, w, h - led, s,
+          mode == 1 ? RGB(92, 104, 120) : C_WH, bg);
+}
 static void button(int x, int y, int w, int h, const char *s, int sel, int live)
 {
-    u16 bg = sel ? C_SEL : C_BTN;
-    fill(x, y, w, h, bg);
-    frame(x, y, w, h, sel ? C_SELE : C_BTNE);
-    ctext(&F_CAPS, x, y, w, h, s, sel ? C_WH : (live ? C_GREY : C_DIM), bg);
+    pbtn(x, y, w, h, s, sel ? 2 : live ? 0 : 1);
 }
 
-/* pad background pixel (grid every 81 px x / 48 px y) */
+/* XY pad: flat dark face, 1-px stock edge, soft corners; no grid. ROLL
+ * shows its four sizes as quarter columns (the size follows X). */
+static int roll_div(int x)
+{
+    int q = (PAD_X1 - PAD_X0) / 4;
+    return LOOPROLL(tfx_eff) && x > PAD_X0 && x < PAD_X1 - 1 && (x - PAD_X0) % q == 0;
+}
 static u16 pad_bg(int x, int y)
 {
-    if (x == PAD_X0 || x == PAD_X1 - 1 || y == PAD_Y0 || y == PAD_Y1 - 1) return C_EDGE;
-    if ((x - PAD_X0) % 81 == 0 || (y - PAD_Y0) % 48 == 0) return C_GRID;
-    return C_PAD;
+    int ex = x == PAD_X0 || x == PAD_X1 - 1, ey = y == PAD_Y0 || y == PAD_Y1 - 1;
+    if (ex && ey) return C_BG;                        /* corner */
+    if (ex || ey) return C_RULE;
+    if (roll_div(x)) return RGB(22, 30, 42);
+    return C_PADF;
 }
 static int pad_cx(void) { return PAD_X0 + 1 + (int)(tfx_x * (PAD_X1 - PAD_X0 - 3) / 255u); }
 static int pad_cy(void) { return PAD_Y1 - 2 - (int)(tfx_y * (PAD_Y1 - PAD_Y0 - 3) / 255u); }
-static int in_pad_label(int x, int y)          /* axis labels stay drawn */
+/* the crosshair never crosses the pad's top and bottom label strips, nor
+ * the centred status line when one is shown */
+static int show_status(void);
+static int in_pad_label(int x, int y)
 {
-    return (y >= PAD_Y1 - 15 && x < PAD_X0 + 100) || (y < PAD_Y0 + 15 && x >= PAD_X1 - 120);
+    (void)x;
+    if (y < PAD_Y0 + 18 || y >= PAD_Y1 - 18) return 1;
+    int my = (PAD_Y0 + PAD_Y1) / 2;
+    return show_status() && y >= my - 10 && y < my + 10;
 }
+static const char *axis(const char *s) { return s[0] && s[1] == ':' ? s + 3 : s; }
 static void pad_labels(void)
 {
     int e = FX_LIVE(tfx_eff) ? (int)tfx_eff : 0;
-    text(&F_SMALL, PAD_X0 + 6, PAD_Y1 - 14, fx_x[e], C_DIM, C_PAD);
-    text(&F_SMALL, PAD_X1 - 6 - text_w(&F_SMALL, fx_y[e]), PAD_Y0 + 5, fx_y[e], C_DIM, C_PAD);
+    text(&F_CAPS, PAD_X0 + 8, PAD_Y0 + 5, fx_name[e], C_WH, C_PADF);
+    const char *ya = axis(fx_y[e]);
+    if (ya[0] != '-')
+        text(&F_LBL, PAD_X1 - 8 - text_w(&F_LBL, ya), PAD_Y0 + 6, ya, C_LBL, C_PADF);
+    if (LOOPROLL(e)) {
+        static const char *const rz[4] = { "1/2", "1", "2", "4" };
+        int q = (PAD_X1 - PAD_X0) / 4;
+        for (int i = 0; i < 4; i++)
+            ctext(&F_LBL, PAD_X0 + i * q, PAD_Y1 - 14, q, 9, rz[i], C_LBL, C_PADF);
+    } else
+        text(&F_LBL, PAD_X0 + 8, PAD_Y1 - 14, axis(fx_x[e]), C_LBL, C_PADF);
 }
 static void cross_line(int cx, int cy, int erase)
 {
+    u16 lc_ = tfx_active ? RGB(255, 113, 0) : RGB(70, 86, 104);
     for (int x = PAD_X0 + 1; x < PAD_X1 - 1; x++)
-        if (!in_pad_label(x, cy)) put(x, cy, erase ? pad_bg(x, cy) : C_CROSS);
+        if (!in_pad_label(x, cy)) put(x, cy, erase ? pad_bg(x, cy) : lc_);
     for (int y = PAD_Y0 + 1; y < PAD_Y1 - 1; y++)
-        if (!in_pad_label(cx, y)) put(cx, y, erase ? pad_bg(cx, y) : C_CROSS);
+        if (!in_pad_label(cx, y)) put(cx, y, erase ? pad_bg(cx, y) : lc_);
     for (int j = -4; j <= 4; j++)
         for (int i = -4; i <= 4; i++) {
             int x = cx + i, y = cy + j;
@@ -324,23 +403,17 @@ static void cross_line(int cx, int cy, int erase)
         }
 }
 
-static const char *status(char *buf)
+/* only what the DJ must act on; nothing while it simply works */
+static const char *status(void)
 {
-    if (LOOPROLL(tfx_eff)) {
-        static const char *const sz[4] = { "ROLL 1/2 BEAT", "ROLL 1 BEAT", "ROLL 2 BEATS", "ROLL 4 BEATS" };
-        return tfx_on ? sz[roll_size()] : "FX OFF";
-    }
+    if (LOOPROLL(tfx_eff)) return tfx_on ? 0 : "FX OFF";
     if (!tfx_engine || R16(NOPSITE) != 0x0009u) return "FX ENGINE NOT INSTALLED";
-    if (R8(MTW) != 1) return "MT OFF: TURN ON MASTER TEMPO";
+    if (R8(MTW) != 1) return "TURN ON MASTER TEMPO";
     if (!FX_LIVE(tfx_eff)) return "COMING SOON";
-    const char *n = fx_name[tfx_eff];
-    char *p = buf;
-    while (*n) *p++ = *n++;
-    *p++ = ' ';
-    if (!tfx_active) { const char *o = tfx_on ? "TOUCH PAD" : "FX OFF"; while (*o) *p++ = *o++; *p = 0; }
-    else num(p, (tfx_depth * 100u + 127u) / 255u);
-    return buf;
+    if (!tfx_on) return "FX OFF";
+    return 0;
 }
+static int show_status(void) { return status() != 0; }
 
 /* 2026-11-17 (deck photo): with KEY SHIFT hidden the tab stack ends at 295
  * and the firmware's USB source button (18,238 72x81, with its green access
@@ -351,7 +424,7 @@ static const char *status(char *buf)
  * border line + black), so it matches whatever the firmware drew there. */
 static void corner_patch(void)
 {
-    int y0 = TAB_KS ? 296 : 309;
+    int y0 = TAB_Y + TAB_H;            /* under the last tab */
     if (y0 < AR_Y1 - 1)                       /* tab column background */
         fill(AR_X0, y0, 116 - AR_X0, AR_Y1 - 1 - y0, RGB(0, 0, 0));
     for (int y = AR_Y1 - 1; y < 320; y++) {   /* border row 310 and below */
@@ -369,58 +442,55 @@ static void draw_tab(void)
           sel ? RGB(190, 190, 190) : RGB(41, 41, 41));
 }
 
-static void pct(char *p, const char *lbl, u32 v)  /* "X 62%" */
+static void section(int x0, int x1, int y, const char *s)   /* "-- LABEL --" */
 {
-    while (*lbl) *p++ = *lbl++;
-    *p++ = ' ';
-    num(p, (v * 100u + 127u) / 255u);
+    int w = text_w(&F_LBL, s), tx = x0 + (x1 - x0 - w) / 2;
+    text(&F_LBL, tx, y, s, C_LBL, C_BG);
+    for (int x = x0; x < tx - 6; x++) put(x, y + F_LBL.h / 2, C_LBL);
+    for (int x = tx + w + 6; x < x1; x++) put(x, y + F_LBL.h / 2, C_LBL);
 }
 
 static void draw_panel(void)
 {
-    char buf[40];
+    char buf[8];
     /* the whole area except the pads' tab column (x 14..111, y 230..):
      * the panel draws after the pads, and their tabs stay usable */
     fill(AR_X0, AR_Y0, AR_X1 - AR_X0, 230 - AR_Y0, C_BG);
     fill(AR_X0, 230, 14 - AR_X0, AR_Y1 - 230, C_BG);
     fill(112, 230, AR_X1 - 112, AR_Y1 - 230, C_BG);
-    /* left column (above the tab stack) */
-    text(&F_SMALL, LX, 74, "TOUCH FX", C_WH, C_BG);
-    text(&F_SMALL, LX, 96, FX_LIVE(tfx_eff) ? fx_name[tfx_eff] : "-", tfx_active ? C_OR : C_GREY, C_BG);
-    pct(buf, "X", tfx_x);     text(&F_SMALL, LX, 122, buf, C_GREY, C_BG);
-    pct(buf, "Y", tfx_y);     text(&F_SMALL, LX, 138, buf, C_GREY, C_BG);
-    pct(buf, "D", tfx_depth); text(&F_SMALL, LX, 154, buf, C_GREY, C_BG);
-    text(&F_SMALL, LX, 182, tfx_active ? "LIVE" : "OFF", tfx_active ? C_OR : C_DIM, C_BG);
-    /* pad */
+    /* DEPTH: vertical fader where REV sits */
+    section(14, 110, 72, "DEPTH");
+    frame(DF_X, DF_Y0, DF_W, DF_Y1 - DF_Y0, C_RULE);
+    fill(DF_X + 1, DF_Y0 + 1, DF_W - 2, DF_Y1 - DF_Y0 - 2, C_PADF);
+    {
+        int hh = (int)(tfx_depth * (u32)(DF_Y1 - DF_Y0 - 4) / 255u);
+        fill(DF_X + 2, DF_Y1 - 2 - hh, DF_W - 4, hh, RGB(255, 113, 0));
+    }
+    num(buf, (tfx_depth * 100u + 127u) / 255u);
+    ctext(&F_LBL, 14, DF_Y1 + 5, 96, 9, buf, C_LBL, C_BG);
+    /* XY pad */
     for (int y = PAD_Y0; y < PAD_Y1; y++)
         for (int x = PAD_X0; x < PAD_X1; x++) put(x, y, pad_bg(x, y));
     pad_labels();
-    /* FX grid: 2 columns x 4 rows (full names) */
-    text(&F_SMALL, RX, GB_Y0 - 14, "FX SELECT", C_DIM, C_BG);
+    const char *st = status();
+    if (st) ctext(&F_CAPS, PAD_X0, (PAD_Y0 + PAD_Y1) / 2 - 8, PAD_X1 - PAD_X0, 16, st,
+                  C_GREY, C_PADF);
+    /* effects: the stock right column, 2 x 4 */
+    section(RX, RX + RW, 72, "TOUCH FX");
     for (int i = 0; i < 8; i++) {
         int x = RX + (i & 1) * GB_DX, y = GB_Y0 + (i >> 1) * GB_DY;
         button(x, y, GB_W, GB_H, fx_name[i], (u32)i == tfx_eff, FX_LIVE(i));
     }
-    /* depth */
-    num(buf, (tfx_depth * 100u + 127u) / 255u);
-    text(&F_SMALL, RX, DEP_Y - 14, "DEPTH", C_DIM, C_BG);
-    text(&F_SMALL, RX + RW - text_w(&F_SMALL, buf), DEP_Y - 14, buf, C_GREY, C_BG);
-    fill(RX, DEP_Y, RW, DEP_H, C_BAR0);
-    fill(RX, DEP_Y, (int)(tfx_depth * RW / 255u), DEP_H, C_SEL);
-    /* FX ON / HOLD */
-    button(RX, BTN_Y, BTN_W, BTN_H, "FX ON", tfx_on != 0, 1);
-    button(RX + RW - BTN_W, BTN_Y, BTN_W, BTN_H, "HOLD", tfx_hold != 0, 1);
-    /* status line */
-    const char *st = status(buf);
-    text(&F_SMALL, RX, BTN_Y + BTN_H + 8, st, tfx_active ? C_OR : C_GREY, C_BG);
-    text(&F_SMALL, RX, BTN_Y + BTN_H + 24, "LIFT: OFF   HOLD: KEEP", C_DIM, C_BG);
+    /* FX ON / HOLD where QUANTIZE / MEMORY sit, lit red like QUANTIZE */
+    pbtn(RX, BTN_Y, BTN_W, BTN_H, "FX ON", tfx_on ? 3 : 0);
+    pbtn(RX + GB_DX, BTN_Y, BTN_W, BTN_H, "HOLD", tfx_hold ? 3 : 0);
 }
 
 /* sample points: panel pixels away from the crosshair + dynamic text */
-static const u16 SPX[16] = { 14, 110, 60, 300, 518, 200, 400, 520,
-                             600, 700, 784, 784, 600, 540, 700, 113 };
-static const u16 SPY[16] = { 68, 68, 200, 72, 150, 306, 306, 300,
-                             68, 98, 150, 230, 290, 226, 250, 300 };
+static const u16 SPX[16] = { 14, 110, 24, 300, 629, 200, 400, 616,
+                             600, 711, 784, 784, 629, 700, 711, 113 };
+static const u16 SPY[16] = { 68, 68, 150, 68, 150, 300, 300, 300,
+                             68, 98, 150, 230, 290, 228, 250, 300 };
 u32 tfx_why;                    /* last repaint reason: 0x100 = state changed, n = sample point n-1 damaged */
 static void sample(int k)
 {
@@ -447,6 +517,26 @@ static void set_word(void)
             (tfx_y & 0xFFu) << 10 | (tfx_depth & 0xFFu) << 2;
     int shown = live || tfx_roll;
     if ((u32)shown != tfx_active) { tfx_active = (u32)shown; tfx_ver++; }
+#ifdef FX_KEY
+    /* 1.4: key shift + effects in ONE engine (tools/fx_dsp/fx.c FX_KEY).
+     * This module is then the only writer of the word, every flush (the
+     * deck clears it when a track loads): effect bits while one is held,
+     * plus the PERFORM KEY SHIFT tab's key (RTKEY, signed semitones, which
+     * the pads step; their own writes go to a shadow word). DEPTH is 5
+     * bits (9..5), key 5 bits (4..0). Nothing on and key 0 = WORD_OFF
+     * (untagged: bit-exact pass-through). MODS OFF = no key, no effect. */
+    if (!tfx_engine || R16(NOPSITE) != 0x0009u) return;   /* not ours */
+    {
+        int key = (signed char)R8(PST + 60u);
+        if (key < -11 || key > 11 || R8(MSOFF)) key = 0;
+        u32 kb = (u32)key & 31u;
+        u32 want = live ? (w & ~0x3FFu) | ((tfx_depth & 0xFFu) >> 3) << 5 | kb
+                        : key ? 0x80000000u | kb : WORD_OFF;
+        if (R32(KEYWORD) != want) R32(KEYWORD) = want;
+        tfx_word = want;
+        return;
+    }
+#endif
     if (live) {
         R32(KEYWORD) = w;                  /* every flush: loads clear it */
         tfx_word = w;
@@ -622,13 +712,14 @@ void tfx_flush(u32 dev, u32 req)
     corner_patch();
     draw_tab();                               /* on top of the panel fill */
     int want = tfx_touching || tfx_hold;
-    if (lay_hasc[k] && (!want || (int)lay_cx[k] != cx || (int)lay_cy[k] != cy)) {
+    if (lay_hasc[k] && (!want || (int)lay_cx[k] != cx || (int)lay_cy[k] != cy ||
+                        lay_act[k] != tfx_active)) {
         cross_line((int)lay_cx[k], (int)lay_cy[k], 1);
         lay_hasc[k] = 0;
     }
     if (want && !lay_hasc[k]) {
         cross_line(cx, cy, 0);
-        lay_cx[k] = (u32)cx; lay_cy[k] = (u32)cy; lay_hasc[k] = 1;
+        lay_cx[k] = (u32)cx; lay_cy[k] = (u32)cy; lay_hasc[k] = 1; lay_act[k] = tfx_active;
     }
 }
 
@@ -658,6 +749,25 @@ int tfx_touch(int down, int x, int y)
      * session). Opening the panel now presses MASTER TEMPO (key byte 85, bit
      * 0x04, a toggle; emulator-measured) when it is off, the same way ROLL
      * presses RELOOP/EXIT. */
+#ifdef FX_KEY
+    /* 2026-12-07: key shift only works with MASTER TEMPO on and people
+     * forget it. A fresh press on the KEY SHIFT panel's [<] or [>] with MT
+     * off presses MT for them. The key itself stays 0 (the pads ignore key
+     * presses while MT is off on purpose: arming a key with MT off and then
+     * switching MT on froze a deck, 2026-10-21); the next press steps it.
+     * Only with the engine live, no version file, panel closed. */
+    {
+        int fresh = down && !tfx_kdown;
+        tfx_kdown = down != 0;
+        if (fresh && tfx_engine && R16(NOPSITE) == 0x0009u && R8(MTW) != 1 &&
+            !R8(MSOFF) && R32(MODEW) == 7u && R8(PMODE) == 2 && !tfx_mode &&
+            !(R32(VRVTBL + 8u) & 0xFFFFu) && !tfx_mtpulse &&
+            y >= KS_Y0 && y < KS_Y1 &&
+            ((x >= KSL_X0 && x < KSL_X1) || (x >= KSR_X0 && x < KSR_X1))) {
+            tfx_mtpulse = 1; tfx_mtkey++;
+        }
+    }
+#endif
     if (tfx_mtpulse) {
         R8(KEYB + 85) = (u8)(R8(KEYB + 85) | 0x04u);
         if (++tfx_mtpulse > 4) tfx_mtpulse = 0;
@@ -712,7 +822,7 @@ static int touch(int down, int x, int y)
     }
     if (fresh && !tfx_mode) { tfx_drag = 5; return 0; }   /* started elsewhere */
     if (!tfx_mode) return 0;
-    if (fresh && x < PAD_X0 - 4 && y >= 230 && y < 297) {    /* a pads tab: leave */
+    if (fresh && x < PAD_X0 - 4 && y >= 230 && y < 292) {    /* a pads tab: leave */
         tfx_mode = 0; tfx_touching = 0; tfx_ver++;
         return 0;
     }
@@ -731,8 +841,9 @@ static int touch(int down, int x, int y)
         }
         return 1;
     }
-    if (tfx_drag == 2 || (fresh && inr(x, y, RX, DEP_Y - 6, RW, DEP_H + 12))) {
-        u32 d = clamp255((x - RX) * 255 / RW);
+    if (tfx_drag == 2 || (fresh && inr(x, y, AR_X0, DF_Y0 - 14, PAD_X0 - 8 - AR_X0,
+                                          DF_Y1 - DF_Y0 + 28))) {
+        u32 d = clamp255((DF_Y1 - 2 - y) * 255 / (DF_Y1 - DF_Y0 - 4));
         if (d != tfx_depth) { tfx_depth = d; tfx_ver++; }
         tfx_drag = 2;
         return 1;
@@ -747,7 +858,7 @@ static int touch(int down, int x, int y)
         }
     }
     if (inr(x, y, RX, BTN_Y, BTN_W, BTN_H)) { tfx_on = !tfx_on; tfx_drag = 4; tfx_ver++; return 1; }
-    if (inr(x, y, RX + RW - BTN_W, BTN_Y, BTN_W, BTN_H)) { tfx_hold = !tfx_hold; tfx_drag = 4; tfx_ver++; return 1; }
+    if (inr(x, y, RX + GB_DX, BTN_Y, BTN_W, BTN_H)) { tfx_hold = !tfx_hold; tfx_drag = 4; tfx_ver++; return 1; }
     if (inr(x, y, AR_X0, AR_Y0, AR_X1 - AR_X0, AR_Y1 - AR_Y0)) { tfx_drag = 4; return 1; }
     return 0;
 }

@@ -100,7 +100,9 @@ def measure(path, t0):
             levels.append(d.bus.read(LEVEL, 4))
             if os.environ.get("DR") == "1" and mode == "chg" and len(levels) <= 8:
                 sy = syms()
-                print(f"    t={len(levels) * 0.25:.2f}s polls {mem.r32(sy['sm_polls'])} "
+                g = lambda k: mem.r32(sy[k]) if k in sy else '-'    # noqa: E731
+                print(f"    t={len(levels) * 0.25:.2f}s polls {g('sm_polls')} media {g('sm_drmed')} "
+                      f"prio {g('sm_drprio')} minlead {g('sm_drminl')} "
                       f"rewritten {mem.r32(sy['sm_drblk'])} play {d.bus.read(PLAYC, 4)} "
                       f"next {mem.r32(sy['sm_drlastb']) if 'sm_drlastb' in sy else '-'}", flush=True)
         ctr[mode] = (d.bus.read(PLAYC, 4) - c0, levels, d.error)
@@ -108,7 +110,10 @@ def measure(path, t0):
             sy = syms()
             print(f"  {mode}: rewrite blocks {mem.r32(sy['sm_drblk'])} sub {mem.r32(sy['sm_drsub'])} "
                   f"bump {mem.r32(sy['sm_drbump'])} wfail {mem.r32(sy['sm_drwfail'])} "
-                  f"batches {mem.r32(sy['sm_drbat'])}", flush=True)
+                  f"batches {mem.r32(sy['sm_drbat'])}"
+                  + (f" media {mem.r32(sy['sm_drmed'])} prio {mem.r32(sy['sm_drprio'])} "
+                     f"minlead {mem.r32(sy['sm_drminl'])} late {mem.r32(sy['sm_drlate'])} "
+                     f"fade {mem.r32(sy['sm_drfade'])}" if 'sm_drmed' in sy else ""), flush=True)
         out[mode] = mono(words)
         np.save(f"build/shortahead_{mode}{TAG}.npy", out[mode])
     ok = True

@@ -98,6 +98,10 @@ MAXE = 1200   # must match tools/usbloader/lc.c MAXE (2026-11-03: a full
 BANDS = ((0x0972B000, 0x0980F000), (0x09836000, 0x0996D000),
          (0x0996E000, 0x09A00000))
 LOADER = (0x09890000, 0x098A0000)
+# pool words the flashed loader owns: stick mount open, LINK mount setter
+# (docs/LINK_STICK_LOADER.md). A pack run over them would overwrite the
+# loader's hook (and F_OLD would refuse the pack on a flashed deck).
+LOADER_HOOKS = (0x08DE39A4, 0x08D7A24C)
 
 
 def read_log(path):
@@ -159,6 +163,9 @@ def build(rs):
         a, old, new = r
         if LOADER[0] < a + len(new) and a < LOADER[1]:
             raise SystemExit(f"run {a:#x} overlaps the loader")
+        for hw in LOADER_HOOKS:          # the loader's own pool words
+            if a < hw + 4 and hw < a + len(new):
+                raise SystemExit(f"run {a:#x} overlaps the loader hook {hw:#x}")
         fl, oc = 0, 0
         if old is not None:
             if in_band(a, len(new)) and not any(old):

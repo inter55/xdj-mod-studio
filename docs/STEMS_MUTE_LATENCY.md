@@ -1043,8 +1043,8 @@ paused). With a slow stick simulated (`-DSM_SIMLAT=40u`: ~4.7 ms per stick
 trip, 7 trips per muted read) the chip's buffer stayed at 302..324 blocks
 (limit 340) and 262..284 (limit 300); playback at full speed, no flat
 stretch (`short_lat.log`, `short_lat300.log`). Not proven on hardware: no
-deck has ever run the read-ahead WITHOUT the rewrite. That is Test 1 of
-docs/DECK_SESSION_NEXT.md.
+deck has ever run the read-ahead WITHOUT the rewrite. That is Test 1
+(tap with no jump).
 
 **Changes (tools/stems/sm.c):**
 
@@ -1107,7 +1107,7 @@ User: 2.1 s "still not instant", passable only if it does not glitch.
 - First try (2 blocks per batch) did not fit before 0x09844000 (ends
   0x09844034). The build script refused it but left the files behind, so
   the first test round ran on a bad build; it now deletes them on refusal.
-- STEMS_BUILD=fast in stems_apply; Test 3b in docs/DECK_SESSION_NEXT.md.
+- STEMS_BUILD=fast in stems_apply (Test 3b).
 - To get real margin the per-block cost (chip read 1.1 ms, stick 1.7 ms,
   chip write 0.8 ms on the deck) has to come down, or the rewrite has to
   move off the player task. Neither is built.
@@ -1139,8 +1139,8 @@ backwards plays audio that is already decoded, so nothing can change it
 without a ring write: the delay is the distance jumped PLUS the read-ahead.
 The deck had read 9.06 MB (~51 s) by then, so a 30 s listen could not have
 heard the change even if the throttle were perfect. The run is therefore
-inconclusive about the gate -- and it is why Test 1 of DECK_SESSION_NEXT.md
-says to tap with no jump.
+inconclusive about the gate -- and it is why Test 1 says to tap with no
+jump.
 
 ## 2026-11-17 night: the gate is the CHIP'S OWN BUFFER LEVEL (emulator gate still open)
 
@@ -1262,3 +1262,163 @@ the deck's verdict.
   level word 0x11837CD0 works on the deck.
 - => recommended default for 1.2: STEMS_BUILD=clean (stems_apply default is
   still "stock" = 1.0 path, ~30 s). Unmute not reported yet.
+
+## 2026-11-24: "media" build -- the rewrite moves to the media task (emulator PASS, deck next)
+
+Why 11-23's instant build crackled: the rewrite ran on the PLAYER task's
+buffer poll, one block per poll (~8 ms apart on the deck) + a 2 ms pause, so
+its real speed was close to playback's 75 blocks/s and playback overtook it
+twice (`drbump 2`) -> old/new mix alternating = crackle.
+
+With the level gate (1.2), the MEDIA task -- the one making the deck's file
+reads -- spends most of its time asleep in `throttle()` waiting for the chip
+to drain. That idle time now does the rewrite (`-DSM_MEDIA`, `STEMS_BUILD=media`):
+
+* the mask is checked every turn of the wait: a tap starts a pass within ms
+  (`dr_arm`, the arming code factored out of `poll_step`);
+* each turn rewrites one block (unchanged `dr_run`: label-checked slots,
+  one-plane path, fade on the first block, DR_FIRST 8 = 0.1 s lead) then
+  yields 1 ms (`DR_YIELD_MS`) -- no poll gap, no pace, nothing on the player;
+* while a pass runs, reads are held down to `DR_FLOOR` 300 blocks instead of
+  340: the deck only reads what playback uses, the rest of the task's time
+  rewrites. Not once the pass has made no progress for 8 turns (`dr_stall`:
+  it waits for a block still on its way to the chip, which only arrives if
+  the deck keeps reading);
+* `-DSM_RDSUB`: with exactly ONE stem muted, a read is played as (file mix -
+  that stem): 1 plane trip per chunk instead of 3 (3 trips per 9408 B read,
+  was 7), which frees the same task for the rewrite. It is also exactly what
+  the rewrite writes (stored mix - stem), so rewritten and newly read blocks
+  are the same kind of mix. Other masks unchanged (sum; 4 muted = silence).
+* `-DPCN=8u`: 8 blocks of a stem per stick trip in the rewrite (was 4).
+* No poll hook at all: table +4 = the stock accessor, no 8 KB private
+  stack, no handle copy (the media task reads with fp itself, position
+  saved/restored as mix-on-read does). Module ends 0x09843454 (2.9 KB left).
+  `stems_apply.py` skips the poll pool for this build.
+* New counters: `sm_drmed` (blocks rewritten from the read wait), `sm_drprio`
+  (wait turns held for the pass), `sm_drminl` (closest the playhead came to
+  the pass, blocks). `stems_probe.py` prints an `INSTANT verdict:` line.
+* `-DDR_SIMCOST=N` (EMULATOR ONLY): a sleep per written block, to test at
+  deck speed or slower.
+
+Gates:
+* `stems_native_test.py` PASS; `RDSUB=1 stems_native_test.py` PASS (6 masks
+  incl. 0b0100, 0 wrong: single-muted = clip(mix - stem) exactly).
+* `stems_shortahead_emu.py` (fresh settle to the level gate, drums tap),
+  normal speed, final source (build/stems_media_emu6.log): **mute heard
+  0.09 s**, 354 blocks rewritten (353 one-plane), bump 0, closest lead 8,
+  play counter +638 in 8 s, buffer 342..364 (no floor hold needed), longest
+  flat 0 ms, no chip error. PASS.
+* Same, deliberately SLOWED (`-DDR_SIMCOST=40u -DSM_SIMLAT=30u`, ~6.8 ms per
+  written block in emulated time and 30 clock-ms per stick trip, i.e. ~1.4x
+  slower than the deck's measured 3.7 ms/block + reads)
+  (final source: build/stems_media_slow6.log): **0.09 s, bump 0**, lead grew
+  7 -> 133 blocks in 2 s, buffer never under 302, real speed, no chip error.
+  PASS.
+  (The first version without RDSUB/PCN 8 at this speed: bump 1 -- the muted
+  reads used ~56 % of the task.)
+* `stems_ringcheck_short.py build/shortahead_basemed4.pkl 1 3`: all 320
+  blocks ahead of the playhead = new mix (file mix - stem), none old/other.
+
+Deck verdict = `overtaken 0` and `closest >= 2` in the probe, no crackle by
+ear. Plan: Test A (tap with no jump). Not on hardware.
+
+## 2026-11-24 evening: first deck run of `media` (Get Lucky) = P5 "wrong base", found + fixed
+
+User, deck, media build, Get Lucky ESQUIRE (STEMS).wav, tap DRUMS: crackle on
+the drum transients at once, then after ~3 s the drums "doubled up, a few ms
+out of time". No probe output kept.
+
+Cause (measured on the file, offline): the four stem planes sit **1105
+samples (25 ms) behind the mix** (MP3 encoder delay: Demucs decoded the MP3
+without skipping it), and the mix is a louder master than the stems (best
+gain 1.10-1.20, ~-20 dB residual even when lined up). The media build mutes
+one stem as `mix - stem` (read path SM_RDSUB, and the rewrite's one-plane
+path from a fresh ring = the file mix). With a 25 ms offset that leaves the
+drums in PLUS an inverted copy 25 ms later = the "doubled" drums; in the
+rewritten blocks it was the crackle on transients. 1.2 `clean` never showed
+it because it plays the SUM of the other three planes (consistent, just 25 ms
+shifted). The emulator's test file (DEEJMD - Maybe) has lag 0, so the gates
+could not see it. The base check (`dr_get_cmp`) cannot catch it either: for
+old mask 0 it compares the ring with the file mix, which matches.
+
+Fix:
+* `tools/stems4.py`: `build()` lines the planes up with the mix
+  (`plane_lag`, FFT cross-correlation, +-4800 samples, ignores periodic ties),
+  scales them to the master (`fold`: one least-squares gain), puts what the
+  separation missed into OTHER (other = mix - vocals - drums - bass; overflow
+  past the 16-bit rails handed to the stems with room), so **mix == sum of
+  planes exactly**, and sets trailer +36 bit0 (`EXACT`). New commands
+  `stems4.py check FILE` / `stems4.py realign FILE` (repairs an existing file
+  in place, same size; Get Lucky: lag 1105, gain 1.197, 0 clipped, every
+  single-stem mix-minus-stem == the other three summed). Selftest has a lag
+  case. Old Get Lucky kept as build/review_1110/GetLucky_STEMS.pre-fold.wav;
+  dist/deck-tests copy repaired.
+* `tools/stems/sm.c`: `exact` from the trailer; `mix - stem` (RDSUB read
+  path, and the rewrite's one-plane path from a fresh ring) ONLY on exact
+  files. Unflagged files are always summed from planes (slower first tap,
+  but never wrong). Module ends 0x09843450.
+* `stems_native_test.py`: RDSUB expectation follows the flag. PASS on the old
+  file and the repaired one, both builds.
+
+Deck: repair the stick's stems files first (`stems4.py realign`), then the
+same Test A. Studio-built files from now on are exact.
+
+### Same evening, second deck round (repaired files, all leftover in OTHER)
+User: "still takes a bit of time and some drum bleed now; sometimes instant,
+sometimes not" (instant once after loading muted -> unmute -> mute).
+* Bleed = the fold put ALL of the separation's leftover (mix - scaled stems,
+  ~-20 dB) into OTHER, some of it drums. `stems4.split_residual` now shares it
+  between the stems by STFT energy masks (|S_k|^2 / sum): DRUMS muted, extra
+  vs pure stems -18.5 dB -> -22.3 dB (half the leftover goes to DRUMS; sharper
+  masks change nothing -- the rest is genuinely in the master only). User
+  listened to A (pure stems) / B (fold-all) / C (split) clips
+  (build/review_1110/drums_muted_*.wav) and chose C ("whichever is instant",
+  "C sounds best"). Zero bleed AND fast would need mix := sum of stems
+  (plays the rebuild, not the master) -- not done.
+* C files ready: build/review_1110/stick_C/ (Get Lucky, Radio 84); originals in
+  build/review_1110/GetLucky_STEMS.pre-fold.wav + stick_stems_backup_1124/.
+  The stick still holds B until those are copied over.
+* Sometimes-instant: most likely P2 (the media task not inside the throttle
+  wait at the tap). Needs `stems_probe.py` after a slow AND an instant tap
+  (drmed/prio/minlead/lvlh). Candidate fix: flag the tap from the player
+  poll pool 0x08C1D56C (flag only, never writing).
+
+### Same evening, third round (C on the deck)
+User: C "was instant and then started glitching a little"; "sometimes instant,
+sometimes it glitches, sometimes a slight delay" -- SOMETIMES INSTANT is the
+headline: the fast path works on hardware with exact files. Probe output still
+wanted after a glitch (`stems_probe.py`).
+Intro bleed (drums still faintly there when muted, most in the drum-heavy
+intro): measured offline -- with DRUMS muted, C differs from pure stems by only
+-29 dB in the intro; the separated vocals/bass/other stems themselves carry
+the drum-hit pattern (onset corr 0.6-0.7). htdemucs_ft is no better (0.59 vs
+0.60, 8x slower). So this is separation leakage, same with any deck method.
+Clips: build/review_1110/intro_A_pure_stems.wav / intro_C_deck.wav.
+
+### Same evening, DR_FIRST tuning LIVE on the deck (tools/stems_drfirst_patch.py)
+Media build (installed 20:54, build/stems/sm.bin reproduced byte-exact from
+build/review_1110/sm.c.pre-nosubmix): DR_FIRST is the imm8 of `add #N,r12`
+at 0x09837BC2; stems_drfirst_patch.py N rewrites that one byte (fail-stop,
+read-back). Probe after the C files:
+* DR_FIRST 8: overtaken 4 in 19 taps, rewrite 7.0 ms/block (chip write
+  4.3-6.3 ms), buffer never < 292 -> "sometimes instant, sometimes glitch /
+  delay" = P1/P3 (lead too short for the deck's occasional >0.1 s stalls).
+* 24: next 19 taps overtaken 0 (still 4 total), closest = 24 exactly. User:
+  works, but "pretty heavy latency, maybe 1 s".
+* 16: user "faster but sometimes glitched".
+* 20: pending (user back at the deck 2026-11-25). Deck left at 16 in RAM;
+  a power-off clears it -- reinstall STEMS_BUILD=media then patch 20.
+Glitch when STARTING play with a stem already muted: user says that only
+happens when cueing (set stems while paused) -- low priority.
+Next real fix (P3 in STEMS_INSTANT_NEXT.md): precompute the first ~24 blocks
+of each one-stem-muted mix before the tap, so the lead can stay at 8.
+
+## 2026-11-29: media20 on the deck = the default from now on
+
+Deck <deck serial>, fresh install (rgb + pads + stems, STEMS_BUILD=media20 =
+media with DR_FIRST 20), repaired (exact) stems files. User: "instant some of
+the time, sometimes maybe 1 s at most delay -- the best we can do".
+Probe (docs/deck_logs/stems_probe_2026-11-29.log): 12 taps, 1058 blocks
+rewritten from the read wait, overtaken 1, average 5.5 ms/block (longest 19),
+drsub 508 / drsubf 77, wfail 0. stems_apply default is now media20 (clean =
+STEMS_BUILD=clean). Non-exact (older) stems files fall back to summing planes.

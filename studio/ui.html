@@ -316,6 +316,55 @@ dialog h2 { font-size: 16px; margin-bottom: 6px; }
   :root:not([data-theme=dark]) #toast div.bad { color: #a52c33; background: #fff2f2; box-shadow: 0 8px 30px #00000022; }
   :root:not([data-theme=dark]) .tabs button[aria-selected=true]::after { box-shadow: none; }
 }
+/* ---- 2026-12-08 redesign: Look page (screen style + colour), simpler chrome */
+.gear { border: 0; background: none; color: var(--dim); cursor: pointer; display: grid; place-items: center; width: 34px; height: 34px; border-radius: 50%; }
+.gear:hover, .gear[aria-selected=true] { color: var(--text); background: var(--raise); }
+.looks { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.dz { display: flex; flex-direction: column; gap: 6px; }
+.dblk { display: grid; grid-template-columns: 22px 1fr auto; gap: 6px 8px; align-items: center; padding: 8px 10px; border: 1px solid var(--line2); border-radius: 10px; background: var(--raise); }
+.dblk.off { opacity: .45; }
+.dblk .nm { font-size: 12.5px; font-weight: 600; }
+.dblk .mv { display: flex; gap: 2px; }
+.dblk .mv button { width: 24px; height: 22px; padding: 0; border-radius: 6px; border: 1px solid var(--line2); background: transparent; color: var(--dim); cursor: pointer; }
+.dblk .opts { grid-column: 2 / 4; display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; font-size: 11.5px; color: var(--dim); }
+.dblk .opts input[type=range] { width: 110px; }
+#dover { position: absolute; inset: 0; }
+#dover .pc { position: absolute; border: 1px dashed #ffffff55; cursor: move; box-sizing: border-box; }
+#dover .pc:hover { border-color: #ffffffaa; }
+#dover .pc.sel { border: 2px solid var(--blue); background: #3d8bff14; }
+#dover .pc .hd { position: absolute; right: -6px; bottom: -6px; width: 12px; height: 12px; border-radius: 3px; background: var(--blue); cursor: nwse-resize; display: none; }
+#dover .pc.sel .hd { display: block; }
+#dover .pc .tg { position: absolute; left: 0; top: -17px; font-size: 10px; background: var(--blue); color: #fff; padding: 1px 5px; border-radius: 4px; white-space: nowrap; display: none; pointer-events: none; }
+#dover .pc.sel .tg { display: block; }
+.dlist { display: flex; flex-direction: column; gap: 4px; max-height: 220px; overflow: auto; }
+.dlist button { text-align: left; padding: 5px 8px; border-radius: 7px; border: 1px solid var(--line2); background: var(--raise); color: var(--text); font-size: 12px; cursor: pointer; }
+.dlist button.sel { border-color: var(--blue); color: var(--blue); }
+.dprops { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; padding: 10px; border-radius: 10px; border: 1px solid var(--line2); }
+.dprops .xy { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+.dprops .xy input { width: 100%; }
+.dprops label { display: flex; align-items: center; gap: 6px; font-size: 11.5px; color: var(--dim); }
+.dcols { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px 10px; }
+.dcols label { display: flex; align-items: center; gap: 6px; font-size: 11.5px; color: var(--dim); }
+.dcols input[type=color] { width: 26px; height: 22px; padding: 0; border: none; background: none; }
+.look { border: 1px solid var(--line2); background: var(--raise); border-radius: 12px; padding: 6px; cursor: pointer; text-align: left; display: flex; flex-direction: column; gap: 4px; transition: border-color .15s, transform .15s, box-shadow .15s; color: var(--text); }
+.look img { width: 100%; aspect-ratio: 5 / 3; border-radius: 7px; background: #000; display: block; object-fit: cover; }
+.look b { font-size: 12.5px; padding: 2px 4px 0; }
+.look small { color: var(--faint); font-size: 11px; padding: 0 4px 3px; }
+.look:hover { border-color: var(--faint); transform: translateY(-2px); }
+.look[aria-pressed=true] { border-color: var(--blue); box-shadow: 0 0 0 1px var(--blue), 0 8px 22px #3d8bff33; }
+.look[aria-pressed=true] small { color: var(--blue); }
+details.fine summary { cursor: pointer; color: var(--dim); font-weight: 600; margin: 12px 0 4px; }
+details.fine[open] summary { color: var(--text); }
+.soon { font-size: 10.5px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; color: var(--amber); border: 1px solid #ffb02066; border-radius: 99px; padding: 1px 7px; margin-left: 6px; }
+.citem { display: flex; gap: 10px; align-items: center; padding: 8px; border: 1px solid var(--line); border-radius: 10px; background: var(--raise); }
+.citem img { width: 96px; aspect-ratio: 5 / 3; border-radius: 6px; background: #000; flex: none; }
+.citem .grow b { display: block; font-size: 12.5px; }
+.citem .grow span { color: var(--faint); font-size: 11.5px; }
+.steps3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.steps3 .mcard { min-height: 0; padding: 18px; gap: 6px; }
+.steps3 .num { width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; font-weight: 700; font-size: 13px; background: var(--raise2); border: 1px solid var(--line2); color: var(--dim) !important; }
+.steps3 .mcard:hover .num { background: var(--blue); border-color: var(--blue); color: #fff !important; }
+@media (max-width: 860px) { .steps3, .looks { grid-template-columns: 1fr; } }
 </style>
 </head>
 <body>
@@ -326,17 +375,17 @@ dialog h2 { font-size: 16px; margin-bottom: 6px; }
   </div>
   <nav class="tabs" role="tablist">
     <button role="tab" data-p="home" aria-selected="true">Home</button>
-    <button role="tab" data-p="mod" aria-selected="false">Mod</button>
-    <button role="tab" data-p="builder" aria-selected="false">Theme Builder</button>
-    <button role="tab" data-p="tracks" aria-selected="false">Track Builder</button>
-    <button role="tab" data-p="emu" aria-selected="false">Emulator</button>
-    <button role="tab" data-p="settings" aria-selected="false">Settings</button>
+    <button role="tab" data-p="builder" aria-selected="false">Look</button>
+    <button role="tab" data-p="tracks" aria-selected="false">Tracks</button>
+    <button role="tab" data-p="mod" aria-selected="false">Install</button>
+    <button role="tab" data-p="emu" aria-selected="false">Try it</button>
   </nav>
   <div class="right">
     <span class="status" title="XDJ-700 connected over USB"><span class="dot" id="deckdot"></span><span id="decktxt">No deck</span></span>
     <button class="btn sm primary" id="updpill" hidden>Update available</button>
     <span class="small faint" id="buildstamp" style="margin-left:auto;margin-right:10px"></span>
       <button class="btn sm quiet" id="actbtn">Activity <span class="dot" id="actdot" hidden></span></button>
+      <button class="gear" role="tab" data-p="settings" aria-selected="false" title="Settings" aria-label="Settings"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M19.4 13a7.6 7.6 0 0 0 0-2l2-1.6-2-3.4-2.4 1a7.4 7.4 0 0 0-1.7-1L15 3.5h-4l-.4 2.5a7.4 7.4 0 0 0-1.7 1l-2.4-1-2 3.4L6.6 11a7.6 7.6 0 0 0 0 2l-2 1.6 2 3.4 2.4-1a7.4 7.4 0 0 0 1.7 1l.4 2.5h4l.4-2.5a7.4 7.4 0 0 0 1.7-1l2.4 1 2-3.4zM12 15.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7z"/></svg></button>
   </div>
 </header>
 
@@ -353,7 +402,12 @@ dialog h2 { font-size: 16px; margin-bottom: 6px; }
       <div><div class="eyebrow">For XDJ-700 · firmware 1.15</div>
         <h1 id="hhead">Checking your setup…</h1><p id="hsub"></p>
         <div class="row"><button class="btn primary big" id="hgo">Mod my XDJ-700</button><button class="btn" id="hemu">Try the emulator</button></div>
-        <div class="badges" style="margin-top:14px"><span class="badge">RGB + 3-band waveforms</span><span class="badge">Key shift</span><span class="badge">Stems</span><span class="badge">8 hot cues</span><span class="badge">Touch FX</span></div></div>
+        </div>
+    </div>
+    <div class="steps3">
+      <button class="panel mcard" data-go="builder"><span class="num">1</span><b>Choose your look</b><span>Screen style, colours and waveforms.</span></button>
+      <button class="panel mcard" data-go="tracks"><span class="num">2</span><b>Get your tracks ready</b><span>3-band waveforms, stems and key versions.</span></button>
+      <button class="panel mcard" data-go="mod"><span class="num">3</span><b>Install on the deck</b><span>From your USB stick or over the cable.</span></button>
     </div>
     <div class="cable" data-cable>
       <svg viewBox="0 0 48 48" aria-hidden="true"><path d="M8 14h14v10H8zM22 19h8c6 0 8 4 8 9v8" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><rect x="33" y="34" width="10" height="8" rx="1.5" fill="currentColor"/></svg>
@@ -413,9 +467,9 @@ dialog h2 { font-size: 16px; margin-bottom: 6px; }
       <div class="pick" id="pk-fx">
         <input type="checkbox" id="pk-fx-on" checked>
         <div class="body"><b>PERFORM audio effect</b>
-          <div class="seg cfg" id="fxseg"><button data-fx="keyshift" aria-pressed="true">Key Shift</button><button data-fx="touchfx">Touch FX <span class="faint">beta</span></button></div>
+          <div class="seg cfg" id="fxseg"><button data-fx="both" aria-pressed="true">Both</button><button data-fx="keyshift">Key Shift</button><button data-fx="touchfx">Touch FX <span class="faint">beta</span></button></div>
           <div class="d" id="fxdesc"></div>
-          <input type="checkbox" id="pk-liveks-on" checked hidden><input type="checkbox" id="pk-touchfx-on" hidden>
+          <input type="checkbox" id="pk-liveks-on" checked hidden><input type="checkbox" id="pk-touchfx-on" checked hidden>
         </div>
       </div>
       <div class="pick" id="pk-stems">
@@ -429,6 +483,10 @@ dialog h2 { font-size: 16px; margin-bottom: 6px; }
       <div class="pick" id="pk-tfilter">
         <input type="checkbox" id="pk-tfilter-on">
         <div class="body"><b>Track filter <span class="faint">beta</span></b><div class="d">The XDJ-1000MK2's TRACK FILTER on the 700: BPM (± a range), key, rating, colour, My Tag and MASTER PLAYER. In a track list, tap the funnel at the right of the list header to switch it on or off; hold it for the filter screen. Saved on the stick.</div></div>
+      </div>
+      <div class="pick" id="pk-fps30">
+        <input type="checkbox" id="pk-fps30-on">
+        <div class="body"><b>30 fps screen <span class="faint">beta</span></b><div class="d">A smoother screen: 30 pictures a second instead of 20. Not tried on a real deck yet; if the screen looks wrong, switch the deck off and on to go back.</div></div>
       </div>
       <div class="pick" id="pk-themes">
         <input type="checkbox" id="pk-themes-on" checked>
@@ -480,9 +538,50 @@ dialog h2 { font-size: 16px; margin-bottom: 6px; }
     <div class="panel pad scroll">
       <div id="nothemes" class="notice bad" hidden style="margin-bottom:12px"><div><b>No theme presets loaded.</b><div id="themeerr" class="small" style="user-select:text"></div><div class="small">Project folder: <code id="themeroot"></code>. Presets live in its <code>mods/themes.py</code>; point Settings at the folder that has it.</div></div></div>
       <div class="sec first">
-        <h2>Theme</h2>
+        <h2>Screen</h2>
+        <div class="looks" id="looks">
+          <button class="look" data-v="classic"><img alt=""><b>Classic</b><small>The XDJ-700 screen</small></button>
+          <button class="look" data-v="3000"><img alt=""><b>CDJ-3000</b><small>Big waveform</small></button>
+          <button class="look" data-v="1500x"><img alt=""><b>CDJ-1500X</b><small>Centred waveform</small></button>
+          <button class="look" data-v="studio"><img alt=""><b>Studio</b><small>Our own design</small></button>
+          <button class="look" data-v="custom"><img alt=""><b>Your own</b><small>Start from a blank screen</small></button>
+        </div>
+        <div class="small dim" id="looknote" style="margin-top:8px" hidden>These screens are a preview for now<span class="soon">Coming to the deck</span></div>
+      </div>
+      <div class="sec" id="designer" hidden>
+        <h2>Design your screen</h2>
+        <div class="small dim" style="margin-bottom:10px" id="dintro"></div>
+        <div class="seg" id="dmode" style="margin-bottom:10px"><button data-v="stack">Stack parts</button><button data-v="free">Place anywhere</button></div>
+        <div class="row" style="margin-bottom:10px;gap:8px;flex-wrap:wrap">
+          <label class="small dim" for="dpreset">Start from</label><select class="field" id="dpreset"></select>
+          <label class="small dim" for="dfont">Font</label><select class="field" id="dfont"></select>
+        </div>
+        <div class="ctl"><span>Rounded corners</span><input type="range" id="dradius" min="0" max="16" step="1"><output id="o-dradius"></output></div>
+        <div class="ctl"><span>Labels in CAPITALS</span><input type="checkbox" id="dcaps"></div>
+        <h3 class="small dim" style="margin:12px 0 6px">Colours</h3>
+        <div class="dcols" id="dcols"></div>
+        <div id="dstack">
+        <h3 class="small dim" style="margin:12px 0 6px">Parts of the screen (top to bottom)</h3>
+        <div class="dz" id="dblocks"></div>
+        </div>
+        <div id="dfree" hidden>
+          <h3 class="small dim" style="margin:12px 0 6px">Pieces (later ones sit on top)</h3>
+          <div class="row" style="gap:6px;margin-bottom:6px"><select class="field grow" id="dadd"></select><button class="btn sm" id="daddb">Add</button></div>
+          <div class="dlist" id="dlist"></div>
+          <div class="dprops" id="dprops" hidden></div>
+        </div>
+        <div class="small faint" id="dmsg" style="margin-top:6px"></div>
+        <div id="dctl" style="margin-top:10px">
+          <h3 class="small dim" style="margin:0 0 6px">Deck buttons on your screen</h3>
+          <div class="small" id="dctlmsg"></div>
+          <button class="btn sm" id="dctlb" style="margin-top:6px" hidden>Add the missing ones</button>
+        </div>
+      </div>
+      <div class="sec">
+        <h2>Colour</h2>
         <div class="sws" id="sws"></div>
         <div class="row" style="margin:10px 0 4px"><label class="small dim" for="tcolor">Pick your own colour</label><input type="color" id="tcolor" value="#3b5f99" title="Pick any colour: the deck's blues become this colour"></div>
+        <details class="fine"><summary>Fine-tune and save</summary>
         <div id="sliders">
           <div class="ctl"><span>Hue</span><input class="hue" type="range" id="hue" min="0" max="360" step="1"><output id="o-hue"></output></div>
           <div class="ctl"><span>Vividness</span><input type="range" id="vivid" min="0" max="1" step="0.01"><output id="o-vivid"></output></div>
@@ -496,6 +595,7 @@ dialog h2 { font-size: 16px; margin-bottom: 6px; }
           <input class="field" id="tname" type="text" placeholder="Name this theme (a-z, 0-9, dashes)" spellcheck="false" autocomplete="off">
           <button class="btn" id="tsave">Save</button>
         </div>
+        </details>
       </div>
       <div class="sec">
         <h2>Waveform</h2>
@@ -503,15 +603,30 @@ dialog h2 { font-size: 16px; margin-bottom: 6px; }
         <div class="row" id="wcustom" hidden style="margin-top:8px"><label class="small dim" for="customc">Custom colour</label><input type="color" id="customc" value="#6ba3f0"></div>
         <div class="small dim" id="wnote" style="margin-top:8px"></div>
       </div>
+      <div class="sec" id="community" hidden>
+        <h2>Community</h2>
+        <div class="small dim" style="margin-bottom:8px">Looks other DJs made. Only colours and settings are shared, never your music.</div>
+        <div class="stack" id="clist" style="gap:8px"><div class="small faint">Loading…</div></div>
+        <details class="fine" id="cshare"><summary>Share this look</summary>
+          <div class="stack" style="gap:8px;margin-top:6px">
+            <input class="field" id="ctitle" type="text" maxlength="48" placeholder="Name it (e.g. Deep Ocean)" autocomplete="off">
+            <input class="field" id="cauthor" type="text" maxlength="32" placeholder="Your DJ name (optional)" autocomplete="off">
+            <input class="field" id="cdesc" type="text" maxlength="300" placeholder="A line about it (optional)" autocomplete="off">
+            <div class="row"><button class="btn" id="cexport">Save share file</button><button class="btn quiet" id="csubmit" hidden>Submit it ›</button></div>
+            <div class="small faint" id="cout"></div>
+          </div>
+        </details>
+      </div>
     </div>
 
     <div class="stack scroll" style="min-height:0">
       <div class="panel pad">
-        <div class="row" style="margin-bottom:10px">
+        <div class="row" style="margin-bottom:10px" id="pscreenrow">
           <div class="seg" id="pscreen"><button data-v="main">Player</button><button data-v="perform">Perform</button><button data-v="lit">Lit</button></div>
           <span class="small faint grow" id="ptrack" style="text-align:right;overflow:hidden;text-overflow:ellipsis;white-space:nowrap"></span>
         </div>
-        <div class="screen"><img id="pimg" alt="Theme preview of the deck screen"><div id="pmsg" class="pmsg" hidden></div></div>
+        <div class="screen"><img id="pimg" alt="Theme preview of the deck screen"><div id="pmsg" class="pmsg" hidden></div><div id="dover" hidden></div></div>
+        <div class="small faint" id="dhint" hidden style="margin-top:8px">Drag a piece to move it, drag its corner to resize. Click empty space to deselect.</div>
         <div class="small faint" style="margin-top:8px">Uses the deck's own colour maths. Waveforms follow the track from Track Builder.</div>
       </div>
     </div>
@@ -612,7 +727,7 @@ dialog h2 { font-size: 16px; margin-bottom: 6px; }
       <dl class="kv small" style="margin:0">
         <dt>Theme</dt><dd id="a-theme">stock</dd>
         <dt>Waveform</dt><dd id="a-wave">stock</dd>
-        <dt>Audio effect</dt><dd id="a-fx">Key Shift</dd>
+        <dt>Audio effect</dt><dd id="a-fx">Key Shift + Touch FX</dd>
       </dl>
       <div id="dirty" class="row small" style="margin-top:10px" hidden><span class="dim grow">Mods tab has changes.</span><button class="btn sm primary" id="applymods">Apply</button></div>
     </div>
@@ -665,7 +780,7 @@ dialog h2 { font-size: 16px; margin-bottom: 6px; }
       <div class="small dim">Extras: the file carries them and a small start-up routine copies them into the deck's memory every time it switches on.</div>
       <label class="row"><input type="checkbox" class="updx" data-x="centre" checked> RGB / 3-band centre waveform</label>
       <label class="row"><input type="checkbox" class="updx" data-x="keyshift" checked> Live key shift (KEY SHIFT tab, MASTER TEMPO on)</label>
-      <label class="row"><input type="checkbox" class="updx" data-x="touchfx" data-pads="1"> Touch FX (X/Y pad with Filter, Crush, Gate) &mdash; instead of live key shift; needs room, so leave out the phase meter</label>
+      <label class="row"><input type="checkbox" class="updx" data-x="touchfx" data-pads="1"> Touch FX + live key shift (X/Y pad with Filter, Crush, Gate, Pitch; the KEY SHIFT tab stays) &mdash; needs room, so leave out the phase meter</label>
       <label class="row"><input type="checkbox" class="updx" data-x="stems" data-pads="1" checked> Live stems (STEMS tab)</label>
       <label class="row"><input type="checkbox" class="updx" data-x="hotcue8" data-pads="1" checked> 8 hot cues (swipe the HOT CUE tab for D–H)</label>
       <label class="row"><input type="checkbox" class="updx" data-x="phasemeter" checked> Phase meter</label>
@@ -810,6 +925,7 @@ async function pickFile(prompt) {
 }
 
 let ST = {}, LIB = {tracks: [], versions: []}, CUR = null, SEL = new Set(), FILTER = 'all', TAB = 'home';
+const LOOK = {view: 'classic', set: false}, CM = {loaded: false, items: []};
 const segSet = (id, v) => $$(`#${id} button`).forEach(b => b.setAttribute('aria-pressed', (b.dataset.v ?? b.dataset.f) === v));
 
 function showTab(t) {
@@ -818,15 +934,15 @@ function showTab(t) {
   if (t === 'home') renderHome();
   const tabOf = {mods: 'mod', upd: 'mod'}[t] || t;
   if (t === 'mods') stickInit();
-  $$('.tabs button').forEach(b => b.setAttribute('aria-selected', b.dataset.p === tabOf));
+  $$('.tabs button, .gear').forEach(b => b.setAttribute('aria-selected', b.dataset.p === tabOf));
   $$('.page').forEach(p => p.classList.toggle('on', p.id === 'p-' + t));
-  if (t === 'builder') preview();
+  if (t === 'builder') { preview(); setTimeout(() => { if (typeof dOver === 'function') dOver(); }, 0); }
   if (t === 'emu') emuOpen(); else emuClose();
   if (t === 'tracks' && !LIB.loaded) load();
   if (t === 'settings') fillSettings();
 }
-$$('.tabs button').forEach(b => b.onclick = () => showTab(b.dataset.p));
-$$('.mcard[data-go], #p-mod [data-go], #p-upd [data-go], #p-mods [data-go]').forEach(b => b.onclick = e => { e.preventDefault(); showTab(b.dataset.go); });
+$$('.tabs button, .gear').forEach(b => b.onclick = () => showTab(b.dataset.p));
+$$('.mcard[data-go], #p-mod [data-go], #p-upd [data-go], #p-mods [data-go], #p-home [data-go]').forEach(b => b.onclick = e => { e.preventDefault(); showTab(b.dataset.go); });
 $$('[data-back]').forEach(b => b.onclick = () => showTab('mod'));
 /* appearance: system / light / dark (per computer) */
 function applyAppear(v) {
@@ -863,6 +979,10 @@ async function state() {
   $('#projpanel').hidden = !!s.app;      // shipped app uses its bundled repo
   $('#nothemes').hidden = s.themes_ok; $('#themeerr').textContent = s.themes_err || ''; $('#themeroot').textContent = s.project || '';
   swatches();
+  if (!LOOK.set) { LOOK.view = (s.look && s.look.view) || 'classic'; LOOK.screen = (s.look && s.look.screen) || null;
+                   LOOK.set = true; lookSeg(); if (typeof dsShow === 'function') dsShow(); }
+  const cm = $('#community'); cm.hidden = !s.community;
+  if (s.community && !CM.loaded) loadCommunity();
   const f = s.lib_formats || {};
   $('#fmtline').textContent = f.flac == null ? 'no stick chosen' :
     `${f.flac} .flac and ${f.opus} .opus file${f.opus === 1 ? '' : 's'} on yours`;
@@ -875,7 +995,7 @@ const HOME_MODS = () => [
   {n: 'Themes', ok: ST.themes_ok, d: ST.themes_ok ? `${Object.keys(ST.themes || {}).length} presets — make your own in Theme Builder` : 'theme engine missing', go: 'builder'},
   {n: 'Waveforms', ok: true, d: 'RGB or 3-band colours', go: 'mods'},
   {n: 'PERFORM pads', ok: true, d: 'BEAT JUMP and 8 hot cues', go: 'mods'},
-  {n: 'Key Shift or Touch FX', ok: true, d: 'change the key live, or an X/Y effects pad', go: 'mods'},
+  {n: 'Key Shift + Touch FX', ok: true, d: 'change the key live and play an X/Y effects pad', go: 'mods'},
   {n: 'Stems', ok: ST.demucs, d: ST.demucs ? 'mute vocals / drums / bass / other live' : 'needs Demucs — see Settings', go: ST.demucs ? 'tracks' : 'settings'},
   {n: 'Phase meter', ok: true, d: 'scrolling beat meter (UTILITY › PHASE METER)', go: 'mods'},
   {n: 'Vinyl brake length', ok: true, d: 'UTILITY › VINYL BRAKE LENGTH', go: 'mods'},
@@ -967,7 +1087,7 @@ $('#updpre-stock').onclick = () => {          /* the restore file: no mods at al
   updPads(); updReady();
   toast('Stock build: nothing ticked, stock colours, version bumped. Set it higher than the number UTILITY shows on your deck, then build.');
 };
-$$('.updx').forEach(c => c.onchange = () => {   /* one DSP slot: Key Shift or Touch FX */
+$$('.updx').forEach(c => c.onchange = () => {   /* Touch FX includes key shift (1.4): ticking it unticks key-shift-only */
   if (c.checked && c.dataset.x === 'touchfx') { const ks = $('.updx[data-x="keyshift"]'); if (ks) ks.checked = false; }
   if (c.checked && c.dataset.x === 'keyshift') { const tf = $('.updx[data-x="touchfx"]'); if (tf) tf.checked = false; }
   updReady();
@@ -1027,14 +1147,16 @@ function renderPick() {
   if ($('#pk-flac-on').checked) parts.push((ST.lib_formats || {}).opus ? 'FLAC & Opus' : 'FLAC');
   $('#modsum').innerHTML = parts.map(p => `<span>${esc(p)}</span>`).join('') || '<span>nothing selected</span>';
 }
-// Key Shift and Touch FX share the deck's audio chip: one row, one choice
-const FXD = {keyshift: 'Change the key live. Needs MASTER TEMPO on.',
-             touchfx: 'X/Y effects pad: Filter, Crush, Gate. Needs MASTER TEMPO on.'};
-PICK.fx = 'keyshift';
+// Key Shift and Touch FX share the deck's audio chip; since 1.4 one engine
+// does both (Both = default)
+const FXD = {both: 'Change the key live and play the X/Y effects pad (Filter, Crush, Gate, Pitch) at the same time. Needs MASTER TEMPO on.',
+             keyshift: 'Change the key live. Needs MASTER TEMPO on.',
+             touchfx: 'X/Y effects pad: Filter, Crush, Gate, Pitch. Needs MASTER TEMPO on.'};
+PICK.fx = 'both';
 function syncFx() {
   const on = $('#pk-fx-on').checked;
-  $('#pk-liveks-on').checked = on && PICK.fx === 'keyshift';
-  $('#pk-touchfx-on').checked = on && PICK.fx === 'touchfx';
+  $('#pk-liveks-on').checked = on && PICK.fx !== 'touchfx';
+  $('#pk-touchfx-on').checked = on && PICK.fx !== 'keyshift';
   $$('#fxseg button').forEach(b => b.setAttribute('aria-pressed', b.dataset.fx === PICK.fx));
   $('#fxdesc').textContent = FXD[PICK.fx];
 }
@@ -1051,11 +1173,12 @@ function modSel() {               /* the Mods page choices (cable + stick file) 
   const pads = $('#pk-pads-on').checked;
   const themes = $('#pk-themes-on').checked;
   const touchfx = pads && $('#pk-touchfx-on').checked;
-  const liveks = pads && !touchfx && $('#pk-liveks-on').checked;
+  const liveks = pads && $('#pk-liveks-on').checked;
   const stems = pads && $('#pk-stems-on').checked;
   const phase = pads && $('#pk-phase-on').checked;
   const flac = $('#pk-flac-on').checked, opus = flac && !!(ST.lib_formats || {}).opus;
   const tfilter = $('#pk-tfilter-on').checked;
+  const fps30 = $('#pk-fps30-on').checked;
   const parts = [wave === 'rgb' ? 'colour waveforms' : 'stock waveforms'];
   if (pads) parts.push('PERFORM pads');
   if (themes) parts.push('themes');
@@ -1064,8 +1187,9 @@ function modSel() {               /* the Mods page choices (cable + stick file) 
   if (stems) parts.push('live stems');
   if (phase) parts.push('phase meter');
   if (tfilter) parts.push('track filter');
+  if (fps30) parts.push('30 fps screen (beta)');
   if (flac) parts.push(opus ? 'FLAC & Opus playback' : 'FLAC playback');
-  return {mode: wave, pads, themes, liveks, touchfx, stems, phase, flac, opus, tfilter, label: parts.join(' · ')};
+  return {mode: wave, pads, themes, liveks, touchfx, stems, phase, flac, opus, tfilter, fps30, label: parts.join(' · ')};
 }
 function stickInit() {
   $('#sticksel').textContent = modSel().label;
@@ -1109,7 +1233,7 @@ $('#stickload').onclick = async () => {
     banner: ($('#stickver').value || '1.16').trim()}).then(r => r && (toast('Building + boot-testing — about 6 minutes.'), watch()));
 };
 $('#deckgo').onclick = async () => {
-  const {mode: wave, pads, themes, liveks, touchfx, stems, phase, flac, opus, tfilter} = modSel();
+  const {mode: wave, pads, themes, liveks, touchfx, stems, phase, flac, opus, tfilter, fps30} = modSel();
   const parts = [wave === 'rgb' ? 'colour waveforms' : 'stock waveforms'];
   if (pads) parts.push('PERFORM pads');
   if (themes) parts.push('themes');
@@ -1118,12 +1242,13 @@ $('#deckgo').onclick = async () => {
   if (stems) parts.push('live stems');
   if (phase) parts.push('phase meter');
   if (tfilter) parts.push('track filter');
+  if (fps30) parts.push('30 fps screen (beta)');
   if (flac) parts.push(opus ? 'FLAC & Opus playback' : 'FLAC playback');
   // same session plan as the server (studio/app.py INSTALL_STEPS, ~50 s each)
-  const mins = Math.round(((ST.surveyed ? 1 : 5) + 3 + 1 + 1 + 1 + 1 + 1 + 2 + (pads ? (stems ? 3 : 2) : 0) + (themes ? 4 : 0) + (liveks ? 2 : 0) + (touchfx ? 4 : 0) + (phase ? 3 : 0) + (tfilter ? 2 : 0) + (flac ? (opus ? 5 : 2) : 0)) * 70 / 60);
+  const mins = Math.round(((ST.surveyed ? 1 : 5) + 3 + 1 + 1 + 1 + 1 + 1 + 2 + (pads ? (stems ? 3 : 2) : 0) + (themes ? 4 : 0) + (liveks ? 2 : 0) + (touchfx ? 4 : 0) + (phase ? 3 : 0) + (tfilter ? 2 : 0) + (fps30 ? 1 : 0) + (flac ? (opus ? 5 : 2) : 0)) * 70 / 60);
   if (await ask('Install mods on the deck?',
     `${parts.join(' · ')}. It takes about ${mins} minutes, plus the moment you eject the stick when asked. Keep the USB stick out of the deck until the log asks for it. Nothing is written to the deck, so when it finishes the mods are in its memory: LEAVE THE DECK SWITCHED ON — switching it off returns it to stock.`, 'Install'))
-    api('/api/deck/install', {mode: wave, pads, themes, liveks, touchfx, stems, phase, flac, opus, tfilter}).then(r => r && watch());
+    api('/api/deck/install', {mode: wave, pads, themes, liveks, touchfx, stems, phase, flac, opus, tfilter, fps30}).then(r => r && watch());
 };
 
 /* ---- Theme Builder */
@@ -1195,8 +1320,25 @@ function preview() {
   $('#wnote').textContent = {blue: 'Stock XDJ-700 blue waveform.', rgb: 'Each track shows its own rekordbox colours.', '3band': 'Lows in the core, mids, then highs on the outside -- on both the overview and the centre waveform. ' + need3txt(),
     custom: 'Your colour, stock waveform shape.'}[MOD.wave];
   clearTimeout(pt);
+  const styled = LOOK.view !== 'classic';
+  $('#pscreenrow').hidden = styled;
+  $('#looknote').hidden = !styled;
   pt = setTimeout(() => {
     const p = MOD.theme === 'stock' ? {hue: 'stock'} : spec();
+    if (styled && (LOOK.view === 'custom' || LOOK.view === 'studio')) {
+      const sc = LOOK.view === 'studio' ? STUDIO_SPEC : LOOK.screen;
+      if (!sc) return;
+      previewImg('/api/screenpreview?' + new URLSearchParams({spec: JSON.stringify(sc), track: CUR || ''}));
+      const t = CUR && track(CUR);
+      $('#ptrack').textContent = t ? t.title : 'Demo track -- pick one in Tracks to see yours';
+      return;
+    }
+    if (styled) {
+      previewImg('/api/viewpreview?' + new URLSearchParams({...p, ...wopts(), view: LOOK.view, track: CUR || ''}));
+      const t = CUR && track(CUR);
+      $('#ptrack').textContent = t ? t.title : 'Demo track -- pick one in Tracks to see yours';
+      return;
+    }
     const q = {...p, ...wopts(), screen: pscreen, wave: 0, track: CUR || ''};
     if (MOD.lit) q.lit = MOD.lit;
     previewImg('/api/preview?' + new URLSearchParams(q));
@@ -1301,7 +1443,7 @@ async function emuPoll() {
   $('#a-theme').textContent = s.theme || 'stock';
   const WN = {blue: 'Blue', rgb: 'RGB', '3band': '3-Band'};
   $('#a-wave').textContent = s.stock ? 'stock' : (WN[s.wave] || s.wave || 'RGB');
-  $('#a-fx').textContent = s.stock ? '—' : (s.fx === 'touchfx' ? 'Touch FX' : 'Key Shift');
+  $('#a-fx').textContent = s.stock ? '—' : (s.fx === 'touchfx' ? 'Key Shift + Touch FX' : 'Key Shift');
   $('#sndpanel').hidden = s.engine === 'qemu';     // QEMU plays its own sound
   $('#fwnote').hidden = s.engine !== 'qemu';
   const nm = p => (p || '').split('/').filter(Boolean).pop();
@@ -1633,6 +1775,7 @@ function modsLabel(m) {
   if (m.pads && m.stems !== false) p.push('live stems');
   if (m.phase) p.push('phase meter');
   if (m.tfilter) p.push('track filter');
+  if (m.fps30) p.push('30 fps screen (beta)');
   return p.join(' · ');
 }
 async function reinstall() {
@@ -1641,7 +1784,7 @@ async function reinstall() {
   if (js.some(j => j.state === 'running')) return toast('Something is already running: wait for it to finish.', true);
   api('/api/deck/install', {mode: m.mode, pads: m.pads, themes: m.themes, liveks: m.liveks,
     touchfx: !!m.touchfx, stems: m.stems !== false, phase: m.phase, brake: m.brake,
-    tfilter: !!m.tfilter,
+    tfilter: !!m.tfilter, fps30: !!m.fps30,
     flac: !!m.flac, opus: !!m.opus}).then(r => r && watch());
 }
 async function offerReinstall() {
@@ -1700,6 +1843,353 @@ upCheck(false); setInterval(() => upCheck(false), 3600 * 1000);
 (() => { const b = document.getElementById("buildstamp");
   if (b) b.textContent = "build " + new Date(document.lastModified)
     .toLocaleString([], {dateStyle: "short", timeStyle: "short"}); })();
+/* ---- Look page: screen style (Classic / CDJ-3000 / CDJ-1500X) */
+// LOOK / CM are declared next to ST (state() can run first)
+let STUDIO_SPEC = null;
+function lookSeg() { $$('#looks .look').forEach(b => b.setAttribute('aria-pressed', b.dataset.v === LOOK.view)); }
+$$('#looks .look').forEach(b => {
+  if (b.dataset.v === 'studio')
+    fetch('/api/screenspec').then(r => r.json()).then(m => { STUDIO_SPEC = m.presets.studio;
+      b.querySelector('img').src = '/api/screenpreview?' + new URLSearchParams({spec: JSON.stringify(STUDIO_SPEC)}); });
+  else if (b.dataset.v !== 'custom')
+    b.querySelector('img').src = b.dataset.v === 'classic' ? '/api/preview?hue=stock&screen=main'
+                                                           : '/api/viewpreview?hue=stock&view=' + b.dataset.v;
+  b.querySelector('img').onerror = e => { e.target.style.visibility = 'hidden'; };
+  b.onclick = async () => {
+    LOOK.view = b.dataset.v; lookSeg(); dsShow(); preview();
+    await api('/api/look', LOOK.view === 'custom' && LOOK.screen ? {view: 'custom', screen: LOOK.screen} : {view: LOOK.view});
+  };
+});
+lookSeg();
+
+
+/* ---- Your own screen: a small designer over tools/screen_spec.py specs */
+const DS = {meta: null, rows: [], font: 'outfit', radius: 10, caps: true, colors: {}, name: 'my-screen',
+            mode: 'stack', items: [], sel: -1};
+const DS_NAMES = {header: 'Track title', beatbar: 'Bar and beat counter', waveform: 'Waveform',
+                  tiles: 'Big numbers', overview: 'Whole-track overview', buttons: 'Touch buttons'};
+const DS_COLS = {bg: 'Background', panel: 'Panels', text: 'Text', dim: 'Labels', accent: 'Highlight',
+                 warn: 'Warning', low: 'Lows', mid: 'Mids', high: 'Highs'};
+const DS_TILES = {time: 'Time left', tempo: 'Tempo', key: 'Key', bpm: 'BPM'};
+function dsLoad(spec) {
+  DS.font = spec.font; DS.radius = spec.radius; DS.caps = spec.caps; DS.name = spec.name || 'my-screen';
+  DS.colors = {...spec.colors};
+  if (spec.items) { DS.mode = 'free'; DS.items = spec.items.map(i => ({...i})); DS.sel = -1;
+                    if (!DS.rows.length) dsLoadRows(DS.meta.presets.studio); return; }
+  DS.mode = 'stack';
+  dsLoadRows(spec);
+}
+function dsLoadRows(spec) {
+  const have = spec.blocks.map(b => b.type);
+  DS.rows = spec.blocks.map(b => ({...b, on: true}));
+  for (const t of Object.keys(DS.meta.blocks)) if (!have.includes(t)) {
+    const r = {type: t, on: false};
+    if (t === 'waveform') Object.assign(r, {playhead: 0.33, zoom: 2, style: 'bands', played: 0.42});
+    else r.h = DS.meta.blocks[t].h;
+    if (t === 'header') Object.assign(r, {cover: true, nav: true});
+    if (t === 'tiles') r.items = [...DS.meta.tiles];
+    DS.rows.push(r);
+  }
+}
+function dsSpec() {
+  if (DS.mode === 'free')
+    return {name: DS.name, font: DS.font, radius: +DS.radius, caps: !!DS.caps, colors: {...DS.colors},
+            items: DS.items.map(i => ({...i}))};
+  const blocks = DS.rows.filter(r => r.on).map(r => { const b = {...r}; delete b.on; return b; });
+  return {name: DS.name, font: DS.font, radius: +DS.radius, caps: !!DS.caps, colors: {...DS.colors}, blocks};
+}
+function dsHeight() {
+  return DS.rows.filter(r => r.on && r.type !== 'waveform').reduce((a, r) => a + r.h, 0);
+}
+const CTL_NAMES = {needle: 'needle search (overview)', range: 'tempo range', player: 'player number', track: 'track number'};
+async function dsCheck() {
+  let r;
+  try { r = await (await fetch('/api/screencheck?' + new URLSearchParams({spec: JSON.stringify(dsSpec())}))).json(); }
+  catch (_) { return; }
+  const m = $('#dctlmsg'), b = $('#dctlb');
+  if (!r || r.error) { m.textContent = ''; b.hidden = true; return; }
+  if (!r.missing.length) { m.textContent = 'Every deck button and display is on your screen.'; b.hidden = true; return; }
+  m.textContent = `Not on your screen yet: ${r.missing.map(k => (CTL_NAMES[k] || k).toUpperCase()).join(', ')}. `
+    + 'Nothing disappears: on the deck these stay where they normally are, drawn over your design.';
+  b.hidden = false;
+}
+function dsChanged() {
+  clearTimeout(DS.ct); DS.ct = setTimeout(dsCheck, 300);
+  if (DS.mode === 'free') {
+    $('#dmsg').textContent = `${DS.items.length} of 40 pieces.`;
+    LOOK.screen = dsSpec(); preview(); dOver();
+    clearTimeout(DS.t);
+    DS.t = setTimeout(() => api('/api/look', {view: 'custom', screen: LOOK.screen}), 600);
+    return;
+  }
+  const left = 480 - dsHeight();
+  $('#dmsg').textContent = left < DS.meta.blocks.waveform.min
+    ? `Too much on the screen: the waveform would only get ${left} px. Make a part smaller or switch one off.`
+    : `The waveform gets ${left} of 480 px.`;
+  LOOK.screen = dsSpec();
+  preview();
+  clearTimeout(DS.t);
+  DS.t = setTimeout(() => { if (left >= DS.meta.blocks.waveform.min) api('/api/look', {view: 'custom', screen: LOOK.screen}); }, 600);
+}
+function el(tag, props, ...kids) { const e = document.createElement(tag); Object.assign(e, props || {}); e.append(...kids); return e; }
+function dsRange(label, min, max, step, val, fmt, set) {
+  const out = el('output', {textContent: fmt(val)});
+  const inp = el('input', {type: 'range', min, max, step, value: val});
+  inp.oninput = () => { set(+inp.value); out.textContent = fmt(+inp.value); dsChanged(); };
+  return el('label', {}, label + ' ', inp, out);
+}
+function dsDraw() {
+  $$('#dmode button').forEach(b => b.setAttribute('aria-pressed', b.dataset.v === DS.mode));
+  $('#dstack').hidden = DS.mode !== 'stack'; $('#dfree').hidden = DS.mode !== 'free';
+  $('#dintro').textContent = DS.mode === 'free'
+    ? 'You start with just the waveform. Pick a piece from the list below, press Add, then drag it on the preview. "Add the missing ones" puts every deck button on for you.'
+    : 'Pick the parts you want, put them in order, choose a font and colours. The waveform fills whatever space is left.';
+  if (DS.mode === 'free') dFree();
+  $('#dfont').value = DS.font; $('#dradius').value = DS.radius; $('#o-dradius').textContent = DS.radius;
+  $('#dcaps').checked = DS.caps;
+  const cb = $('#dcols'); cb.innerHTML = '';
+  for (const k of DS.meta.colors) {
+    const inp = el('input', {type: 'color', value: DS.colors[k]});
+    inp.oninput = () => { DS.colors[k] = inp.value; dsChanged(); };
+    cb.append(el('label', {}, inp, DS_COLS[k] || k));
+  }
+  const box = $('#dblocks'); box.innerHTML = '';
+  DS.rows.forEach((r, i) => {
+    const m = DS.meta.blocks[r.type];
+    const on = el('input', {type: 'checkbox', checked: r.on, disabled: r.type === 'waveform' || r.type === 'header',
+                            title: r.type === 'waveform' || r.type === 'header' ? 'Every screen has this' : 'Show or hide'});
+    on.onchange = () => { r.on = on.checked; dsDraw(); dsChanged(); };
+    const mv = el('div', {className: 'mv'});
+    const up = el('button', {textContent: '↑', title: 'Move up', disabled: i === 0});
+    const dn = el('button', {textContent: '↓', title: 'Move down', disabled: i === DS.rows.length - 1});
+    up.onclick = () => { [DS.rows[i - 1], DS.rows[i]] = [DS.rows[i], DS.rows[i - 1]]; dsDraw(); dsChanged(); };
+    dn.onclick = () => { [DS.rows[i + 1], DS.rows[i]] = [DS.rows[i], DS.rows[i + 1]]; dsDraw(); dsChanged(); };
+    mv.append(up, dn);
+    const opts = el('div', {className: 'opts'});
+    if (r.type === 'waveform') {
+      opts.append(dsRange('Playhead', 0.15, 0.85, 0.01, r.playhead, v => Math.round(v * 100) + '%', v => r.playhead = v),
+                  dsRange('Zoom', 1, 4, 1, r.zoom, v => '×' + v, v => r.zoom = v),
+                  dsRange('Played part', 0.15, 1, 0.01, r.played, v => Math.round(v * 100) + '%', v => r.played = v));
+      const st = el('select', {className: 'field'}, el('option', {value: 'bands', textContent: '3 bands'}), el('option', {value: 'mono', textContent: 'One colour'}), el('option', {value: 'stack', textContent: 'Stacked (1500X)'}));
+      st.value = r.style; st.onchange = () => { r.style = st.value; dsChanged(); };
+      opts.append(st);
+    } else {
+      opts.append(dsRange('Height', m.min, m.max, 1, r.h, v => v + ' px', v => r.h = v));
+    }
+    if (r.type === 'header') for (const [k, lbl] of [['cover', 'Cover art'], ['nav', 'Menu buttons']]) {
+      const c = el('input', {type: 'checkbox', checked: r[k]}); c.onchange = () => { r[k] = c.checked; dsChanged(); };
+      opts.append(el('label', {}, c, ' ' + lbl));
+    }
+    if (r.type === 'tiles') for (const k of DS.meta.tiles) {
+      const c = el('input', {type: 'checkbox', checked: r.items.includes(k)});
+      c.onchange = () => {
+        const it = DS.meta.tiles.filter(t => t === k ? c.checked : r.items.includes(t));
+        if (!it.length) { c.checked = true; return toast('Keep at least one number.', true); }
+        r.items = it; dsChanged();
+      };
+      opts.append(el('label', {}, c, ' ' + DS_TILES[k]));
+    }
+    const row = el('div', {className: 'dblk' + (r.on ? '' : ' off')}, on, el('span', {className: 'nm', textContent: DS_NAMES[r.type]}), mv);
+    if (r.on) row.append(opts);
+    box.append(row);
+  });
+}
+
+/* free placement: pieces anywhere, drag on the preview */
+const WCOL = {panel: 'Panels', accent: 'Highlight', text: 'Text', dim: 'Labels', warn: 'Warning', low: 'Lows', mid: 'Mids', high: 'Highs'};
+function dLabel(it) { const w = DS.meta.widgets[it.type]; return it.type === 'button' ? 'Button: ' + it.which : it.type === 'text' ? 'Text: ' + it.text : w.label; }
+function dFree() {
+  const L = $('#dlist'); L.innerHTML = '';
+  DS.items.forEach((it, i) => {
+    const b = el('button', {textContent: dLabel(it), className: i === DS.sel ? 'sel' : ''});
+    b.onclick = () => { DS.sel = i; dFree(); dOver(); };
+    L.append(b);
+  });
+  const P = $('#dprops'); P.innerHTML = ''; P.hidden = DS.sel < 0 || DS.sel >= DS.items.length;
+  if (P.hidden) return;
+  const it = DS.items[DS.sel], w = DS.meta.widgets[it.type];
+  P.append(el('b', {textContent: dLabel(it), className: 'small'}));
+  const xy = el('div', {className: 'xy'});
+  for (const k of ['x', 'y', 'w', 'h']) {
+    const inp = el('input', {className: 'field', type: 'number', value: it[k], title: {x: 'Left', y: 'Top', w: 'Width', h: 'Height'}[k]});
+    inp.onchange = () => { it[k] = +inp.value; dClamp(it); dFree(); dsChanged(); };
+    xy.append(el('label', {}, k.toUpperCase(), inp));
+  }
+  P.append(xy);
+  for (const [n, o] of Object.entries(w.opts)) {
+    const nice = n.charAt(0).toUpperCase() + n.slice(1);
+    let inp;
+    if (o.kind === 'bool') { inp = el('input', {type: 'checkbox', checked: !!it[n]}); inp.onchange = () => { it[n] = inp.checked; dsChanged(); }; }
+    else if (o.kind === 'color') { inp = el('select', {className: 'field'}); for (const r of DS.meta.roles) inp.append(el('option', {value: r, textContent: WCOL[r] || r})); inp.value = it[n]; inp.onchange = () => { it[n] = inp.value; dsChanged(); }; }
+    else if (o.kind === 'choice') { inp = el('select', {className: 'field'}); for (const c of o.choices) inp.append(el('option', {value: c, textContent: c})); inp.value = it[n]; inp.onchange = () => { it[n] = inp.value; dFree(); dsChanged(); }; }
+    else if (o.kind === 'text') { inp = el('input', {className: 'field', type: 'text', maxLength: o.max, value: it[n]}); inp.oninput = () => { it[n] = inp.value; clearTimeout(DS.tt); DS.tt = setTimeout(() => { $('#dlist').children[DS.sel].textContent = dLabel(it); dsChanged(); }, 300); }; }
+    else { const step = o.max - o.min > 10 ? 1 : 0.01; inp = el('input', {type: 'range', min: o.min, max: o.max, step, value: it[n]}); inp.onchange = () => { it[n] = +inp.value; dsChanged(); }; }
+    P.append(el('label', {}, nice + ' ', inp));
+  }
+  const bar = el('div', {className: 'row', style: 'gap:6px'});
+  const front = el('button', {className: 'btn sm', textContent: 'Bring to front'});
+  front.onclick = () => { DS.items.push(DS.items.splice(DS.sel, 1)[0]); DS.sel = DS.items.length - 1; dFree(); dsChanged(); };
+  const back = el('button', {className: 'btn sm', textContent: 'Send to back'});
+  back.onclick = () => { DS.items.unshift(DS.items.splice(DS.sel, 1)[0]); DS.sel = 0; dFree(); dsChanged(); };
+  const dup = el('button', {className: 'btn sm', textContent: 'Copy', disabled: ['waveform', 'overview'].includes(it.type)});
+  dup.onclick = () => { if (DS.items.length >= 40) return toast('40 pieces is the limit.', true);
+    const c = {...it, x: Math.min(it.x + 10, 800 - it.w), y: Math.min(it.y + 10, 480 - it.h)}; DS.items.push(c); DS.sel = DS.items.length - 1; dFree(); dsChanged(); };
+  const del = el('button', {className: 'btn sm', textContent: 'Delete'});
+  del.onclick = () => { if (DS.items.length <= 1) return toast('Keep at least one piece.', true); DS.items.splice(DS.sel, 1); DS.sel = -1; dFree(); dsChanged(); };
+  bar.append(front, back, dup, del); P.append(bar);
+}
+function dClamp(it) {
+  const w = DS.meta.widgets[it.type];
+  it.w = Math.max(w.minw, Math.min(800, Math.round(it.w))); it.h = Math.max(w.minh, Math.min(480, Math.round(it.h)));
+  it.x = Math.max(0, Math.min(800 - it.w, Math.round(it.x))); it.y = Math.max(0, Math.min(480 - it.h, Math.round(it.y)));
+}
+function dOver() {
+  const O = $('#dover');
+  const on = TAB === 'builder' && LOOK.view === 'custom' && DS.mode === 'free' && DS.meta;
+  O.hidden = !on; $('#dhint').hidden = !on;
+  if (!on) return;
+  O.innerHTML = '';
+  const k = O.clientWidth / 800 || 1;
+  DS.items.forEach((it, i) => {
+    const b = el('div', {className: 'pc' + (i === DS.sel ? ' sel' : '')});
+    Object.assign(b.style, {left: it.x * k + 'px', top: it.y * k + 'px', width: it.w * k + 'px', height: it.h * k + 'px'});
+    b.append(el('div', {className: 'tg', textContent: dLabel(it)}), el('div', {className: 'hd'}));
+    b.onpointerdown = e => {
+      e.stopPropagation(); e.preventDefault();
+      const resize = e.target.classList.contains('hd');
+      if (DS.sel !== i) { DS.sel = i; dFree(); O.querySelectorAll('.pc').forEach((n, j) => n.classList.toggle('sel', j === i)); }
+      const sx = e.clientX, sy = e.clientY, o = {...it};
+      b.setPointerCapture(e.pointerId);
+      b.onpointermove = m => {
+        const dx = (m.clientX - sx) / k, dy = (m.clientY - sy) / k;
+        if (resize) { it.w = o.w + dx; it.h = o.h + dy; } else { it.x = o.x + dx; it.y = o.y + dy; }
+        if (!m.altKey) { for (const q of ['x', 'y', 'w', 'h']) it[q] = Math.round(it[q] / 4) * 4; }
+        dClamp(it);
+        Object.assign(b.style, {left: it.x * k + 'px', top: it.y * k + 'px', width: it.w * k + 'px', height: it.h * k + 'px'});
+      };
+      b.onpointerup = () => { b.onpointermove = null; if (it.x !== o.x || it.y !== o.y || it.w !== o.w || it.h !== o.h) { dFree(); dsChanged(); } };
+    };
+    O.append(b);
+  });
+  O.onpointerdown = () => { DS.sel = -1; dFree(); dOver(); };
+}
+window.addEventListener('resize', () => { if (DS.mode === 'free') dOver(); });
+
+async function dsInit() {
+  if (DS.meta) return;
+  try { DS.meta = await (await fetch('/api/screenspec')).json(); } catch (_) { return; }
+  const ps = $('#dpreset'); ps.innerHTML = '';
+  for (const k of Object.keys(DS.meta.presets)) ps.append(el('option', {value: k, textContent: k.replace('-', ' ').replace(/^./, c => c.toUpperCase())}));
+  ps.append(el('option', {value: '__blank', textContent: 'Blank screen (from scratch)'}));
+  const ad = $('#dadd'); ad.innerHTML = '';
+  for (const [k, w] of Object.entries(DS.meta.widgets)) ad.append(el('option', {value: k, textContent: w.label}));
+  $('#daddb').onclick = () => {
+    const t = ad.value, w = DS.meta.widgets[t];
+    if (DS.items.length >= 40) return toast('40 pieces is the limit.', true);
+    if (['waveform', 'overview'].includes(t) && DS.items.some(i => i.type === t)) return toast('A screen has one ' + w.label.toLowerCase() + '.', true);
+    const it = {type: t, x: Math.round((800 - w.w) / 2), y: Math.round((480 - w.h) / 2), w: w.w, h: w.h};
+    for (const [n, o] of Object.entries(w.opts)) it[n] = o.default;
+    DS.items.push(it); DS.sel = DS.items.length - 1; dFree(); dsChanged();
+  };
+  $$('#dmode button').forEach(b => b.onclick = async () => {
+    if (b.dataset.v === DS.mode) return;
+    if (b.dataset.v === 'free') {
+      const r = await (await fetch('/api/screenfree?' + new URLSearchParams({spec: JSON.stringify(dsSpec())}))).json();
+      if (r.error) return toast(r.error, true);
+      DS.mode = 'free'; DS.items = r.items; DS.sel = -1;
+    } else DS.mode = 'stack';
+    dsDraw(); dsChanged();
+  });
+  const fs = $('#dfont'); fs.innerHTML = '';
+  for (const [k, n] of Object.entries(DS.meta.fonts)) fs.append(el('option', {value: k, textContent: n}));
+  ps.onchange = () => {
+    if (ps.value === '__blank') dsLoad(DS.meta.blank);
+    else if (DS.mode === 'free') dsLoad(DS.meta.free[ps.value]);
+    else dsLoad(DS.meta.presets[ps.value]);
+    dsDraw(); dsChanged();
+  };
+  fs.append(el('option', {value: '__add', textContent: 'Add your own font…'}));
+  fs.onchange = async () => {
+    if (fs.value !== '__add') { DS.font = fs.value; dsChanged(); return; }
+    fs.value = DS.font;
+    const path = await pickFile('Pick a font file (.ttf or .otf)');
+    if (!path) return;
+    const r = await api('/api/screen/font', {path});
+    if (!r || r.error) return;
+    if (!fs.querySelector(`option[value="${r.id}"]`))
+      fs.insertBefore(el('option', {value: r.id, textContent: r.label}), fs.lastChild);
+    DS.font = fs.value = r.id; dsChanged();
+    toast('Font added. It stays on this computer; designs that use it cannot be shared.');
+  };
+  $('#dctlb').onclick = async () => {
+    const r = await api('/api/screen/complete', {spec: dsSpec()});
+    if (!r || r.error) return;
+    DS.mode = 'free'; DS.items = r.items; DS.sel = -1; dsDraw(); dsChanged();
+    toast('Added at their usual places. Drag them where you want them.');
+  };
+  $('#dradius').oninput = e => { DS.radius = +e.target.value; $('#o-dradius').textContent = DS.radius; dsChanged(); };
+  $('#dcaps').onchange = e => { DS.caps = e.target.checked; dsChanged(); };
+  if (!LOOK.screen) ps.value = '__blank';
+  dsLoad(LOOK.screen || DS.meta.blank);
+  LOOK.screen = dsSpec();
+  dsDraw(); dsCheck();
+  const card = $('#looks .look[data-v=custom] img');
+  if (card) card.src = '/api/screenpreview?' + new URLSearchParams({spec: JSON.stringify(LOOK.screen)});
+}
+function dsShow() { $('#designer').hidden = LOOK.view !== 'custom'; if (LOOK.view === 'custom') dsInit().then(() => { preview(); dOver(); }); else dOver(); }
+
+/* ---- Community (not released: the server only answers when switched on) */
+
+async function loadCommunity(force) {
+  CM.loaded = true;
+  const box = $('#clist');
+  let r;
+  try { r = await (await fetch('/api/community' + (force ? '?force=1' : ''))).json(); }
+  catch (_) { r = {error: 'Studio is not responding.'}; }
+  if (r.error) { box.innerHTML = ''; const d = document.createElement('div'); d.className = 'small faint'; d.textContent = 'Community not reachable: ' + r.error; box.append(d); return; }
+  CM.items = r.items || [];
+  box.innerHTML = '';
+  if (!CM.items.length) { const d = document.createElement('div'); d.className = 'small faint'; d.textContent = 'Nothing shared yet.'; box.append(d); }
+  for (const it of CM.items) {
+    const s = it.share, row = document.createElement('div');
+    row.className = 'citem';
+    const img = document.createElement('img'); img.alt = ''; img.loading = 'lazy';
+    img.src = '/api/community/preview?id=' + encodeURIComponent(it.id);
+    const g = document.createElement('div'); g.className = 'grow';
+    const b = document.createElement('b'); b.textContent = s.title;
+    const sp = document.createElement('span');
+    sp.textContent = (s.kind === 'screen' ? 'Own screen design' : s.kind === 'view' ? ({'3000': 'CDJ-3000', '1500x': 'CDJ-1500X', classic: 'Classic'}[s.view.base] + ' screen') : 'Colours') + (s.author ? ' · by ' + s.author : '');
+    g.append(b, sp);
+    if (s.description) { const dd = document.createElement('span'); dd.style.display = 'block'; dd.textContent = s.description; g.append(dd); }
+    const use = document.createElement('button'); use.className = 'btn sm'; use.textContent = 'Use';
+    use.onclick = async () => {
+      const res = await api('/api/community/install', {id: it.id}); if (!res) return;
+      if (s.kind === 'view') { LOOK.view = s.view.base; lookSeg(); dsShow(); }
+      if (s.kind === 'screen') { LOOK.view = 'custom'; LOOK.screen = s.screen; lookSeg();
+                                 if (DS.meta) { dsLoad(s.screen); dsDraw(); } dsShow(); preview(); toast(`Using “${s.title}”`); return; }
+      watch(); toast(`Using “${s.title}”…`);
+      setTimeout(async () => { await state(); if (res.theme) { MOD.theme = res.theme; swatches(); } preview(); }, 2500);
+    };
+    row.append(img, g, use); box.append(row);
+  }
+  if ((r.skipped || []).length) { const d = document.createElement('div'); d.className = 'small faint'; d.textContent = `${r.skipped.length} shared file(s) could not be used.`; box.append(d); }
+}
+function shareSlug(t) { return t.toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 32) || 'my-look'; }
+$('#cexport').onclick = async () => {
+  const title = $('#ctitle').value.trim();
+  if (!title) return toast('Give your look a name first.', true);
+  const th = MOD.theme === 'stock' ? null : {...spec()};
+  if (th) { if (MOD.lit) th.lit = MOD.lit; if (['blue', 'rgb', '3band'].includes(MOD.wave)) th.wave = MOD.wave; }
+  const share = {format: 'xdj-share', version: 1, name: shareSlug(title), title,
+                 author: $('#cauthor').value.trim(), description: $('#cdesc').value.trim()};
+  if (LOOK.view === 'custom' || LOOK.view === 'studio') { share.kind = 'screen'; share.screen = {...(LOOK.view === 'studio' ? STUDIO_SPEC : LOOK.screen), name: shareSlug(title)}; }
+  else if (LOOK.view !== 'classic') { share.kind = 'view'; share.view = {base: LOOK.view, waveform: 'left', theme: th}; }
+  else { if (!th) return toast('Pick a colour or a screen style to share.', true); share.kind = 'theme'; share.theme = th; }
+  const r = await api('/api/community/export', {share}); if (!r) return;
+  $('#cout').textContent = 'Saved: ' + r.path;
+  $('#csubmit').hidden = false;
+};
+$('#csubmit').onclick = () => api('/api/community/submit', {});
 </script>
 </body>
 </html>

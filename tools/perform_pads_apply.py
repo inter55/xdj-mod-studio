@@ -54,8 +54,11 @@ def main():
                     help="hide the KEY SHIFT tab (live key shift not installed)")
     ap.add_argument("--hide-stems", action="store_true",
                     help="hide the STEMS tab (live stems not installed)")
+    ap.add_argument("--fx-word", action="store_true",
+                    help="1.4 combined engine: TOUCH FX writes the key word, "
+                         "the KEY SHIFT tab only steps the key")
     opts = ap.parse_args()
-    bits = PP.featbits(opts.hide_ks, opts.hide_stems)
+    bits = PP.featbits(opts.hide_ks, opts.hide_stems, opts.fx_word)
     img = image(bits)
     cands = [d for d in hid.enumerate()
              if d["vendor_id"] == PIONEER_VID and d["usage"] == 0x01]

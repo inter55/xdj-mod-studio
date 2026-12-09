@@ -36,7 +36,8 @@ def run_forward(cmd, **kw):
 
 
 def main():
-    td = tempfile.mkdtemp(prefix="mockdeck")
+    td = os.environ.get("MOCK_OUT_DIR") or tempfile.mkdtemp(prefix="mockdeck")
+    os.makedirs(td, exist_ok=True)
     sock = os.path.join(td, "deck.sock")
     ckpt = os.environ.get("MOCK_CKPT", os.path.join(ROOT, "cache", "emu_mainscreen.pkl"))
     srv = subprocess.Popen(PYCMD + [os.path.join(ROOT, "tools/mock/mockdeck_server.py"), ckpt, sock],

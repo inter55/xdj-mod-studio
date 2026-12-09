@@ -158,7 +158,7 @@ def main():
     for k in range(max(0, n - 64), n):
         e = [mem.r32(s["vf_log"] + ((k % 64) * 5 + j) * 4) for j in range(5)]
         print(f"   {OPS.get(e[0], e[0])}: fp {e[1]:#x} a {e[2]:#x} b {e[3]:#x} -> {e[4]:#x}")
-    m.save("cache/vfile_on_flac.pkl")
+    m.save(os.environ.get("SAVE", "cache/vfile_on_flac.pkl"))
     key(m, "RotaryPush", 120_000_000)                # load
     fb_png(m, f"screenshots/vfile_{os.environ.get('KIND', 'flac')}_loaded.png")
     print("after load:", st(), "mode", mem.r32(0x0B6C4264))

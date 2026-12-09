@@ -1,0 +1,61 @@
+{
+ "bundle_sha256": "abd7d1d6764626890f6a366782a961a98b11bcea5be95e69a9203295b970902d",
+ "images": {
+  "colours:3band": {
+   "check": "boot-tested",
+   "sha256": "0a70260e6e70090a8c2c66748d6d31be19930ec61cc39eee4110b770ec5946ec",
+   "title": "Colour waveforms + PERFORM pads + UTILITY rows"
+  },
+  "colours:blue": {
+   "check": "boot-tested",
+   "sha256": "acd6f5fbc112c0372b615b2deb14cfb9f3da1362a955dbd380fce66a995ec590",
+   "title": "Colour waveforms + PERFORM pads + UTILITY rows"
+  },
+  "colours:rgb": {
+   "check": "boot-tested",
+   "sha256": "15320ce3b124629923e671103d38b472008e90d44f3cc76f93a00405bc79be6a",
+   "title": "Colour waveforms + PERFORM pads + UTILITY rows"
+  },
+  "full:3band": {
+   "check": "boot-tested",
+   "sha256": "fb99fc6632597b7147899e090ebf136f570b620c15f3fa751bd0746779e35582",
+   "title": "Colour waveforms, pads, 8 hot cues, phase meter, UTILITY rows"
+  },
+  "full:blue": {
+   "check": "boot-tested",
+   "sha256": "400c729aaa3a7b40fa377448bb7dfe570bbc1ac8199113106774bbcf1c4593ef",
+   "title": "Colour waveforms, pads, 8 hot cues, phase meter, UTILITY rows"
+  },
+  "full:rgb": {
+   "check": "boot-tested",
+   "sha256": "127b352e99e2ec00a3f8771478ee840d7491409d8b1b950dd1217bddfd7aa22c",
+   "title": "Colour waveforms, pads, 8 hot cues, phase meter, UTILITY rows"
+  },
+  "loader:-": {
+   "check": "boot-tested",
+   "sha256": "f8e11a74531f9dec120c18ac54155d6a593dd42bfa78246220701e4ebf2d94cd",
+   "title": "USB-stick mods loader (stock firmware + the stick reader)"
+  },
+  "stock:-": {
+   "check": "boot-tested",
+   "sha256": "3523910f67d66bbd9eb1f37b4f6bf8a92e9ae9aba26c240b039ada1702fc9027",
+   "title": "Back to stock (official firmware, new version number)"
+  },
+  "touchfx:3band": {
+   "check": "boot-tested",
+   "sha256": "ebfce5cdfc190185503a78fe0a96a7f5e36e8f05a0e2fc91d2ff8666d71904b6",
+   "title": "Touch FX + live key shift, pads, UTILITY rows"
+  },
+  "touchfx:blue": {
+   "check": "boot-tested",
+   "sha256": "490212887ef43f19b2e18e84ab9e61da75c43980560829ac955b3a8a7446d1c1",
+   "title": "Touch FX + live key shift, pads, UTILITY rows"
+  },
+  "touchfx:rgb": {
+   "check": "boot-tested",
+   "sha256": "334021fc2c87c64c6f4c3422126544ef634dc936361306f0f90c6637dc87be26",
+   "title": "Touch FX + live key shift, pads, UTILITY rows"
+  }
+ },
+ "official_sha256": "73edec9802da51672257c2599efc04209dc92478fcbaa1a0425b3b122e33f99c"
+}

@@ -14,7 +14,12 @@ sys.path[:0] = [".", "tools"]
 import stems4 as S4                                    # noqa: E402
 
 F = sys.argv[1] if len(sys.argv) > 1 else "dist/deck-tests/Get Lucky ESQUIRE (STEMS).wav"
-SM_NAT = "build/stems/sm_native"
+# RDSUB=1: the instant build's read path (-DSM_RDSUB): one muted stem is
+# played as (file mix - that stem) -- only when the file is flagged exact
+# (trailer +36 bit0, mix == sum of planes); otherwise and for the other
+# masks the summed planes as before
+RDSUB = os.environ.get("RDSUB") == "1"
+SM_NAT = "build/stems/sm_native" + ("_rdsub" if RDSUB else "")
 
 
 def build_native():
@@ -24,7 +29,8 @@ def build_native():
     stale = (not os.path.exists(SM_NAT) or
              max(os.path.getmtime(p) for p in src) > os.path.getmtime(SM_NAT))
     if stale:
-        r = subprocess.run(["cc", "-O2", "-DSM_NATIVE", "-o", SM_NAT] + src,
+        r = subprocess.run(["cc", "-O2", "-DSM_NATIVE"] + (["-DSM_RDSUB"] if RDSUB else [])
+                           + ["-o", SM_NAT] + src,
                            capture_output=True, text=True)
         if r.returncode:
             print("native build failed:\n" + (r.stderr or "")[-800:])
@@ -60,9 +66,15 @@ reads = [(d_off + 4096, 65536), (d_off + 128, 131072), (d_off - 100, 50000),
 reads += [(rnd.randrange(d_off - 2000, d_off + d_len), rnd.choice([9408, 16384, 65536, 262144, 1 << 20]))
           for _ in range(20)]
 ok = True
-for mask in (0b0001, 0b0101, 0b1110, 0b1111, 0):
+for mask in (0b0001, 0b0100, 0b0101, 0b1110, 0b1111, 0):
     want = S4.expected(st, mask, ">i2" if big else "<i2").tobytes() if mask else mix.tobytes()
-    out = subprocess.run(["build/stems/sm_native", F, str(mask)] + [f"{p}:{n}" for p, n in reads],
+    exact = raw[-128 + 36] & 1        # 2026-11-24: subtract only on flagged files
+    if RDSUB and exact and mask and not mask & (mask - 1):
+        import numpy as np
+        k = S4.ORDER[mask.bit_length() - 1]
+        want = np.clip(mix.astype(np.int64) - st[k].astype(np.int64), -32768, 32767
+                       ).astype(">i2" if big else "<i2").tobytes()
+    out = subprocess.run([SM_NAT, F, str(mask)] + [f"{p}:{n}" for p, n in reads],
                          capture_output=True)
     if out.returncode:
         print("mask", mask, "native test error", out.stderr.decode()); ok = False; continue

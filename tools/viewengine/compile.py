@@ -1,0 +1,408 @@
+#!/usr/bin/env python3
+"""compile.py -- a Studio screen design -> the data blob the deck's view
+engine (ve.c) draws. See docs/VIEW_ENGINE.md.
+
+    .venv/bin/python tools/viewengine/compile.py SPEC.json|preset OUT.bin [--png PREVIEW]
+
+Blob (little endian, offsets from the blob start):
+  header  'VE01' u32 version u32 total
+          u32 bg_off  u32 nfield  u32 field_off  u32 natlas  u32 atlas_off
+          u32 wave_off u32 ov_off  u32 bg565  u32 flags
+  bg      u32 rowoff[480] (from bg_off), rows = (u16 count, u16 colour)
+          runs covering 800 px -- every still part of the design
+  field   32 B: u8 kind (1 text 2 bar 3 dots) u8 ax ('l','r','m','p')
+          u8 nseg u8 tab  i16 x i16 y  i16 bx0 by0 bx1 by1 (clear box)
+          seg[3] x (u8 src u8 atlas u16 col u16 wcol) = 18 B, 2 B pad
+          bar:  box = the bar, segs[0] col back, wcol on, segs[1] col warn
+          dots: x = first centre, y = centre, bx0 = radius, bx1 = step,
+                by0 = count, segs[0] col on, wcol off, segs[1] col outline
+  atlas   u32 bits_off u8 asc u8 desc u8 tabadv u8 pad, 96 x 8 B glyphs
+          (chars 32..126 + 127 = ellipsis/dash): u16 off(px/4 units? no:
+          pixel index) high bits in u8 hi, u8 w u8 h i8 dx i8 dy u8 adv
+          -> exact layout in pack_atlas(); 2-bit alpha, 4 px per byte
+  wave    i16 x0 y0 x1 y1  (0 = no waveform piece: stock layer hidden)
+  ov      i16 x0 y0 x1 y1
+"""
+import json
+import os
+import struct
+import sys
+
+import numpy as np
+from PIL import Image, ImageDraw
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+TOOLS = os.path.dirname(HERE)
+sys.path[:0] = [TOOLS]
+import screen_spec as S        # noqa: E402
+
+W, H = S.W, S.H
+SRC = {"title": 1, "artist": 2, "beat": 3, "time": 4, "time2": 5, "tempo": 6, "lit%": 7,
+       "key": 8, "camelot": 9, "bpm": 10, "bpm2": 11, "mt": 12, "len": 13, "ms3": 14,
+       "clock": 15, "cuebars": 16, "range": 17, "player": 18, "trackno": 19}
+NUMERIC = {"beat", "time", "time2", "tempo", "bpm", "bpm2", "len", "ms3", "clock", "cuebars",
+           "player", "trackno"}
+CHARSET = {
+    "title": "".join(chr(c) for c in range(32, 127)),
+    "artist": "".join(chr(c) for c in range(32, 127)),
+    "beat": "0123456789.",
+    "time": "0123456789:", "time2": "0123456789.",
+    "tempo": "0123456789+-.", "lit%": "%",
+    "key": "ABCDEFGm#b-", "camelot": "0123456789AB-",
+    "bpm": "0123456789", "bpm2": "0123456789.", "mt": "MT",
+    "len": "0123456789:", "ms3": "0123456789.",
+    "clock": "0123456789:", "cuebars": "0123456789.-",
+    "range": "0123456789~WIDE", "player": "0123456789", "trackno": "0123456789",
+}
+ELLIPSIS = 127
+
+
+def c565(rgb):
+    r, g, b = rgb[:3]
+    return (r >> 3) << 11 | (g >> 2) << 5 | b >> 3
+
+
+class RecPainter(S.Painter):
+    pass
+
+
+def record(spec):
+    """render the still parts + record the live ones"""
+    spec = S.to_items(S.clean(spec))
+    img = Image.new("RGB", (W, H), S._rgb(spec["colors"]["bg"]))
+    p = S.Painter(spec, img)
+    p.rec = []
+    t = S.demo_track()
+    S.V.TRACK_PATH[0] = None        # the deck cannot show cover pictures yet: plain tile
+    for it in spec["items"]:
+        S.WIDGETS[it["type"]][1](p, (it["x"], it["y"], it["x"] + it["w"], it["y"] + it["h"]), it, t)
+    return spec, img, p
+
+
+# -------------------------------------------------------------- atlases --
+def glyphs(p, size, weight, chars, tab):
+    """2-bit glyphs for one (size, weight): [(code, w, h, dx, dy, adv, alpha)]"""
+    f = p.F(size, weight)
+    big = f._mk(size * 4)
+    asc, desc = f.getmetrics()
+    tabadv = int(round(f.getlength("8"))) if tab else 0
+    out = []
+    want = sorted(set(chars)) + [chr(ELLIPSIS)]
+    for ch in want:
+        real = "…" if ord(ch) == ELLIPSIS else ("±" if ch == "~" else ch)
+        adv = f.getlength(real)
+        if tab and ch.isdigit():
+            adv = tabadv
+        box = big.getbbox(real, anchor="ls")
+        if box is None or box[2] <= box[0]:
+            out.append((ord(ch), 0, 0, 0, 0, int(round(adv)), b""))
+            continue
+        x0, y0 = box[0] // 4 - 1, box[1] // 4 - 1
+        x1, y1 = -(-box[2] // 4) + 1, -(-box[3] // 4) + 1
+        im = Image.new("L", ((x1 - x0) * 4, (y1 - y0) * 4), 0)
+        ImageDraw.Draw(im).text((-x0 * 4, -y0 * 4), real, font=big, fill=255, anchor="ls")
+        a = np.asarray(im.resize((x1 - x0, y1 - y0), Image.BOX), np.float32)
+        q = np.clip(np.round(a / 85.0), 0, 3).astype(np.uint8)
+        gw, gh = x1 - x0, y1 - y0
+        if tab and ch.isdigit():               # centre in the fixed advance
+            x0 += int(round((tabadv - f.getlength(real)) / 2))
+        out.append((ord(ch), gw, gh, x0, y0, int(round(adv)), q))
+    return asc, desc, tabadv, out
+
+
+def pack_atlas(asc, desc, tabadv, gl):
+    """header 8 B + 96 entries x 8 B + bits. entry: u16 bitoff_lo,
+    u8 bitoff_hi, u8 w, u8 h, i8 dx, i8 dy, u8 adv (bitoff in pixels)"""
+    ents = [None] * 96
+    bits = []
+    npx = 0
+    for code, w, h, dx, dy, adv, q in gl:
+        i = code - 32
+        if not 0 <= i < 96:
+            continue
+        ents[i] = (npx, w, h, dx, dy, adv)
+        if w and h:
+            bits.extend(q.reshape(-1).tolist())
+            npx += w * h
+    bits += [0] * (-len(bits) % 4)
+    packed = bytes(bits[i] | bits[i + 1] << 2 | bits[i + 2] << 4 | bits[i + 3] << 6
+                   for i in range(0, len(bits), 4))
+    head = struct.pack("<IBBBB", 0, asc, desc, tabadv, 0)
+    body = b""
+    for e in ents:
+        if e is None:
+            body += b"\0" * 8
+        else:
+            off, w, h, dx, dy, adv = e
+            assert off < 1 << 24 and w < 256 and h < 256 and -128 <= dx < 128 and -128 <= dy < 128
+            body += struct.pack("<HBBBbbB", off & 0xFFFF, off >> 16, w, h, dx, dy, min(adv, 255))
+    return head, body, packed
+
+
+# ------------------------------------------------------------ background --
+def rle(img):
+    a = np.asarray(img.convert("RGB")).astype(np.uint32)
+    px = (a[..., 0] >> 3) << 11 | (a[..., 1] >> 2) << 5 | (a[..., 2] >> 3)
+    rows, offs, pos = [], [], 0
+    for y in range(H):
+        r = px[y]
+        out = bytearray()
+        x = 0
+        while x < W:
+            c = r[x]
+            n = 1
+            while x + n < W and r[x + n] == c and n < 0xFFFF:
+                n += 1
+            out += struct.pack("<HH", n, int(c))
+            x += n
+        offs.append(pos)
+        rows.append(bytes(out))
+        pos += len(out)
+    return struct.pack("<480I", *[4 * 480 + o for o in offs]) + b"".join(rows)
+
+
+# -------------------------------------------------- waveform / overview --
+PPX_Q8 = (179, 358, 538, 717)        # 0.7 1.4 2.1 2.8 entries (1/150 s) per pixel
+
+
+def _mixc(a, b, t):
+    return tuple(int(a[i] + (b[i] - a[i]) * t) for i in range(3))
+
+
+def wave_block(rec, c):
+    """48 B: box, playhead x in the box, ppx Q8, style, played 0..255,
+    colours bg low mid high, played low mid high, beat, bar, head, glow1, glow2"""
+    if not rec:
+        return b"\0" * 48
+    x0, y0, x1, y1 = rec["box"]
+    pl = rec["played"]
+    pc = rec.get("pcols") or [_mixc(c["bg"], c["low"], pl), _mixc(c["bg"], c["mid"], pl),
+                              _mixc(c["bg"], c["high"], pl)]
+    cols = [c["bg"], c["low"], c["mid"], c["high"], *pc,
+            c["dim"], c["text"], c["high"], _mixc(c["bg"], c["accent"], 0.4), _mixc(c["bg"], c["accent"], 0.18)]
+    ppx = int(round(rec["ppx"] * 256)) if rec.get("ppx") else PPX_Q8[rec["zoom"] - 1]
+    opt = (int(round(rec["size"] * 256)) & 0x3FF) if rec.get("size") else 0
+    if rec.get("exact"):
+        opt |= 0x8000                       # one data entry per column, as the CDJ previews
+    b = struct.pack("<4hHHBBH", x0, y0, x1, y1, int((x1 - x0) * rec["playhead"]),
+                    ppx, {"mono": 1, "stack": 2}.get(rec["style"], 0), int(pl * 255), opt)
+    b += struct.pack("<12H", *[c565(v) for v in cols])
+    return b + b"\0" * (48 - len(b))
+
+
+def ov_block(rec, c):
+    """32 B: box, tile, colours base low mid high, played low mid high, head, tick"""
+    if not rec:
+        return b"\0" * 32
+    x0, y0, x1, y1 = rec["box"]
+    base = c["panel"] if rec["tile"] else c["bg"]
+    pc = rec.get("pcols") or [_mixc(base, c["low"], 0.45), _mixc(base, c["mid"], 0.45),
+                              _mixc(base, c["high"], 0.45)]
+    cols = [base, c["low"], c["mid"], c["high"], *pc, c.get("head", c["high"]), c["dim"]]
+    b = struct.pack("<4hBBBB", x0, y0, x1, y1, 1 if rec["tile"] else 0, rec.get("style", 0), 0, 0)
+    b += struct.pack("<9H", *[c565(v) for v in cols])
+    return b + b"\0" * (32 - len(b))
+
+
+# ------------------------------------------------------------- controls --
+def rle_rect(img):
+    """a small picture: u16 w, u16 h, u32 rowoff[h] (from the picture start),
+    rows of (u16 count, u16 colour) runs"""
+    a = np.asarray(img.convert("RGB")).astype(np.uint32)
+    px = (a[..., 0] >> 3) << 11 | (a[..., 1] >> 2) << 5 | (a[..., 2] >> 3)
+    h, w = px.shape
+    head = 4 + 4 * h
+    rows, offs, pos = [], [], head
+    for y in range(h):
+        r = px[y]
+        out = bytearray()
+        x = 0
+        while x < w:
+            c = r[x]
+            n = 1
+            while x + n < w and r[x + n] == c:
+                n += 1
+            out += struct.pack("<HH", n, int(c))
+            x += n
+        offs.append(pos)
+        rows.append(bytes(out))
+        pos += len(out)
+    b = struct.pack("<HH", w, h) + struct.pack(f"<{h}I", *offs) + b"".join(rows)
+    return b + b"\0" * (-len(b) % 4)
+
+
+def controls_block(have, p, base):
+    """u32 n, n x 24 B {u8 zone, u8 pad, i16 stock x y w h, i16 design x y w h,
+    u32 lit picture offset (0 = none)}, then the pictures. Touch zones move
+    to the design; the deck's lit state is read from its own button picture."""
+    lit = {r["which"]: r for r in p.rec if r["kind"] == "button"}
+    inmenu = {k for r in p.rec if r["kind"] == "menu" for k in r["items"]}
+    ents, pics = [], b""
+    names = [k for k in S.CONTROLS if k in have]
+    head = 4 + 24 * len(names)
+    for k in names:
+        zone, (sx, sy, sw, sh) = S.CONTROLS[k]
+        x0, y0, x1, y1 = have[k]
+        off = 0
+        if k in lit:
+            off = base + head + len(pics)
+            pics += rle_rect(lit[k]["lit"])
+        ents.append(struct.pack("<BBhhhhhhhhHI", zone, 1 if k in inmenu else 0, sx, sy, sw, sh,
+                                x0, y0, x1 - x0, y1 - y0, 0, off))
+    return struct.pack("<I", len(names)) + b"".join(ents) + pics
+
+
+def misc_block(have, p, base=0):
+    """controls / indicators the design leaves out keep their stock picture
+    (u32 n, i16 x y w h); indicators the design moves (u32 n, stock rect,
+    design rect)"""
+    keep = [S.CONTROLS[k][1] for k in S.CONTROLS if k not in have and k != "needle"]
+    keep += [S.INDICATORS[k] for k in S.INDICATORS if k not in have]
+    mv = [(S.INDICATORS[r["what"]], r["box"]) for r in p.rec if r["kind"] == "stock"]
+    b = struct.pack("<I", len(keep)) + b"".join(struct.pack("<4h", *k) for k in keep)
+    b += struct.pack("<I", len(mv))
+    for (sx, sy, sw, sh), (x0, y0, x1, y1) in mv:
+        b += struct.pack("<8h", sx, sy, sw, sh, x0, y0, x1 - x0, y1 - y0)
+    # drop-down menu: u32 1, i16 icon x0 y0 x1 y1, i16 row x0 y0 x1 y1, u32 row picture offset
+    m = [r for r in p.rec if r["kind"] == "menu"]
+    if m:
+        m = m[0]
+        b += struct.pack("<I8hI", 1, *m["burger"], *m["panel"], base + len(b) + 24)
+        b += rle_rect(m["img"])
+    else:
+        b += struct.pack("<I", 0)
+    return b
+
+
+# --------------------------------------------------------------- compile --
+def compile_spec(spec):
+    spec, img, p = record(spec)
+    return build(img, p, S.controls_of(spec), S._rgb(spec["colors"]["bg"]))
+
+
+def build(img, p, have, bgrgb):
+    """the blob from a still picture `img` (live parts left out), the
+    painter `p` (fonts for the glyphs, p.rec = the live parts, p.c =
+    colours) and `have` = {deck control: its rect on this screen}"""
+    img_q = S.V.theme(img, "stock") if S.V.DECK else img
+    atlases, akey = [], {}
+    fields = []
+    wave = ov = None
+    for rec in p.rec:
+        k = rec["kind"]
+        if k == "waveform":
+            wave = rec
+            continue
+        if k == "overview":
+            ov = rec
+            continue
+        if k == "bar":
+            fields.append(("bar", rec))
+            continue
+        if k in ("button", "stock", "menu"):
+            continue
+        if k == "dots":
+            fields.append(("dots", rec))
+            continue
+        if k == "ruler":
+            fields.append(("ruler", rec))
+            continue
+        segs = []
+        for src, size, weight, col, wcol in rec["segs"]:
+            tab = src in NUMERIC
+            key = (size, weight, tab)
+            if key not in akey:
+                akey[key] = len(atlases)
+                atlases.append([size, weight, tab, set()])
+            atlases[akey[key]][3] |= set(CHARSET[src])
+            segs.append((SRC[src], akey[key], c565(col), c565(wcol) if wcol else 0xFFFF))
+        fields.append(("text", rec, segs))
+    # atlas bytes
+    abin = []
+    metrics = []
+    for size, weight, tab, chars in atlases:
+        asc, desc, tabadv, gl = glyphs(p, size, weight, chars, tab)
+        metrics.append((asc, desc))
+        abin.append(pack_atlas(asc, desc, tabadv, gl))
+    fbin = b""
+    for f in fields:
+        if f[0] == "text":
+            rec, segs = f[1], f[2]
+            x, y = rec["xy"]
+            ax, ay = rec["anchor"][0], rec["anchor"][1]
+            if ay == "m":                          # middle -> baseline
+                asc, desc = metrics[segs[0][1]]
+                y = y + (asc - desc) / 2
+            bx = rec["box"]
+            s3 = (segs + [(0, 0, 0, 0)] * 3)[:3]
+            fbin += struct.pack("<BBBBhhhhhh", 1, ord(ax), len(segs), 0, int(round(x)), int(round(y)),
+                                *[int(v) for v in bx])
+            for src, ai, col, wcol in s3:
+                fbin += struct.pack("<BBHH", src, ai, col, wcol)
+            fbin += b"\0\0"
+        elif f[0] == "bar":
+            r = f[1]
+            fbin += struct.pack("<BBBBhhhhhh", 2, 0, 0, 0, 0, 0, r["x0"], r["y0"], r["x1"], r["y1"] + 1)
+            fbin += struct.pack("<BBHH", 0, 0, c565(r["back"]), c565(r["on"]))
+            fbin += struct.pack("<BBHH", 0, 0, c565(r["warn"]), 0)
+            fbin += b"\0" * 8
+        elif f[0] == "ruler":                      # live beat ruler (kind 4)
+            r = f[1]
+            x0, y0, x1, y1 = r["box"]
+            fbin += struct.pack("<BBBBhhhhhh", 4, 1 if r.get("down") else 0, 0, 0, r["play"], r["line"],
+                                x0, y0, x1, y1)
+            fbin += struct.pack("<BBHH", 0, 0, c565(r["c"]), c565(r["tick"]))
+            fbin += struct.pack("<BBHH", 0, 0, c565(r["bar"]), r["step"])
+            fbin += b"\0" * 8
+        else:
+            r = f[1]
+            fbin += struct.pack("<BBBBhhhhhh", 3, 0, 0, 0, r["x"], r["y"], r["r"], r["n"], r["step"], 0)
+            fbin += struct.pack("<BBHH", 0, 0, c565(r["on"]), c565(r["off"]))
+            fbin += struct.pack("<BBHH", 0, 0, c565(r["line"]), 0)
+            fbin += b"\0" * 8
+        assert len(fbin) % 36 == 0, len(fbin)
+    bg = rle(img_q)
+    HDR = 4 * 13
+    off = HDR
+    bg_off = off
+    off += len(bg)
+    field_off = off
+    off += len(fbin)
+    atlas_off = off
+    atab = b""
+    bits_all = b""
+    bits_base = atlas_off + len(abin) * (8 + 96 * 8)
+    for head, body, packed in abin:
+        head = struct.pack("<I", bits_base + len(bits_all)) + head[4:]
+        atab += head + body
+        bits_all += packed + b"\0" * (-len(packed) % 4)
+    off = bits_base + len(bits_all)
+    wave_off = off
+    geo = wave_block(wave, (wave or {}).get("c") or p.c) + ov_block(ov, (ov or {}).get("c") or p.c)
+    ctl_off = off + len(geo)
+    ctl = controls_block(have, p, ctl_off)
+    misc_off = ctl_off + len(ctl)
+    misc = misc_block(have, p, misc_off)
+    total = misc_off + len(misc)
+    hdr = struct.pack("<4s12I", b"VE01", 1, total, bg_off, len(fields), field_off, len(abin),
+                      atlas_off, wave_off, wave_off + 48, c565(bgrgb), ctl_off, misc_off)
+    blob = hdr[:HDR] + bg + fbin + atab + bits_all + geo + ctl + misc
+    assert len(blob) == total, (len(blob), total)
+    return blob, img_q
+
+
+def main():
+    a = sys.argv[1:]
+    if len(a) < 2:
+        sys.exit(__doc__)
+    src, out = a[0], a[1]
+    spec = json.load(open(src)) if os.path.isfile(src) else S.PRESETS[src]
+    blob, img = compile_spec(spec)
+    open(out, "wb").write(blob)
+    if "--png" in a:
+        img.save(a[a.index("--png") + 1])
+    print(f"{out}: {len(blob)} bytes")
+
+
+if __name__ == "__main__":
+    main()

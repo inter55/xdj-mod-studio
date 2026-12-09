@@ -95,7 +95,7 @@ UIHTML = os.path.join(BUNDLE, "studio", "ui.html") if FROZEN else os.path.join(H
 
 APP_SUPPORT = app_support_dir()
 # the app's own release number (GitHub release tag v<APP_VERSION>)
-APP_VERSION = "1.3.2"
+APP_VERSION = "1.4"
 RELEASES_API = "https://api.github.com/repos/inter55/xdj-mod-studio/releases/latest"
 RELEASES_PAGE = "https://github.com/inter55/xdj-mod-studio/releases/latest"
 SETTINGS = os.path.join(APP_SUPPORT, "studio.json")
@@ -1442,6 +1442,71 @@ def lit_recolour(px, colour):
     return LB.recolour(px, colour, lit_ref())
 
 
+_VIEWPV = {}
+
+
+def community_on():
+    """the Community tab is not released yet: off unless switched on"""
+    return os.environ.get("XDJ_COMMUNITY") == "1" or bool(settings().get("community"))
+
+
+def community_url():
+    from studio import community as CM
+    return (os.environ.get("XDJ_COMMUNITY_URL") or settings().get("community_url")
+            or CM.DEFAULT_INDEX)
+
+
+def view_png(view, theme, track=None, wave="3band"):
+    """Classic / CDJ-3000 / CDJ-1500X screen style in a theme (our renderer;
+    a track from the library when one is picked, else the demo track)"""
+    from studio import community as CM
+    key = json.dumps([view, theme, track, wave], sort_keys=True)
+    if key in _VIEWPV:
+        return _VIEWPV[key]
+    d = None
+    if track:
+        stick = os.path.realpath(stick_path())
+        d = os.path.realpath(os.path.join(stick, track))
+        if not d.startswith(stick + os.sep) or not os.path.exists(os.path.join(d, "ANLZ0000.2EX")):
+            d = None
+    b = CM.png(CM.render_view(view, theme, os.path.join(ROOT, "tools"), d, wave))
+    if len(_VIEWPV) > 40:
+        _VIEWPV.clear()
+    _VIEWPV[key] = b
+    return b
+
+
+def screen_png(spec, track=None):
+    """a screen someone designed (tools/screen_spec.py), on a library track
+    when one is picked, else the demo track; raises CM.ShareError"""
+    from studio import community as CM
+    spec = CM.clean_screen(spec)
+    key = json.dumps(["screen", spec, track], sort_keys=True)
+    if key in _VIEWPV:
+        return _VIEWPV[key]
+    d = None
+    if track:
+        stick = os.path.realpath(stick_path())
+        d = os.path.realpath(os.path.join(stick, track))
+        if not d.startswith(stick + os.sep) or not os.path.exists(os.path.join(d, "ANLZ0000.2EX")):
+            d = None
+    b = CM.png(CM.render_screen(spec, os.path.join(ROOT, "tools"), d))
+    if len(_VIEWPV) > 40:
+        _VIEWPV.clear()
+    _VIEWPV[key] = b
+    return b
+
+
+def theme_from_query(q):
+    if q.get("hue") in (None, "", "stock"):
+        return None
+    t = {k: float(q[k]) for k in ("hue", "sat", "val", "spread") if q.get(k) not in (None, "")}
+    for k in ("vivid", "lift"):
+        if q.get(k) not in (None, "", "0"):
+            t[k] = float(q[k])
+    return t
+
+
 def preview_png(spec, screen, wave=False, wopts=None, track=None, lit=None):
     """wave=True: the waveforms follow the theme too (the deck recolours the
     stock waveform palettes with the same maths). wopts: overview style +
@@ -1740,6 +1805,8 @@ INSTALL_STEPS = [          # sessions per step (mock-deck measured 2026-10-12)
     ("5t", "Track filter", 2),                               # survey + install
     ("5k", "Live key shift (no audio-chip restart)", 2),     # probe + install
     ("5x", "TOUCH FX (no audio-chip restart)", 4),   # engine probe + install, screen survey + install
+    ("5y", "Title-bar key + double-tap MASTER TEMPO", 2),   # survey + install
+    ("5r", "30 fps screen (beta)", 1),
 ]
 SESSION_S = 55.0            # per session incl. 30 s cool-down (mock-deck model)
 
@@ -1781,7 +1848,7 @@ def j_filter_playlists(log, prog, opts):
 
 def install_args(mode, pads=True, themes=True, liveks=False, stems=True,
                  phase=False, brake=0.0, flac=True, opus=False, touchfx=False,
-                 tfilter=False):
+                 tfilter=False, fps30=False):
     """tools/deck_session.py options for a Mods-page selection (the cable
     install and the USB-stick pack record the very same install)."""
     args = ["--mode", mode]
@@ -1789,9 +1856,8 @@ def install_args(mode, pads=True, themes=True, liveks=False, stems=True,
         args.append("--no-pads")
     if not themes:
         args.append("--no-themes")
-    if touchfx and pads:                     # TOUCH FX and live key shift share
-        liveks = False                       # the audio chip's hook: one of the two
-        args.append("--touchfx")
+    if touchfx and pads:                     # 1.4: with liveks too, one engine
+        args.append("--touchfx")             # carries both (deck_session)
     if liveks:
         args.append("--keyshift")
     if not stems:
@@ -1800,6 +1866,8 @@ def install_args(mode, pads=True, themes=True, liveks=False, stems=True,
         args.append("--phasemeter")
     if tfilter:
         args.append("--trackfilter")         # BROWSE track filter (UTILITY rows)
+    if fps30:
+        args.append("--fps30")               # 30 fps screen (beta: not deck-tested)
     if not flac:
         args.append("--no-flac")
     elif not opus:
@@ -1964,7 +2032,8 @@ not look stock refuses the whole file and stays as it is).
 
 def j_deck_install(log, prog, mode, pads=True,
                    themes=True, liveks=False, stems=True, phase=False,
-                   brake=0.0, flac=True, opus=False, touchfx=False, tfilter=False):
+                   brake=0.0, flac=True, opus=False, touchfx=False, tfilter=False,
+                   fps30=False):
     if deck_ready():
         raise RuntimeError(deck_ready())
     try:
@@ -1974,13 +2043,13 @@ def j_deck_install(log, prog, mode, pads=True,
                      "phase": bool(phase),
                      "brake": float(brake or 0), "flac": bool(flac),
                      "opus": bool(opus), "touchfx": bool(touchfx and pads),
-                     "tfilter": bool(tfilter)}
+                     "tfilter": bool(tfilter), "fps30": bool(fps30)}
         save_settings(s)
     except Exception:
         pass
     args = ["tools/deck_session.py"] + install_args(mode, pads, themes, liveks, stems,
                                                     phase, brake, flac, opus, touchfx,
-                                                    tfilter)
+                                                    tfilter, fps30)
     if touchfx and pads:
         liveks = False
     plan = {pre: n for pre, _, n in INSTALL_STEPS}
@@ -2002,6 +2071,10 @@ def j_deck_install(log, prog, mode, pads=True,
         plan["5m"] = 0
     if not tfilter:
         plan["5t"] = 0
+    if not fps30:
+        plan["5r"] = 0
+    if not (pads and (liveks or touchfx)):
+        plan["5y"] = 0
     if not flac:
         plan["5h"] = 0
     elif not opus:
@@ -2215,7 +2288,7 @@ UPD_EXTRA_NAMES = {"centre": "coloured centre waveform",
                    "hotcue8": "8 hot cues (HOT CUE tab paging)",
                    "stems": "live stems (STEMS tab)",
                    "keyshift": "live key shift (KEY SHIFT tab, MASTER TEMPO on)",
-                   "touchfx": "Touch FX (X/Y pad: Filter, Crush, Gate)",
+                   "touchfx": "Touch FX + live key shift (X/Y pad: Filter, Crush, Gate, Pitch)",
                    "utility": "mod settings in UTILITY (hold MENU)"}
 
 UPD_README = """XDJ-700 MODDED UPDATE FILE (firmware {banner}) -- READ BEFORE FLASHING
@@ -2323,7 +2396,8 @@ def emu_cmd(b):
         h.restart()
     elif c == "mods":
         m = {"wave": b.get("wave") or None,
-             "fx": b.get("fx") if b.get("fx") in ("keyshift", "touchfx") else None}
+             "fx": ("touchfx" if b.get("fx") == "both" else      # 1.4: one engine, both
+                    b.get("fx") if b.get("fx") in ("keyshift", "touchfx") else None)}
         th = b.get("theme")
         if th and th.get("spec"):
             m["theme"] = {"name": th.get("name") or "custom", "spec": th["spec"]}
@@ -2501,7 +2575,9 @@ class H(BaseHTTPRequestHandler):
                                   "surveyed": os.path.exists(os.path.expanduser(
                                       "~/.xdj700_surveys.json")),
                                   "lib_formats": fmts,
-                                  "upd": s.get("upd", "")})
+                                  "upd": s.get("upd", ""),
+                                  "look": s.get("look") or {"view": "classic"},
+                                  "community": community_on()})
             if u.path == "/api/tracks":
                 return self.send(scan(stick_path()))
             if u.path == "/api/cues":
@@ -2518,6 +2594,51 @@ class H(BaseHTTPRequestHandler):
                 if not pth or not logo_ok(pth):
                     return self.send({"error": "not a picture that opens"}, code=400)
                 return self.send(logo_preview_png(pth), "image/png")
+            if u.path == "/api/viewpreview":
+                with RENDER:
+                    st = q.get("style") or "3band"
+                    if st == "custom":
+                        h = (q.get("custom") or "#6ba3f0").lstrip("#")
+                        try:
+                            st = ("custom", tuple(int(h[i:i + 2], 16) for i in (0, 2, 4)))
+                        except ValueError:
+                            st = "blue"
+                    elif st not in ("blue", "rgb", "3band"):
+                        st = "3band"
+                    return self.send(view_png(q.get("view", "3000"), theme_from_query(q),
+                                              q.get("track") or None, st), "image/png")
+            if u.path == "/api/screenpreview":
+                from studio import community as CM
+                try:
+                    spec = json.loads(q.get("spec") or "null")
+                    with RENDER:
+                        return self.send(screen_png(spec, q.get("track") or None), "image/png")
+                except (ValueError, CM.ShareError) as e:
+                    return self.send({"error": str(e)}, code=400)
+            if u.path == "/api/screenfree":         # a stacked design as free pieces
+                import screen_spec as SS
+                try:
+                    return self.send(SS.to_items(json.loads(q.get("spec") or "null")))
+                except (ValueError, SS.SpecError) as e:
+                    return self.send({"error": str(e)}, code=400)
+            if u.path == "/api/screencheck":        # deck controls the design leaves out
+                import screen_spec as SS
+                try:
+                    return self.send({"missing": SS.missing_controls(json.loads(q.get("spec") or "null"))})
+                except (ValueError, SS.SpecError) as e:
+                    return self.send({"error": str(e)}, code=400)
+            if u.path == "/api/screenspec":         # starting points for the editor
+                import screen_spec as SS
+                return self.send({"presets": SS.PRESETS, "blank": SS.clean(SS.BLANK),
+                                  "free": {k: SS.to_items(v) for k, v in SS.PRESETS.items()},
+                                  "widgets": SS.widget_meta(), "roles": list(SS.ROLES),
+                                  "fonts": dict({k: v[2] for k, v in SS.FONTS.items()},
+                                                **{k: v[1] + " (yours)" for k, v in SS.user_fonts().items()}),
+                                  "blocks": {k: {"min": v[0], "max": v[1], "h": v[2]}
+                                             for k, v in SS.BLOCKS.items()},
+                                  "tiles": list(SS.TILE_ITEMS), "colors": list(SS.COLOR_KEYS)})
+            if u.path.startswith("/api/community"):
+                return self._community_get(u.path, q)
             if u.path in ("/api/preview", "/api/wave"):
                 with RENDER:
                     return self._render(u.path, q)
@@ -2705,6 +2826,70 @@ class H(BaseHTTPRequestHandler):
                                      q.get("track") or None,
                                      lit=q.get("lit") or None), "image/png")
 
+    def _community_get(self, path, q):
+        from studio import community as CM
+        if not community_on():
+            return self.send({"error": "not available yet"}, code=404)
+        try:
+            cat = CM.catalogue(community_url(), force=q.get("force") == "1")
+        except CM.ShareError as e:
+            return self.send({"error": str(e), "url": community_url()}, code=502)
+        if path == "/api/community":
+            return self.send(cat)
+        if path == "/api/community/preview":
+            it = next((i for i in cat["items"] if i["id"] == q.get("id")), None)
+            if not it:
+                return self.send({"error": "no such share"}, code=404)
+            with RENDER:
+                return self.send(CM.preview_png(it["share"], os.path.join(ROOT, "tools")),
+                                 "image/png")
+        return self.send({"error": "not found"}, code=404)
+
+    def _community_post(self, p, b):
+        from studio import community as CM
+        if not community_on():
+            return self.send({"error": "not available yet"}, code=404)
+        if p == "/api/community/install":
+            cat = CM.catalogue(community_url())
+            it = next((i for i in cat["items"] if i["id"] == b.get("id")), None)
+            if not it:
+                return self.send({"error": "no such share"}, code=404)
+            sh = it["share"]
+            out = {"ok": True}
+            if sh["kind"] == "screen":
+                s = settings()
+                s["look"] = {**(s.get("look") or {}), "view": "custom", "screen": sh["screen"]}
+                save_settings(s)
+                out["screen"] = sh["screen"]
+                return self.send(out)
+            theme = sh["theme"] if sh["kind"] == "theme" else sh["view"]["theme"]
+            if sh["kind"] == "view":
+                s = settings()
+                s["look"] = {"view": sh["view"]["base"], "waveform": sh["view"]["waveform"]}
+                save_settings(s)
+            if theme:
+                name = "c-" + sh["name"][:28]
+                spec = {k: v for k, v in theme.items() if k in CM.THEME_RANGES}
+                if theme.get("lit"):
+                    spec["lit"] = theme["lit"]
+                out["job"] = job(f"Community look {sh['title']}", j_theme_save, name, spec)
+                out["theme"] = name
+            return self.send(out)
+        if p == "/api/community/export":
+            try:
+                raw = CM.dumps(b.get("share") or {})
+            except CM.ShareError as e:
+                return self.send({"error": str(e)}, code=400)
+            name = CM.parse(raw)["name"]
+            dst = os.path.join(os.path.expanduser("~/Downloads"), f"{name}.xdjshare")
+            with open(dst, "wb") as f:
+                f.write(raw)
+            return self.send({"ok": True, "path": dst})
+        if p == "/api/community/submit":
+            webbrowser.open(CM.SUBMIT_PAGE)
+            return self.send({"ok": True})
+        return self.send({"error": "not found"}, code=404)
+
     def do_POST(self):
         if self.path == "/api/pick":               # blocks while the dialog is open
             n = int(self.headers.get("Content-Length") or 0)
@@ -2713,6 +2898,17 @@ class H(BaseHTTPRequestHandler):
             except ValueError:
                 return self.send({"error": "bad request"}, code=400)
             return self.send(native_pick(b.get("kind"), b.get("prompt") or ""))
+        if self.path in ("/api/screen/font", "/api/screen/complete"):
+            import screen_spec as SS
+            n = int(self.headers.get("Content-Length") or 0)
+            try:
+                b = json.loads(self.rfile.read(n) or b"{}")
+                if self.path == "/api/screen/font":
+                    fid = SS.add_user_font(str(b.get("path") or ""))
+                    return self.send({"id": fid, "label": SS.user_fonts()[fid][1] + " (yours)"})
+                return self.send(SS.add_missing(b.get("spec")))
+            except (ValueError, OSError, SS.SpecError) as e:
+                return self.send({"error": str(e)}, code=400)
         n = int(self.headers.get("Content-Length") or 0)
         try:
             b = json.loads(self.rfile.read(n) or b"{}")
@@ -2721,6 +2917,22 @@ class H(BaseHTTPRequestHandler):
         p = self.path
         stick = stick_path()
         try:
+            if p == "/api/look":
+                v = b.get("view")
+                if v not in ("classic", "3000", "1500x", "studio", "custom"):
+                    return self.send({"error": "unknown screen style"}, code=400)
+                s = settings()
+                s["look"] = {**(s.get("look") or {}), "view": v}
+                if "screen" in b:
+                    from studio import community as CM
+                    try:
+                        s["look"]["screen"] = CM.clean_screen(b["screen"])
+                    except CM.ShareError as e:
+                        return self.send({"error": str(e)}, code=400)
+                save_settings(s)
+                return self.send({"ok": True})
+            if p.startswith("/api/community/"):
+                return self._community_post(p, b)
             if p == "/api/emu/input":
                 return self.send({"ok": emu().input(b.get("events", []))})
             if p == "/api/emu/cmd":
@@ -2815,7 +3027,7 @@ class H(BaseHTTPRequestHandler):
                 pads = bool(b.get("pads", True))
                 extras = tuple(e for e in UPD_EXTRAS if e in (b.get("extras") or ())
                                and (pads or e not in ("hotcue8", "stems", "touchfx")))
-                if "touchfx" in extras:          # one DSP slot: Touch FX wins
+                if "touchfx" in extras:          # 1.4: the Touch FX engine carries key shift
                     extras = tuple(e for e in extras if e != "keyshift")
                 logo = os.path.expanduser((b.get("logo") or "").strip()) or None
                 if logo and not logo_ok(logo):
@@ -2828,7 +3040,7 @@ class H(BaseHTTPRequestHandler):
             if p == "/api/stick/pack":
                 sel = {k: b[k] for k in ("mode", "pads", "themes", "liveks", "stems",
                                          "phase", "brake", "flac", "opus", "touchfx",
-                                         "tfilter")
+                                         "tfilter", "fps30")
                        if k in b}
                 return self.send({"job": job("Write mods file to the USB stick",
                                              j_stick_pack, sel)})
@@ -2859,7 +3071,8 @@ class H(BaseHTTPRequestHandler):
                                              bool(b.get("flac", False)),
                                              bool(b.get("opus", False)),
                                              bool(b.get("touchfx", False)),
-                                             bool(b.get("tfilter", False)))})
+                                             bool(b.get("tfilter", False)),
+                                             bool(b.get("fps30", False)))})
         except (BrokenPipeError, ConnectionResetError):
             raise
         except Exception as e:

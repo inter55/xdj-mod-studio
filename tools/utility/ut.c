@@ -22,7 +22,7 @@ typedef unsigned int u32;
 #define R32(a) (*(volatile u32 *)(a))
 
 #if !defined(MSOFF) || !defined(MSSAVE) || !defined(MODEB) || !defined(VSELB) \
-    || !defined(BRAKE_LIT) || !defined(MSBRAKE) || !defined(MSGATE) \
+    || !defined(TW_HEAD) || !defined(TW_QV) || !defined(BRAKE_LIT) || !defined(MSBRAKE) || !defined(MSGATE) \
     || !defined(TS_BASE) || !defined(TS_DATA) || !defined(BRAKE_STOCK) \
     || !defined(PM_MODE) || !defined(PM_PREV) || !defined(TF_HEAD) \
     || !defined(TF_CFG) || !defined(TF_PREV) || !defined(MSHCCOL)
@@ -30,7 +30,7 @@ typedef unsigned int u32;
 #endif
 
 #define NSTOCK 16
-#define NOURS  13
+#define NOURS  14
 #define CB_NOP   0x08DD0C6Au
 #define CB_DRAW  0x08DD0C6Eu       /* PLAY MODE draw: label + values[idx] */
 #define CB_BEGIN 0x08DD198Cu
@@ -41,7 +41,7 @@ typedef unsigned int u32;
 /* the TRACK FILTER rows come first so the mod rows keep their places
  * at the end of the list (tests count them from the end) */
 enum { K_TF, K_TBPM, K_TRNG, K_TKEY, K_TCOL, K_TRAT,
-       K_MODS, K_WAVE, K_PHASE, K_BRAKE, K_GATE, K_HCCOL, K_THEME };
+       K_MODS, K_WAVE, K_PHASE, K_BRAKE, K_GATE, K_HCCOL, K_QBV, K_THEME };
 #define K_TF_LAST K_TRAT
 
 static const u16 L_MODS[] = u"MODS";
@@ -50,6 +50,7 @@ static const u16 L_PHASE[] = u"PHASE METER";
 static const u16 L_BRAKE[] = u"VINYL BRAKE LENGTH";
 static const u16 L_GATE[] = u"HOT CUE GATE";
 static const u16 L_HCCOL[] = u"HOT CUE COLORS";
+static const u16 L_QBV[] = u"QUANTIZE BEAT VALUE";
 static const u16 L_THEME[] = u"THEME";
 static const u16 L_TF[] = u"TRACK FILTER";
 static const u16 L_TBPM[] = u"FILTER BPM";
@@ -77,6 +78,10 @@ static const u16 *const V_HCCOL[] = {S_HC8, S_HCA, S_HCS};
  * TYPE 2 = the deck's own meter. pm_mode 1 / 0. */
 static const u16 S_T1[] = u"TYPE 1", S_T2[] = u"TYPE 2";
 static const u16 *const V_PHASE[] = {S_T1, S_T2};
+/* QUANTIZE BEAT VALUE: tools/tweaks tw_qv (0 = 1 beat .. 3 = 1/8) */
+static const u16 Q1[] = u"1 BEAT", Q2[] = u"1/2 BEAT", Q4[] = u"1/4 BEAT", Q8[] = u"1/8 BEAT";
+static const u16 *const V_QBV[] = {Q1, Q2, Q4, Q8};
+#define TW_IN (R32(TW_HEAD) == 0x4B455754u)    /* "TWEK": tweaks installed */
 #define PM_IN (R32(PM_PREV) != 0)              /* installer sets pm_prev */
 static const u16 *const V_TNONE[] = {S_NONE};
 
@@ -166,6 +171,7 @@ u32 ut_tab[NSTOCK + NOURS][13] = {
     [NSTOCK + K_BRAKE] = REC(L_BRAKE, V_BRAKE, 6),
     [NSTOCK + K_GATE]  = REC(L_GATE, V_GATE, 2),
     [NSTOCK + K_HCCOL] = REC(L_HCCOL, V_HCCOL, 3),
+    [NSTOCK + K_QBV]   = REC(L_QBV, V_TNONE, 1),
     [NSTOCK + K_THEME] = REC(L_THEME, V_TNONE, 1),
 };
 u32 ut_draws, ut_commits;                 /* diagnostics */
@@ -211,6 +217,10 @@ static u32 current(int k, u32 *r)
     case K_BRAKE: { u32 v = R8(MSBRAKE); return v < 6 ? v : 0; }
     case K_GATE:  return R8(MSGATE) ? 1 : 0;
     case K_HCCOL: { u32 v = R8(MSHCCOL); return v < 3 ? v : 0; }
+    case K_QBV:
+        if (!TW_IN) { r[1] = (u32)V_TNONE; r[2] = 1; return 0; }
+        r[1] = (u32)V_QBV; r[2] = 4;
+        { u32 v = R32(TW_QV); return v < 4 ? v : 0; }
     case K_PHASE:
         if (!PM_IN) { r[1] = (u32)V_TNONE; r[2] = 1; return 0; }
         r[1] = (u32)V_PHASE; r[2] = 2;
@@ -304,6 +314,11 @@ int ut_commit(u32 *r)
     case K_BRAKE: R8(MSBRAKE) = (u8)v; R32(BRAKE_LIT) = BK[v]; break;
     case K_GATE:  R8(MSGATE) = (u8)v; break;
     case K_HCCOL: R8(MSHCCOL) = (u8)v; break;
+    case K_QBV:
+        if (!TW_IN)
+            return 0;
+        R32(TW_QV) = v;
+        break;
     case K_PHASE:
         if (!PM_IN)
             return 0;

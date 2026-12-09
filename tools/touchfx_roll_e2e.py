@@ -63,7 +63,7 @@ def main():
     chk("PERFORM screen", mem.r32(PP.MODEW) == 7)
     tap(TF.TAB)
     chk("panel open", v("tfx_mode") == 1)
-    roll = (530 + 62, 86 + 3 * 28 + 12)     # grid button 6 (left column, row 4)
+    roll = (TF.RX + TF.GB_W // 2, TF.GB_Y0 + 3 * TF.GB_DY + TF.GB_H // 2)   # grid 6 (row 4, left)
     tap(roll)
     chk("ROLL selected", v("tfx_eff") == 6)
 

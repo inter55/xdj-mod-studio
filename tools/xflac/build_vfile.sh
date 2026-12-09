@@ -18,7 +18,11 @@ cd "$ROOT"
 O=work/opus/opus-1.5.2
 SRC="tools/xflac/vfile.c"
 DEFS="-DXF_FREESTANDING"
-INC="-Itools/xopus/libc -Iwork/drflac"
+# dr_flac with the SH-4 MAC prediction (tools/xflac/patch_drflac.py); the
+# pinned work/drflac/dr_flac.h is not edited
+.venv/bin/python tools/xflac/patch_drflac.py build/xflac/inc >/dev/null 2>&1 || \
+  python3 tools/xflac/patch_drflac.py build/xflac/inc >/dev/null
+INC="-Itools/xopus/libc -Ibuild/xflac/inc"
 if [ "${VF_OPUS:-1}" = 1 ]; then
   # same libopus build as tools/xopus/build.sh (patched celt/arch.h there)
   grep -q "ifdef OPUS_FAST_INT64" "$O/celt/arch.h" || sh "$ROOT/tools/xopus/build.sh" >/dev/null

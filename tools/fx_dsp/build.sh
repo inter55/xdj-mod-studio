@@ -48,6 +48,7 @@ fi
 # (2,480 B on 2026-11-10) and passes the emulator gates; pair it with
 # FX_PITCH=1 for tools/touchfx/build.sh so the panel offers the button.
 if [ -n "$FX_PITCH" ]; then RING="$RING -DFX_PITCH"; fi
+if [ -n "$FX_KEY" ]; then RING="$RING -DFX_KEY"; fi
 # FX_ROLL=1 / FX_REVERB=1: the two effects built on the existing delay line
 # (Roll is Echo with no decay; Reverb carves 4 combs + 2 allpasses out of the
 # same 6,500 frames). Both need the line, so do NOT combine them with
@@ -56,7 +57,13 @@ if [ -n "$FX_ROLL" ]; then RING="$RING -DFX_ROLL"; fi
 if [ -n "$FX_REVERB" ]; then RING="$RING -DFX_REVERB"; fi
 "$C6/tic6x-elf-gcc" -Os -march=c674x -mlittle-endian -msdata=none -ffreestanding \
   -fno-builtin -nostdlib -ffunction-sections $RING -c fx.c -o "$OUT/fx.o"
-"$C6/tic6x-elf-ld" -T "$OUT/fx.ld" "$OUT/fx.o" -o "$OUT/fx.elf"
+EXTRA=""
+if [ -n "$FX_KEY" ]; then
+  # -Os makes GCC call __c6xabi_push_rts/pop_rts (libgcc, absent here)
+  "$C6/tic6x-elf-gcc" -march=c674x -mlittle-endian -c rts.S -o "$OUT/rts.o"
+  EXTRA="$OUT/rts.o"
+fi
+"$C6/tic6x-elf-ld" -T "$OUT/fx.ld" "$OUT/fx.o" $EXTRA -o "$OUT/fx.elf"
 "$C6/tic6x-elf-objcopy" -O binary "$OUT/fx.elf" "$OUT/fx.bin"
 # Hard gate: the FX installer (build_fxh.sh) zero-fills ZSTATE=0x180 bytes of
 # state after the code and the key-shift cosine table starts at 0xC0060000,

@@ -1,3 +1,47 @@
+# XDJ Mod Studio v1.4
+
+## What's new
+
+- **Mods on a linked deck without a stick.** With two decks on LINK and one
+  stick, the deck without a stick now reads the mods file from the other
+  deck's stick over LINK. That deck needs the new loader update once (build
+  it as 1.18 if UTILITY already shows 1.17).
+- **Live key shift and TOUCH FX together.** One audio-chip engine does
+  both: set the key on the KEY SHIFT tab, play TOUCH FX on top, and the key
+  stays while an effect is held. On the Mods page pick "Both" (the default).
+- **The shifted key in the title bar.** While key shift is on, the key at
+  the top of the screen shows the new key and the shift (e.g. "G#m +2").
+- **Double-tap MASTER TEMPO** to jump straight to the KEY SHIFT tab.
+  MASTER TEMPO ends up where it was.
+- **TOUCH FX redesigned** to sit on the stock PERFORM layout.
+- **FLAC:** searching, needle and hot cues no longer stall on hi-res files
+  (the stick was read about 16 times over); faster decoding.
+- **Phase meter on LINK:** tracks loaded over LINK get their beat grid,
+  movement is smoother, and the orange row follows a linked master.
+- **30 fps screen (beta, opt-in):** a tick box on the Mods page.
+- **Website patcher:** build an update file in your browser from your own
+  official firmware file.
+
+## Fixed
+
+- The KEY SHIFT panel could show the wrong key for a track with no
+  analysed key (it read the first letter of the title: "Get Lucky" = G).
+  It now shows no key.
+
+## Not tested on a deck yet
+
+Everything above passes in the emulator (the real deck firmware and audio
+chip). The LINK loader still needs a check on two real decks, and 30 fps has
+never been seen on a deck: if the screen looks wrong, switch the deck off
+and on.
+
+## Coming in 1.5
+
+Instant doubles, beat jump arrows on the main screen, needle countdown,
+playhead left/centre, hot cue banks of 4, MATCHING, cue comments, echo /
+flanger / reverb in TOUCH FX, beat grid editing, artwork in the browse
+lists, ALAC.
+
 # XDJ Mod Studio v1.3.2
 
 Another small fix release, on top of 1.3.1.

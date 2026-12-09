@@ -36,7 +36,7 @@ PULLER = 0xC001CBF4
 SH_STORE = 0x08D36B3A
 SH_SLOT = 0x09D24DD8
 EFF = {"filter": 0, "crush": 1, "gate": 2, "echo": 3, "flanger": 4,
-       "pitch": 5, "roll": 6, "reverb": 7}
+       "pitch": 5, "roll": 6, "reverb": 7, "none": 0}
 # Same numbers as fx.c. Overridable so a short-ring build (FX_RING_BASE /
 # FX_RING_FRAMES in build.sh) can be gated without editing this file.
 ECHO_FRAMES = int(os.environ.get("FX_FRAMES", "6500"))
@@ -54,7 +54,17 @@ def fx_symbol():
     return {l.split()[2]: int(l.split()[0], 16) for l in out.splitlines() if len(l.split()) == 3}
 
 
+# KEY=n (2026-11-29): the combined key shift + Touch FX engine (fx.c built
+# with FX_KEY): depth is 5 bits at 9..5, the key is signed semitones in 4..0.
+# EFF=none = key only (no effect held).
+KEY = os.environ.get("KEY")
+
+
 def fx_word(eff, x, y, depth, on=1):
+    if KEY is not None:
+        return (0x80000000 | (on << 29) | ((eff & 7) << 26) |
+                ((x & 0xFF) << 18) | ((y & 0xFF) << 10) |
+                (((depth & 0xFF) >> 3) << 5) | (int(KEY) & 31))
     return (0x80000000 | (on << 29) | ((eff & 7) << 26) |
             ((x & 0xFF) << 18) | ((y & 0xFF) << 10) | ((depth & 0xFF) << 2))
 
@@ -164,7 +174,7 @@ def main():
         if mode == "fx":
             fx = install_dsp(d, blob)
             mem.w16(SH_STORE, 0x0009)
-            mem.w32(SH_SLOT, fx_word(EFF[eff], xv, yv, dv))
+            mem.w32(SH_SLOT, fx_word(EFF[eff], xv, yv, dv, on=0 if eff == "none" else 1))
         play(m, 0.3)
         c0 = d.bus.read(0x11837CCC, 4)
         words = play(m, secs)
@@ -347,6 +357,26 @@ def main():
               f"({hi/lo:.1f}x), peak {pk:.2f} Hz (want {rate:.2f}) -> "
               f"RESULT: {'PASS' if ok and sane else 'FAIL'}")
 
+    if eff == "none":
+        ok = True
+    if os.environ.get("SAVE"):
+        np.save(os.environ["SAVE"], f)
+    if KEY is not None and int(KEY):
+        # the output must be the reference (REF = a saved run with the same
+        # effect and key 0; default: the dry control) moved by KEY semitones
+        import math
+        ref = np.load(os.environ["REF"]) if os.environ.get("REF") else c
+        m_ = min(len(ref), len(f))
+        bc, bf = bands(ref[:m_]), bands(f[:m_])
+        idx = np.arange(len(bc))
+        moved = np.interp(idx - 6 * math.log2(2.0 ** (int(KEY) / 12.0)), idx, bc)
+        r_m = float(np.corrcoef(bf, moved)[0, 1])
+        r_0 = float(np.corrcoef(bf, bc)[0, 1])
+        okk = r_m > 0.8 and r_m > r_0
+        print(f"KEY {int(KEY):+d}: spectrum corr shifted {r_m:.3f} vs unshifted "
+              f"{r_0:.3f} -> {'PASS' if okk else 'FAIL'}")
+        ok = ok and okk
+        print(f"RESULT (key + {eff}): {'PASS' if ok and sane else 'FAIL'}")
     if not (ok and sane):
         sys.exit(1)                 # a printed FAIL is a real gate failure
 

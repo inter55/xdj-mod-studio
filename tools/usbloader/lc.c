@@ -371,6 +371,15 @@ struct ld_state {
     u32 why;          /* last rejection reason (W_*) */
     u32 bytes;        /* pack bytes consumed */
     u32 done;         /* 1 = a valid pack header was seen this boot */
+    /* appended 2026-12-02 (LINK entry, ld_link_c below); the 9 words above
+     * keep their offsets, so older probes still read them right */
+    u32 lcalls;       /* setter calls through the LINK hook (any state) */
+    u32 ltries;       /* state-2 USB/SD calls that reached the gates */
+    u32 lpl, ldev;    /* last state-2 call's player / device */
+    u32 lletter;      /* drive letter read from the mount table */
+    u32 lstatus;      /* LS_* */
+    u32 ltype;        /* device type of the opened handle (3 USB, 5 NFS) */
+    u32 lexits;       /* ld_link_c returns (== lcalls when none is running) */
 } ld_state = { 0x5453444C };
 
 static u8 chunk[CHUNK] __attribute__((aligned(32)));
@@ -411,18 +420,35 @@ static int usb_handle(void *h)
     return *(volatile u16 *)(DEVTAB + k * 12) == 3;
 }
 
+/* one pack load at a time: the stick mount (USB task) and a LINK mount
+ * (Tot_MainTASK) share the parser's state. Test-and-set with interrupts
+ * masked (no task switch in between). */
+static volatile u32 ld_busy;
+static int claim(void)
+{
+    u32 sr, m;
+    int ok = 0;
+    __asm__ volatile ("stc sr,%0" : "=r"(sr));
+    m = sr | 0xF0u;
+    __asm__ volatile ("ldc %0,sr" : : "r"(m));
+    if (!ld_busy) { ld_busy = 1; ok = 1; }
+    __asm__ volatile ("ldc %0,sr" : : "r"(sr));
+    return ok;
+}
+
 static void load(const u16 *path, const void *mode, void *ctx)
 {
     u16 p[sizeof PACKPATH / 2];
     u32 i;
     int hdr;
+    if (!claim()) return;                         /* a LINK load is running */
     for (i = 0; i < sizeof PACKPATH / 2; i++) p[i] = PACKPATH[i];
     if (path && path[0]) p[0] = path[0];          /* the caller's drive */
     ld_state.tries++;
     fh = STOCK_OPEN(p, mode, ctx);
-    if (!fh) { ld_state.status = ST_NOFILE; return; }
+    if (!fh) { ld_state.status = ST_NOFILE; ld_busy = 0; return; }
     if (!usb_handle(fh)) {
-        ld_state.status = ST_BADDEV; STOCK_CLOSE(fh, ctx); return;
+        ld_state.status = ST_BADDEV; STOCK_CLOSE(fh, ctx); ld_busy = 0; return;
     }
     cb = 0; cpos = clen = pos = 0; dead = 0;
     refill = stick_refill;
@@ -438,6 +464,7 @@ static void load(const u16 *path, const void *mode, void *ctx)
     } else {
         ld_state.status = ST_HEADER;  /* nothing written: retry next mount */
     }
+    ld_busy = 0;
 }
 
 void *ld_open(const u16 *path, const void *mode, void *ctx)
@@ -446,4 +473,99 @@ void *ld_open(const u16 *path, const void *mode, void *ctx)
     if (!ld_state.done) load(path, mode, ctx);
     return STOCK_OPEN(path, mode, ctx);
 }
+
+/* ---- LINK source (docs/LINK_STICK_LOADER.md, 2026-12-02) -----------------
+ * ldentry.S _ld_link sits on pool 0x08D7A24C: the mount-table state setter
+ * 0x08CF4876(pl, dev, state) that Tot_MainTASK's handler FUN_08D799FA calls
+ * (users 0x08D7A0E2 msg 0x3F2 state 1, 0x08D7A168 msg 0x138C state 2 = "the
+ * other player's USB/SD was mounted and its library read"). A local stick
+ * mount never comes through this pool (emulator: 0 hits, the setter's local
+ * callers are elsewhere). The wrapper calls the stock setter FIRST, then
+ * ld_link_c(pl, dev, state) on the private stack below, then returns the
+ * setter's result. Reads with the GENERIC fread 0x08DDFC96 + the firmware's
+ * own request block (what the LINK colour mod reads the peer's stick with,
+ * hardware-proven), which serves USB (type 3) and NFS (type 5) handles. */
+typedef int (*gread_t)(void *buf, int size, int count, void *h, u32 req);
+#define GEN_FREAD ((gread_t)0x08DDFC96u)
+#define FW_REQ    0xA80B84A0u
+#define TRACK_LEN 0x0BA3C050u            /* loaded track length, 0 = none */
+#define MTAB      0xA8BE6A8u             /* mount table (P2), +4 letter */
+
+enum { LS_IDLE, LS_NOFILE, LS_BADDEV, LS_HEADER, LS_DONE,
+       LS_TRACK, LS_ARGS, LS_LETTER, LS_BUSY, LS_SKIP };
+
+static const char MODE_R[4] = { 'r', 0, 0, 0 };
+
+static int dev_type(void *h)
+{
+    u32 a = (u32)h, f, k;
+    if (!a || (a & 3)) return -1;
+    f = *(volatile u32 *)a;
+    if (!f || (f & 3)) return -1;
+    k = (*(volatile u8 *)(f + 17) | 0x20) & 0xFF;
+    return *(volatile u16 *)(DEVTAB + k * 12);
+}
+
+static int link_refill(void)
+{
+    int got;
+    got = GEN_FREAD(chunk, 1, (int)CHUNK, fh, FW_REQ);
+    if (got <= 0 || got > (int)CHUNK) return 0;
+    cb = chunk; clen = (u32)got;
+    return got;
+}
+
+static void link_body(u32 pl, u32 dev, u32 st)
+{
+    u16 p[sizeof PACKPATH / 2];
+    u32 i, letter;
+    int hdr, t;
+    ld_state.lcalls++;
+    if (st != 2 || (dev != 3 && dev != 2)) return;
+    ld_state.ltries++;
+    ld_state.lpl = pl; ld_state.ldev = dev;
+    if (pl >= 0x45) { ld_state.lstatus = LS_ARGS; return; }
+    if (ld_state.done) { ld_state.lstatus = LS_SKIP; return; }
+    if (*(volatile u32 *)TRACK_LEN) { ld_state.lstatus = LS_TRACK; return; }
+    letter = *(volatile u8 *)(MTAB + pl * 0x3FCu + dev * 0xA4u + 4u);
+    ld_state.lletter = letter;
+    if (letter < 'A' || letter > 'Z') { ld_state.lstatus = LS_LETTER; return; }
+    if (!claim()) { ld_state.lstatus = LS_BUSY; return; }
+    for (i = 0; i < sizeof PACKPATH / 2; i++) p[i] = PACKPATH[i];
+    p[0] = (u16)letter;
+    ld_state.tries++;
+    fh = STOCK_OPEN(p, MODE_R, 0);
+    if (!fh) { ld_state.lstatus = LS_NOFILE; ld_busy = 0; return; }
+    t = dev_type(fh);
+    ld_state.ltype = (u32)t;
+    if (t != 3 && t != 5) {
+        ld_state.lstatus = LS_BADDEV; STOCK_CLOSE(fh, 0); fh = 0;
+        ld_busy = 0; return;
+    }
+    cb = 0; cpos = clen = pos = 0; dead = 0;
+    refill = link_refill;
+    ld_state.mask = parse(&hdr);
+    ld_state.bytes = pos;
+    ld_state.bad = lc_bad;
+    ld_state.why = lc_why;
+    STOCK_CLOSE(fh, 0);
+    fh = 0;
+    if (hdr) {
+        ld_state.done = 1;
+        ld_state.status = ST_DONE;
+        ld_state.lstatus = LS_DONE;
+    } else {
+        ld_state.lstatus = LS_HEADER;   /* nothing written: next mount */
+    }
+    ld_busy = 0;
+}
+
+void ld_link_c(u32 pl, u32 dev, u32 st)
+{
+    link_body(pl, dev, st);
+    ld_state.lexits++;
+}
+
+/* private stack for ld_link_c (Tot_MainTASK has 4 KB; NFS depth unknown) */
+u8 ld_lstack[8192] __attribute__((aligned(8)));
 #endif

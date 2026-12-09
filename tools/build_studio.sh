@@ -169,10 +169,11 @@ FX_PITCH=1 sh tools/touchfx/build.sh >/dev/null
 HCPAGE=$HCPAGE PMODE=$PMODE MSOFF=$MSOFF sh tools/hotcue8/build.sh >/dev/null   # again: reads touchfx symbols
 sh tools/hcpad/build.sh >/dev/null          # needs hotcue8 + touchfx symbols
 sh tools/usbloader/build.sh >/dev/null
+sh tools/titlekey/build.sh >/dev/null        # 1.4: title-bar key + double-tap MT
 for f in lighttext/lt.bin lighttext/lt.syms touchfx/tfx.bin touchfx/tfx.syms \
          hcpad/hp.bin hcpad/hp.syms hotcue8/hc.bin hotcue8/hc.syms \
          fx/ksh.bin fx/ksh.syms fx/fx.bin fx/fx.syms fx/ring.txt \
-         usbloader/ld.bin usbloader/ld.syms; do
+         usbloader/ld.bin usbloader/ld.syms titlekey/tk.bin titlekey/tk.syms; do
   [ -f "build/$f" ] || { echo "ERROR: build/$f missing"; exit 1; }
   mkdir -p "$REPO/build/$(dirname "$f")"
   cp "build/$f" "$REPO/build/$f"
@@ -214,6 +215,7 @@ stale build/keyshift/ks.bin            tools/keyshift_dsp/ks.c || _stale=1
 stale build/lighttext/lt.bin           tools/lighttext      || _stale=1
 stale build/touchfx/tfx.bin            tools/touchfx        || _stale=1
 stale build/hcpad/hp.bin              tools/hcpad          || _stale=1
+stale build/titlekey/tk.bin           tools/titlekey       || _stale=1
 # fx.bin is the DSP-side engine (tools/fx_dsp/build.sh, C6x toolchain),
 # not the SH panel built from tools/touchfx.
 stale build/fx/fx.bin                  tools/fx_dsp         || _stale=1

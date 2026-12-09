@@ -1,0 +1,174 @@
+#!/usr/bin/env python3
+"""touchfx_key_e2e.py -- EMULATOR ONLY, end to end on the REAL audio chip:
+live key shift and TOUCH FX together (1.4 combined engine, tools/fx_dsp/fx.c
+FX_KEY; tools/touchfx/tfx.c is the only writer of the word, the PERFORM
+KEY SHIFT tab only steps the key).
+
+    .venv/bin/python tools/touchfx_key_e2e.py [SNAP]
+
+SNAP (default cache/emu_fxkey_playing.pkl) = the real DSP playing a track
+with the COMBINED engine hot-installed the deck way:
+    KSH_DIR=build/fx KSH_PAYLOAD=fx.bin OUT=cache/emu_fxkey_installed.pkl \\
+      .venv/bin/python tools/keyshift_hot_emu.py
+    STICK=cache/stick7.img PUSHES=7 NOPLAY=1 \\
+      SAVE_PLAYING=cache/emu_fxkey_playing.pkl \\
+      .venv/bin/python tools/dsp_play_test.py cache/emu_fxkey_installed.pkl
+
+Three runs from the same snapshot (the emulator is deterministic enough
+that the same steps give the same music at the same moment):
+  ctl    PERFORM open, nothing else
+  key    KEY SHIFT tab, [>] twice (+2), TOUCH FX panel CLOSED
+  keyfx  as key, then open TOUCH FX and hold a finger low-left (FILTER)
+PASS = key is +2.0 semitones (+-0.25) above ctl with the play position
+advancing at ctl's rate; keyfx keeps the key bits in the mailbox word and
+its >4 kHz energy is < 30 % of key's; both channels alive; no DSP error.
+"""
+import os
+import sys
+import time
+sys.path[:0] = [".", "tools"]
+import numpy as np                       # noqa: E402
+from emu.machine import Machine          # noqa: E402
+from emu import panl                     # noqa: E402
+import perform_pads as PP                # noqa: E402
+import touchfx as TF                     # noqa: E402
+import fx_dsp_emu as F                   # noqa: E402
+import dsp_pitch_probe as P              # noqa: E402
+
+BD8 = 0x11837BD8
+POSW = 0x11837CCC
+CALL_NEW = 0x00ACEC10                    # engine branch at 0xC0008D64
+
+
+def scenario(snap, kind, secs):
+    t0 = time.time()
+    m = Machine.load(snap)
+    mem, c, d = m.mem, m.cpu, m.mem.dev.dspemu
+    assert d is not None, "snapshot has no real DSP"
+    info = {"engine": d.bus.read(0xC0008D64, 4) == CALL_NEW}
+
+    def run(n, frame=None):
+        mem.dev.panel_frame = frame or panl.build_frame()
+        c.run(limit=n)
+
+    F.mt_on(m)
+    info["mt"] = mem.r8(TF.MTW) == 1
+    PP.install(mem, PP.featbits(fxword=True))     # TOUCH FX owns the word
+    s = TF.install(mem)
+    mem.w16(TF.NOPSITE, 0x0009)
+
+    def v(name):
+        return mem.r32(s[name])
+
+    def last():
+        n = v("tfx_logn")
+        return mem.r32(s["tfx_log"] + 4 * ((n - 1) & 31)) if n else 0
+
+    def press(xy, n=4):
+        want = 1 << 31 | (xy[0] & 0x7FFF) << 16 | xy[1]
+        k = 0
+        for _ in range(300):
+            run(250_000, panl.build_frame(touch=xy))
+            if last() == want:
+                k += 1
+                if k >= n:
+                    return True
+        return False
+
+    def lift():
+        for _ in range(300):
+            run(250_000)
+            if v("tfx_logn") and not last() >> 31:
+                break
+        run(500_000)
+
+    def tap(xy):
+        r = press(xy)
+        lift()
+        return r
+
+    for _ in range(3):                             # PERFORM (native touch)
+        if mem.r32(PP.MODEW) == 7:
+            break
+        run(3_000_000, panl.build_frame(touch=(705, 37)))
+        run(8_000_000)
+    info["perform"] = mem.r32(PP.MODEW) == 7
+    hold = None
+    if kind in ("key", "keyfx"):
+        import vredirect as VR
+        mem.w32(VR.VTBL + 8, 0)                    # no version file loaded
+        kr = (PP.KSR[0] + PP.KSR[2] // 2, PP.KSR[1] + PP.KSR[3] // 2)
+        tap((16 + 46, PP.TAB_Y[2] + 7))            # KEY SHIFT tab
+        info["ks_tab"] = mem.r8(PP.PST + 2) == 2
+        tap(kr)
+        tap(kr)
+        run(6_000_000)
+        info["rtkey"] = mem.r8(PP.RTKEY)
+    if kind == "keyfx":
+        tap(TF.TAB)
+        info["panel"] = v("tfx_mode") == 1
+        hold = (TF.PAD[0] + 20, TF.PAD[3] - 30)
+        info["finger"] = press(hold)
+    # settle, then record from the same emulated moment in every run
+    run(40_000_000, panl.build_frame(touch=hold) if hold else None)
+    n0 = len(d.asp1.out)
+    p0 = d.bus.read(POSW, 4)
+    steps = int(secs * P.SH_STEPS_PER_S)
+    bd = set()
+    while steps > 0:
+        k = min(steps, 50_000_000)
+        run(k, panl.build_frame(touch=hold) if hold else None)
+        bd.add(d.bus.read(BD8, 4))
+        steps -= k
+    a = np.array(d.asp1.out[n0:], dtype=np.uint32).view(np.int32)
+    a = (a[: len(a) // 2 * 2].reshape(-1, 2) >> 16).astype(float)
+    info.update(
+        audio=a, pos=(d.bus.read(POSW, 4) - p0) & 0xFFFFFFFF, bd8=bd,
+        word=mem.r32(TF.KEYWORD), err=d.error,
+        rms=tuple(float(np.sqrt(np.mean(a[:, k] ** 2))) for k in (0, 1)))
+    print(f"[{kind}] {len(a) / P.FS:.2f}s out, play +{info['pos']} blocks, "
+          f"word {info['word']:#010x}, BD8 {sorted(hex(x) for x in bd)}, "
+          f"rms L/R {info['rms'][0]:.0f}/{info['rms'][1]:.0f} "
+          f"[{time.time() - t0:.0f}s]", flush=True)
+    return info
+
+
+def main():
+    snap = sys.argv[1] if len(sys.argv) > 1 else "cache/emu_fxkey_playing.pkl"
+    secs = float(os.environ.get("SECS", "2.5"))
+    r = {k: scenario(snap, k, secs) for k in ("ctl", "key", "keyfx")}
+    ok = True
+
+    def chk(label, good):
+        nonlocal ok
+        print(("  ok   " if good else "CHECK FAIL: ") + label, flush=True)
+        ok &= bool(good)
+
+    c, k, kf = r["ctl"], r["key"], r["keyfx"]
+    chk("combined engine live in the DSP", c["engine"])
+    chk("MASTER TEMPO on, PERFORM open", all(x["mt"] and x["perform"] for x in r.values()))
+    chk(f"KEY SHIFT tab stepped the key to +2 ({k.get('rtkey')})",
+        k.get("ks_tab") and k.get("rtkey") == 2)
+    chk(f"key-only word {k['word']:#x} == 0x80000002", k["word"] == 0x80000002)
+    chk("mailbox carried the key word", 0x80000002 in k["bd8"])
+    sh = P.pitch_shift(k["audio"].mean(1), c["audio"].mean(1))
+    chk(f"key: pitch {sh:+.2f} st vs control (want +2.00)", abs(sh - 2.0) <= 0.25)
+    chk(f"key: tempo kept, play position +{k['pos']} vs +{c['pos']}",
+        abs(k["pos"] - c["pos"]) <= max(2, c["pos"] * 0.03))
+    chk("keyfx: panel open + finger on the pad", kf.get("panel") and kf.get("finger"))
+    wf = kf["word"]
+    chk(f"keyfx: word {wf:#x} = effect on + key +2",
+        wf >> 31 and (wf >> 29) & 1 and (wf & 31) == 2)
+    hk, hf = F.hi_ratio(k["audio"].mean(1)), F.hi_ratio(kf["audio"].mean(1))
+    chk(f"keyfx: filter audible, >4k {hf / hk * 100:.0f}% of key-only (< 30%)",
+        hf < 0.30 * hk)
+    chk(f"keyfx: tempo kept, play position +{kf['pos']} vs +{c['pos']}",
+        abs(kf["pos"] - c["pos"]) <= max(2, c["pos"] * 0.03))
+    chk("both channels alive", min(min(x["rms"]) for x in r.values()) > 50)
+    chk("DSP no error", all(x["err"] is None for x in r.values()))
+    print("RESULT:", "PASS" if ok else "FAIL")
+    return ok
+
+
+if __name__ == "__main__":
+    sys.exit(0 if main() else 1)

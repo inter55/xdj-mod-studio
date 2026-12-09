@@ -60,7 +60,7 @@ BUILDS = {"clean": "-DSM_AHEAD=340u", "stock": "-DSM_AHEAD=0u",
 def build():
     import perform_pads as PP
     env = dict(os.environ, PMASK=hex(PP.PMASK))
-    # 2026-11-29 deck (FAMP864580YY): media20 = instant most taps, <=1 s at
+    # 2026-11-29 deck (<deck serial>): media20 = instant most taps, <=1 s at
     # worst, 1 overtaken in 12 taps, 5.5 ms/block -- user: "the best we can
     # do". clean (1.2, ~5 s) stays available as STEMS_BUILD=clean.
     which = os.environ.get("STEMS_BUILD", "media20")

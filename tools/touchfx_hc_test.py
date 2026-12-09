@@ -49,7 +49,7 @@ def main():
     tx = PP.TAB_X + PP.TAB_W // 2
     tap(tx, PP.TAB_Y[0] + PP.TAB_H // 2)             # HOT CUE tab: next page (D-F)
     page = mem.r8(PP.HCPAGE)
-    ty = 264 + 7 if mem.r8(PP.FEATB) & 1 else 297 + 6  # tfx.c TAB_Y
+    ty = 262 + 7 if mem.r8(PP.FEATB) & 1 else 292 + 7  # tfx.c TAB_Y
     tap(16 + 46, ty)                                 # TOUCH FX tab
     open_ = mem.r32(s["tfx_mode"])
     draws0 = mem.r32(hs["hc_draws"])

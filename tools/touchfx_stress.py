@@ -154,7 +154,7 @@ def main():
             k += 1
         # DEPTH drag (one change per frame) and FX ON twice
         for j in range(12):
-            press((TF.RX + 10 + 20 * j, TF.DEP_Y + 5), n=1)
+            press((TF.DF_X + TF.DF_W // 2, TF.DF_Y1 - 10 - 8 * j), n=1)   # depth fader
         lift()
         for _ in range(2):
             press((TF.RX + 30, TF.BTN_Y + 10), n=1)

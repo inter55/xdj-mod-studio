@@ -1,0 +1,15 @@
+097296f8 B _end
+09729688 B _tk_calls
+097296d4 B _tk_draws
+097296e8 B _tk_dt
+09728c00 T _tk_entry
+097296ec B _tk_fwd
+09728d68 T _tk_hook
+097296d0 B _tk_last
+09729684 D _tk_mode
+0972968c B _tk_nseen
+09729680 D _tk_prev
+0972967c D _tk_prev_touch
+09729690 B _tk_seen
+09728c80 T _tk_touch
+09728c2c T _tk_touch_entry

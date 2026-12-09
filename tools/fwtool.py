@@ -136,6 +136,8 @@ class Section:
 
 def parse(path):
     raw = open(path, 'rb').read()
+    if raw.startswith(b'XDJ-700     MAIN'):      # XDJ700M.UPD: MAIN section alone
+        return raw, [Section(raw)]
     e1 = raw.index(b'\r\n') + 2
     e2 = raw.index(b'\r\n', e1) + 2
     lens = [int(raw[:e1 - 2]), int(raw[e1:e2 - 2])]

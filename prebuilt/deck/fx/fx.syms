@@ -1,4 +1,6 @@
 c005fe70 R FX
-c005fa80 t frame.constprop.0
+c005fe00 T __c6xabi_pop_rts
+c005fde0 T __c6xabi_push_rts
+c005fa20 t frame.constprop.0
 c005f4c0 T fx_pull
 c005fe40 r pktab

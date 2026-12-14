@@ -1,7 +1,45 @@
+# XDJ Mod Studio v2.0.1
+
+Fixes for the new screens in 2.0. Thanks to the first person who tried the
+CDJ-3000 look and wrote in.
+
+## Fixed
+
+- **INFO and MENU on the PERFORM screen.** They did nothing, or left a broken
+  pop-up with the old waveform drawn over it that BROWSE got stuck on. PERFORM
+  now closes first and the page opens as it should. Holding MENU opens UTILITY
+  from there too.
+- **The loop is marked on the waveform again**, in orange like on the deck's own
+  screen, on the player and on PERFORM. It follows 1/2X, 2X and LOOP IN / OUT.
+- **The two CALL pads in BEAT LOOP say 1/2X and 2X while a loop plays**, because
+  that is what they do then.
+- **Make stems works on libraries that were exported more than once.** rekordbox
+  leaves old copies of a track's entry in the library file, and Make stems
+  stopped with "4 copies of ... in export.pdb (expected 1)". It now changes only
+  the entry that is in use. Nothing on the stick was harmed by the old error.
+- **Make stems checks the free space first.** A stems file is about 53 MB per
+  minute of music. A full stick used to fail at the very end, without saying why.
+- **Mac: the app finds its own updates again.** It was looking for an old file
+  name.
+
+## How to update
+
+- **Cable:** switch the deck off and on, then install again.
+- **USB stick:** make a new mods file with 2.0.1 and put it on the stick, then
+  switch the deck off and on. No new flash needed.
+- If you only use Classic, nothing on the deck changed.
+
+## Not checked on a real deck
+
+The screen fixes were checked in the emulator with all seven looks, not on a
+real deck yet. The stems fix was checked on a copy of a real library.
+
+---
+
 # XDJ Mod Studio v2.0
 
 **If you use 1.4, please update.** 1.4 can freeze the deck. 2.0 has that fix
-and all the others listed under 1.4.1 below.
+and all the others listed below.
 
 ## New
 
@@ -38,11 +76,7 @@ and all the others listed under 1.4.1 below.
 
 ---
 
-# XDJ Mod Studio v1.4.1
-
-**If you use 1.4, please update.** 1.4 can freeze the deck, and this fixes it.
-
-## Fixed
+## Fixed since 1.4
 
 - **The deck froze in 1.4**: when a USB stick was inserted after a cable
   install, or after a while of playing (sometimes ending in the emergency
@@ -50,7 +84,7 @@ and all the others listed under 1.4.1 below.
   folder cache. The deck wipes that memory every time a stick goes in, and
   fills it up as you open more folders. It now sits with the other mods, and
   the installer refuses that memory from now on. Reproduced in the emulator
-  with 1.4 and gone with 1.4.1. If you turned key shift and TOUCH FX off,
+  with 1.4 and gone with 2.0. If you turned key shift and TOUCH FX off,
   you never had the problem.
 - **Big album covers froze the deck** (older versions too, not only 1.4).
   Just highlighting a file that was never exported from rekordbox, with a
@@ -73,7 +107,7 @@ and all the others listed under 1.4.1 below.
 ## How to update
 
 - **Cable:** switch the deck off and on, then install again.
-- **USB stick:** make a new mods file with 1.4.1 and put it on the stick, then
+- **USB stick:** make a new mods file with 2.0 and put it on the stick, then
   switch the deck off and on. No new flash needed.
 - **One stick for two linked decks:** the deck without the stick needs a
   loader update built with 1.4 or newer, flashed once. A new mods file alone

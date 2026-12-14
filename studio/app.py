@@ -96,7 +96,7 @@ UIHTML = os.path.join(BUNDLE, "studio", "ui.html") if FROZEN else os.path.join(H
 
 APP_SUPPORT = app_support_dir()
 # the app's own release number (GitHub release tag v<APP_VERSION>)
-APP_VERSION = "2.0"
+APP_VERSION = "2.0.1"
 RELEASES_API = "https://api.github.com/repos/inter55/xdj-mod-studio/releases/latest"
 RELEASES_PAGE = "https://github.com/inter55/xdj-mod-studio/releases/latest"
 SETTINGS = os.path.join(APP_SUPPORT, "studio.json")
@@ -721,6 +721,20 @@ def drop_id3_chunk(path):
     return False
 
 
+def stems_bytes(audio):
+    """size of the STEMS file of a track: the mix + 4 stems, 16-bit stereo
+    44.1 / 48 kHz; 0 = could not tell"""
+    try:
+        r = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "a:0", "-show_entries",
+                            "format=duration:stream=sample_rate", "-of", "json", audio],
+                           capture_output=True, text=True, timeout=30)
+        j = json.loads(r.stdout)
+        rate = int(j["streams"][0]["sample_rate"])
+        return int(float(j["format"]["duration"]) * (44100 if rate == 44100 else 48000) * 4 * 5)
+    except Exception:
+        return 0
+
+
 def j_stems(log, prog, audio, keys=(), quality="opus", replace=True):
     if not demucs_ok():
         raise RuntimeError("Demucs is not installed (Settings > Stem separation)")
@@ -729,6 +743,16 @@ def j_stems(log, prog, audio, keys=(), quality="opus", replace=True):
         raise RuntimeError(f"{' and '.join(miss)} not found -- Make stems needs them. "
                            "Mac: brew install ffmpeg (it includes ffprobe); "
                            "Windows: winget install ffmpeg. Then try again.")
+    need = stems_bytes(audio)     # a full stick used to fail at the very end
+    try:
+        free = shutil.disk_usage(os.path.dirname(audio)).free
+    except OSError:
+        free = None
+    if need and free is not None and free < need + 20e6:
+        raise RuntimeError(
+            f"not enough space: this stems file needs about {need / 1e6:.0f} MB next to the "
+            f"original and {free / 1e6:.0f} MB is free. Make room on the stick (a stems file is "
+            "about 53 MB per minute of music), then try again.")
     import re
     with tempfile.TemporaryDirectory() as td:
         log("separating with Demucs (htdemucs) -- a few minutes per track")
@@ -1634,7 +1658,7 @@ def update_check(force=False):
         with urllib.request.urlopen(req, timeout=8) as r:
             rel = json.load(r)
         tag = rel.get("tag_name", "")
-        want = "Windows" if sys.platform == "win32" else "XDJ-Mod-Studio.zip"
+        want = "Windows" if sys.platform == "win32" else "macOS"
         asset = next((a for a in rel.get("assets", [])
                       if want.lower() in a.get("name", "").lower()), None)
         res.update(latest=tag.lstrip("v"), name=rel.get("name") or tag,

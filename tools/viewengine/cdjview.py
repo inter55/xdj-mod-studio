@@ -239,13 +239,17 @@ def _panel(R, sk, ty0, ty1, py0, py1):
 
     def arrow(left):
         def f(dd, q, st):
+            if st == 2:                     # a loop is playing: the deck halves / doubles it
+                face(dd, q, 0)
+                mid(dd, q, "1/2X" if left else "2X", 17)
+                return
             face(dd, q, st)
             c = INK if st else WHITE
             mid(dd, q, "CALL", 13, c, dy=-12)
             _tri(dd, (q[0] + 8, (q[1] + q[3]) / 2, q[2] - 8, q[3] - 6), left, c)
         return f
-    item(2, K_STOCK, 10, (666, py0, 727, py1), (642, 154, 70, 53), arrow(True))
-    item(2, K_STOCK, 11, (733, py0, 794, py1), (712, 154, 70, 53), arrow(False))
+    item(2, K_STOCK, 10, (666, py0, 727, py1), (642, 154, 70, 53), arrow(True), 3)
+    item(2, K_STOCK, 11, (733, py0, 794, py1), (712, 154, 70, 53), arrow(False), 3)
 
     # 3 BEAT JUMP: back / forward pairs, the page (1-2-4 / 4-8-16 / 16-32-64)
     def jump(fwd):

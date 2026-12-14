@@ -204,21 +204,39 @@ def _ol_update(path, content_id, p, info):
         raise
 
 
-def _patch_string(buf, old, new):
-    """Replace one DeviceSQL string with another of the SAME byte length.
+def _track_row(buf, track_id):
+    """File offset of the track's live row in export.pdb."""
+    from rekordbox_pdb.pdb import Database, TableType
+    db = Database(bytes(buf))
+    at = [loc for t, loc in zip(db.tracks, db.row_locations(TableType.TRACKS))
+          if t.id == track_id]
+    if len(at) != 1:
+        raise Refuse("%d live rows for track %d in export.pdb (expected 1)"
+                     % (len(at), track_id))
+    return at[0]
+
+
+def _patch_string(buf, track_id, name, old, new):
+    """Replace one string of a track's live row, SAME byte length only.
 
     Same length means the row never moves: no heap rewrite, no page
     bookkeeping, exactly what rekordbox's own in-place patches look like.
+
+    The string is found through the row itself, never by searching the file:
+    every time rekordbox updates a track it leaves the old row behind as dead
+    bytes, so a library that was exported a few times holds several copies.
     """
     from rekordbox_pdb.edit import encode_string
+    from rekordbox_pdb.pdb import TRACK_STRING_NAMES, _TRACK_FIXED
     a, b = encode_string(old), encode_string(new)
     if len(a) != len(b):
         raise Refuse("string length would change (%r -> %r): refusing"
                          % (old, new))
-    n = bytes(buf).count(a)
-    if n != 1:
-        raise Refuse("%d copies of %r in export.pdb (expected 1)" % (n, old))
-    i = bytes(buf).find(a)
+    row = _track_row(buf, track_id)
+    slot = TRACK_STRING_NAMES.index(name)
+    i = row + struct.unpack_from("<H", buf, row + _TRACK_FIXED.size + 2 * slot)[0]
+    if bytes(buf[i:i + len(a)]) != a:
+        raise Refuse("track %d: %s in export.pdb is not %r" % (track_id, name, old))
     buf[i:i + len(a)] = b
     return i
 
@@ -360,18 +378,18 @@ def apply(stick, rel, stems_dir=None, yes=False, allow_onelibrary=False):
 
         old_anlz = p["old_dir"] + "/ANLZ0000.DAT"
         new_anlz = p["new_dir"] + "/ANLZ0000.DAT"
-        _patch_string(buf, p["rel"], p["new_rel"])
-        _patch_string(buf, old_anlz, new_anlz)
-        from rekordbox_pdb.pdb import Database, TableType as TT
-        db_now = Database(bytes(buf))
-        locs = dict(zip([t.id for t in db_now.tracks],
-                        db_now.row_locations(TT.TRACKS)))
-        off = locs[p["track_id"]] + FILE_TYPE_OFFSET
+        _patch_string(buf, p["track_id"], "file_path", p["rel"], p["new_rel"])
+        _patch_string(buf, p["track_id"], "analyze_path", old_anlz, new_anlz)
+        off = _track_row(buf, p["track_id"]) + FILE_TYPE_OFFSET
         want_type = _file_type(p["new_rel"])
         if buf[off] == want_type:
             print("  track row already says the right file type")
         else:
             buf[off] = want_type
+        from rekordbox_pdb.pdb import Database
+        row = _find_track(Database(bytes(buf)), p["new_rel"])
+        if row.id != p["track_id"] or row.analyze_path != new_anlz:
+            raise Refuse("export.pdb did not read back as written")
         with open(p["pdb"] + ".tmp", "wb") as f:
             f.write(buf)
         os.replace(p["pdb"] + ".tmp", p["pdb"])

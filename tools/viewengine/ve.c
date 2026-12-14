@@ -1381,6 +1381,12 @@ static int beat_in(u32 i0, u32 i1)          /* 0 none, 1 beat, 2 bar */
     return R32(UNCACHED(BEATTAB + 8 * lo + 4)) == 1 ? 2 : 1;
 }
 
+/* the loop on the big waveform (orange, as on the deck's own screen): the
+ * display's loop record {flags: 8 = a loop is playing, in, out}, 1/150 s;
+ * it follows beat loops, 1/2X, 2X, LOOP IN / OUT and RELOOP/EXIT */
+#define LOOPREC 0x0BA6D0E4u
+static int lp_a, lp_b;                       /* ring columns [a, b), a == b: none */
+
 static void col_draw(int a, int play)
 {
     int vw = wv_w(), vh = wv_h();
@@ -1449,7 +1455,7 @@ static void col_draw(int a, int play)
         if (mono == 1) { int mx = dh[0] > dh[1] ? dh[0] : dh[1]; if (dh[2] > mx) mx = dh[2]; dh[0] = dh[2] = -1; dh[1] = mx; }
     }
     int played = a < play;
-    u16 bg = pal[0];
+    u16 bg = a >= lp_a && a < lp_b ? ((pal[0] >> 5 & 63) > 34 ? 0xFE56u : 0x9AA0u) : pal[0];
     u16 cl = played ? pal[4] : pal[1], cm = played ? pal[5] : pal[2], ch = played ? pal[6] : pal[3];
     int head = a == play || a == play - 1, glow = a == play - 2 || a == play + 1;
     for (int dy = 0; dy <= cy; dy++) {
@@ -1485,6 +1491,12 @@ static void ring_update(const now_t *n)
     u32 cur = n->wpos_ms * 3u / 20u;
     int play = (int)((cur << 8) / ppx);
     int a0 = play - (int)R16(WB(8));
+    int la = 0, lb = 0, oa = lp_a, ob = lp_b;
+    if (R32(UNCACHED(LOOPREC)) & 8u) {
+        u32 in = R32(UNCACHED(LOOPREC + 4u)), out = R32(UNCACHED(LOOPREC + 8u));
+        if (in < out && out < 0x400000u) { la = (int)((in << 8) / ppx); lb = (int)((out << 8) / ppx); }
+    }
+    lp_a = la; lp_b = lb;
     if (!rg_valid || rg_ver != ve_trk_ver || a0 - rg_a0 >= vw || rg_a0 - a0 >= vw) {
         for (int a = a0; a < a0 + vw; a++) col_draw(a, play);
         rg_valid = 1; rg_ver = ve_trk_ver; ve_ringfull++;
@@ -1495,6 +1507,9 @@ static void ring_update(const now_t *n)
         if (lo < a0) lo = a0;
         if (hi > a0 + vw) hi = a0 + vw;
         for (int a = lo; a < hi; a++) col_draw(a, play);
+        if (la != oa || lb != ob)                    /* loop set / changed / left: those columns again */
+            for (int a = a0; a < a0 + vw; a++)
+                if ((a >= oa && a < ob) != (a >= la && a < lb)) col_draw(a, play);
     }
     rg_a0 = a0; rg_play = play;
 }
@@ -2279,6 +2294,8 @@ static u32 it_state(u32 i, const it_t *t)       /* 0 normal 1 on 2 alternative 3
     case K_STOCK:
         if (held) return 1;
         if (t->idx == REC_CTL && R8(HCPAGE)) return R32(HC_RECARM) != 0;
+        /* the CALL pads are 1/2X and 2X while a loop plays */
+        if ((t->idx == 10 || t->idx == 11) && (R32(UNCACHED(LOOPREC)) & 8u)) return 2;
         return t->idx < MAXCTL ? ctl_lit[t->idx] : 0;
     case K_STEM:
         if (!R8(STEMSOK)) return 2;
@@ -2380,6 +2397,31 @@ static int part(int v, int a, int len, int to)      /* 0..to along a design edge
 }
 
 /* 0 = chain as is, 1 = consumed, 2 = chain with ve_fwd */
+/* key table byte + bit of touch zones 0..7 (their stock handlers) */
+static const u8 NAVK[8][2] = {{103, 8}, {103, 4}, {103, 2}, {103, 1}, {102, 8}, {102, 16}, {103, 128}, {103, 64}};
+static void nav_key(int z) { R8(pv_keys + NAVK[z][0]) = (u8)(R8(pv_keys + NAVK[z][0]) | NAVK[z][1]); }
+
+/* INFO / MENU from PERFORM: the stock PERFORM screen has no top bar, and
+ * these two keys open a pop-up there that the deck cannot draw (its waveform
+ * strip stays on top) or do nothing. So leave PERFORM first (its own key),
+ * then press the key on the player screen, for as long as the finger is
+ * down (held MENU = UTILITY, held INFO = LINK INFO). */
+static int nx_key, nx_n, nx_t, nx_out;
+u32 ve_navx;
+static void nav_exit(int down)
+{
+    if (!nx_key) return;
+    if (!nx_out && R32(MODEW) == 7u) {
+        nav_key(4);
+        if (++nx_t > 900) nx_key = 0;                   /* never left: give up */
+        return;
+    }
+    if (!nx_out) { nx_out = 1; nx_n = 0; }
+    if (++nx_n < 8) return;                             /* PERFORM key up first */
+    nav_key(nx_key);
+    if (nx_n >= 16 && !down) nx_key = 0;
+}
+
 static int perf_touch(int down, int fresh, int x, int y)
 {
     if (!down) {
@@ -2396,7 +2438,11 @@ static int perf_touch(int down, int fresh, int x, int y)
             if (c->zone > 40 || (c->pad & 1) || !inbox(x, y, c->dx, c->dy, c->dw, c->dh)) continue;
             /* the stock hit tester ignores BROWSE..MENU and the source buttons
              * while PERFORM is open: press their keys ourselves */
-            if (c->zone < 8 && c->zone != 4) { pv_m = PV_NAV; pv_nav = c->zone; break; }
+            if (c->zone < 8 && c->zone != 4) {
+                pv_m = PV_NAV; pv_nav = c->zone;
+                if (c->zone == 2 || c->zone == 3) { nx_key = c->zone; nx_out = nx_n = nx_t = 0; ve_navx++; }
+                break;
+            }
             pv_m = PV_PASS;
             return 0;
         }
@@ -2439,11 +2485,7 @@ static int perf_touch(int down, int fresh, int x, int y)
         }
     }
     if (pv_m == PV_NAV) {
-        if (R32(MODEW) == 7u) {
-            /* key table byte + bit of touch zones 0..7 (their stock handlers) */
-            static const u8 K[8][2] = {{103, 8}, {103, 4}, {103, 2}, {103, 1}, {102, 8}, {102, 16}, {103, 128}, {103, 64}};
-            R8(pv_keys + K[pv_nav][0]) = (u8)(R8(pv_keys + K[pv_nav][0]) | K[pv_nav][1]);
-        }
+        if (R32(MODEW) == 7u && pv_nav != 2 && pv_nav != 3) nav_key(pv_nav);
         return 1;
     }
     if (pv_m == PV_MAP) {
@@ -2758,6 +2800,7 @@ int ve_touch_c(int down, int x, int y, u32 keys)
         if (++ve_loopx > 4) ve_loopx = 0;
     }
     if (x <= 0 && y <= 0) down = 0;             /* MASTER TEMPO / SYNC / MASTER keys, no finger */
+    nav_exit(down);
     fresh = down && !t_prev;
     t_prev = down != 0;
     if (pv_m >= PV_EAT) return perf_touch(down, 0, x, y);   /* held since the press */
@@ -2778,6 +2821,7 @@ int ve_touch_c(int down, int x, int y, u32 keys)
                     const ctl_t *c = ctl(i);        /* PERFORM: source buttons need their handler run */
                     if ((c->pad & 1) && c->zone < 8 && inbox(x, y, c->dx, c->dy, c->dw, c->dh)) {
                         pv_m = PV_NAV; pv_nav = c->zone;
+                        if (R32(MODEW) == 7u && (c->zone == 2 || c->zone == 3)) { nx_key = c->zone; nx_out = nx_n = nx_t = 0; ve_navx++; }
                         return 1;
                     }
                 }

@@ -80,7 +80,7 @@ a { color: var(--acc); }
 header { position: sticky; top: 0; z-index: 9; background: #090a0ce6; backdrop-filter: blur(12px); border-bottom: 1px solid #ffffff0d; }
 header .wrap { display: flex; align-items: center; gap: 26px; height: 62px; }
 .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; color: var(--text); text-decoration: none; margin-right: auto; }
-header nav { display: flex; gap: 24px; } header nav a { color: var(--dim); text-decoration: none; font-size: 15px; } header nav a:hover { color: var(--text); }
+.brand, header nav a { white-space: nowrap; } header nav { display: flex; gap: 24px; } header nav a { color: var(--dim); text-decoration: none; font-size: 15px; } header nav a:hover { color: var(--text); }
 .btn { display: inline-flex; align-items: center; justify-content: center; min-height: 46px; padding: 0 22px; border-radius: 12px; border: 1px solid var(--line); background: var(--card); color: var(--text); font: 600 16px Figtree, sans-serif; text-decoration: none; cursor: pointer; }
 .btn:hover { border-color: #3a3f4a; } .btn.primary { background: #3f7df0; border-color: #3f7df0; color: #fff; } .btn.primary:hover { background: #5489f2; } .btn.sm { min-height: 38px; padding: 0 16px; font-size: 15px; }
 :focus-visible { outline: 2px solid var(--acc); outline-offset: 3px; }
@@ -113,15 +113,15 @@ ul.plain { list-style: none; padding: 0; margin: 24px 0 0; } ul.plain li { paddi
 ol.steps { counter-reset: s; list-style: none; padding: 0; margin: 40px 0 0; display: grid; grid-template-columns: repeat(4, 1fr); gap: 24px; } ol.steps li { counter-increment: s; color: var(--dim); font-size: 16px; } ol.steps li::before { content: counter(s); display: block; color: var(--acc); font-weight: 700; font-size: 26px; margin-bottom: 8px; } ol.steps b { display: block; color: var(--text); font-size: 18px; margin-bottom: 4px; }
 .faq { max-width: 780px; margin-top: 34px; } details { border-top: 1px solid var(--line); } details:last-child { border-bottom: 1px solid var(--line); } summary { cursor: pointer; padding: 18px 0; font-weight: 600; font-size: 18px; } details p { color: var(--dim); margin: 0 0 20px; }
 footer { margin-top: 110px; border-top: 1px solid var(--line); padding: 34px 0 56px; color: var(--faint); font-size: 14.5px; } footer p { margin: 0 0 10px; max-width: 86ch; }
-@media (max-width: 860px) { header nav { display: none; } .split, .feat, .ways, .pair { grid-template-columns: 1fr; } .split { gap: 32px; } ol.steps { grid-template-columns: 1fr 1fr; } section { padding-top: 76px; } .hero { padding-top: 52px; } .bezel { border-radius: 14px; padding: 8px; } .hero .bezel #h2 { inset: 8px; width: calc(100% - 16px); height: calc(100% - 16px); } }
-@media (max-width: 480px) { ol.steps { grid-template-columns: 1fr; } .wrap { padding: 0 18px; } .lookbar { flex-wrap: nowrap; overflow-x: auto; margin-right: -18px; padding: 3px 18px 8px 3px; } .chip { flex: none; } .cta .btn { width: 100%; } }
+@media (max-width: 860px) { header nav a:not(.keep) { display: none; } header .wrap { gap: 16px; } .split, .feat, .ways, .pair { grid-template-columns: 1fr; } .split { gap: 32px; } ol.steps { grid-template-columns: 1fr 1fr; } section { padding-top: 76px; } .hero { padding-top: 52px; } .bezel { border-radius: 14px; padding: 8px; } .hero .bezel #h2 { inset: 8px; width: calc(100% - 16px); height: calc(100% - 16px); } }
+@media (max-width: 480px) { header .btn { display: none; } ol.steps { grid-template-columns: 1fr; } .wrap { padding: 0 18px; } .lookbar { flex-wrap: nowrap; overflow-x: auto; margin-right: -18px; padding: 3px 18px 8px 3px; } .chip { flex: none; } .cta .btn { width: 100%; } }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; scroll-behavior: auto !important; } }
 </style>
 </head>
 <body>
 <header><div class="wrap">
   <a class="brand" href="#top"><svg width="26" height="26" viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="29" fill="none" stroke="#5b95ff" stroke-width="5"/><circle cx="32" cy="32" r="17" fill="none" stroke="#f1f2f5" stroke-opacity=".35" stroke-width="3"/><circle cx="32" cy="32" r="5" fill="#f1f2f5"/><rect x="29.5" y="1" width="5" height="13" rx="2.5" fill="#5b95ff"/></svg>XDJ Mod Studio</a>
-  <nav><a href="#looks">Looks</a><a href="#builder">Builder</a><a href="#mods">Mods</a><a href="#install">Install</a><a href="#faq">Questions</a><a href="https://github.com/inter55/xdj-mod-studio">GitHub</a></nav>
+  <nav><a href="#looks">Looks</a><a href="#builder">Builder</a><a href="#mods">Mods</a><a href="#install">Install</a><a class="keep" href="patcher/">Web patcher</a><a href="#faq">Questions</a><a href="https://github.com/inter55/xdj-mod-studio">GitHub</a></nav>
   <a class="btn primary sm" href="https://github.com/inter55/xdj-mod-studio/releases">Download</a>
 </div></header>
 

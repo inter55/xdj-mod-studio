@@ -91,7 +91,7 @@ def own_art():
     """-> ([(addr, bytes)] pad blobs, [(addr, n_px)] extra regions)"""
     import perform_pads as PP
     blobs = PP.blobs()
-    regs = [(PP.PADART, PP.PADART_DATA.size)]
+    regs = [(PP.PADART, PP.pad_art().size)]
     want = {getattr(PP, n) for n in OWN_COLOURS}
     for base, b in blobs:
         if base in (PP.PADART,) or base >= PP.FONTP:

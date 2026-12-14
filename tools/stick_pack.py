@@ -31,6 +31,8 @@ import tempfile
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path[:0] = [os.path.join(ROOT, "tools")]
+import artguard
+import fastload  # noqa: E402
 import lzss_boot as L  # noqa: E402
 
 MAGIC = b"XDJP001\x00"
@@ -151,7 +153,35 @@ def in_band(a, n):
     return any(lo <= a and a + n <= hi for lo, hi in BANDS)
 
 
+GAP = 32
+
+
+def squeeze(rs):
+    """Fewer, longer runs: the installers skip words that are zero already, so
+    one module arrives as hundreds of pieces with small holes. Two pieces that
+    follow each other, both into empty caves, become one when the hole is at
+    most GAP bytes and nothing wrote into it before: writing zeros over zeros.
+    (2026-12-13: every mod + a new look = 1293 runs, the loader on people's
+    decks takes 1200.) The loader's F_ZERO check then covers the hole too."""
+    cave = lambda r: r[0] != "call" and r[1] is not None and not any(r[1]) and in_band(r[0], len(r[2]))  # noqa: E731
+    out, seen = [], set()
+    for r in rs:
+        if out and cave(r) and cave(out[-1]):
+            a, old, new = out[-1]
+            end = a + len(new)
+            g = r[0] - end
+            if 0 < g <= GAP and in_band(a, g + len(new) + len(r[2])) and not any(x in seen for x in range(end, r[0])):
+                seen.update(range(r[0], r[0] + len(r[2])))
+                out[-1] = (a, old + bytes(g) + r[1], new + bytes(g) + r[2])
+                continue
+        out.append(r)
+        if r[0] != "call":
+            seen.update(range(r[0], r[0] + len(r[2])))
+    return out
+
+
 def build(rs):
+    rs = squeeze(rs)
     if len(rs) > MAXE:
         raise SystemExit(f"{len(rs)} runs: more than the loader's {MAXE}")
     ents, bodies = [], b""
@@ -163,11 +193,14 @@ def build(rs):
         a, old, new = r
         if LOADER[0] < a + len(new) and a < LOADER[1]:
             raise SystemExit(f"run {a:#x} overlaps the loader")
+        fastload.check_home(a, len(new))
         for hw in LOADER_HOOKS:          # the loader's own pool words
             if a < hw + 4 and hw < a + len(new):
                 raise SystemExit(f"run {a:#x} overlaps the loader hook {hw:#x}")
         fl, oc = 0, 0
-        if old is not None:
+        if any(x[0] <= a < x[0] + 2 for x in artguard.SITES) and len(new) <= 4:
+            pass          # cover guard: already in a loader flashed since 1.4.1
+        elif old is not None:
             if in_band(a, len(new)) and not any(old):
                 fl = F_ZERO
             else:
@@ -250,7 +283,7 @@ def main(argv):
         log = rest[0]
     else:
         log = os.path.join(tempfile.mkdtemp(), "writes.bin")
-        env = dict(os.environ, MOCK_WRITE_LOG=log, XDJ_DECK_SOUND="0",
+        env = dict(os.environ, MOCK_WRITE_LOG=log, XDJ_DECK_SOUND="0", XDJ_NO_CLOCK="1",
                    MOCK_CKPT=os.environ.get("MOCK_CKPT", os.path.join(
                        ROOT, "cache", "emu_dsp_mounted6.pkl")),
                    MOCK_RSLICE=os.environ.get("MOCK_RSLICE", "300000"))

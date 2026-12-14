@@ -1,8 +1,15 @@
-diff --git a/ui/vnc.c b/ui/vnc.c
-index 656768f..8ff07e0 100644
---- a/ui/vnc.c
-+++ b/ui/vnc.c
-@@ -3271,17 +3271,15 @@ static void vnc_refresh(DisplayChangeListener *dcl)
+--- a/ui/vnc.c	2026-12-13 22:45:57
++++ b/ui/vnc.c	2026-12-13 22:45:57
+@@ -56,7 +56,7 @@
+ #include "io/dns-resolver.h"
+ #include "monitor/monitor.h"
+ 
+-#define VNC_REFRESH_INTERVAL_BASE GUI_REFRESH_INTERVAL_DEFAULT
++#define VNC_REFRESH_INTERVAL_BASE 15   /* XDJ Mod Studio: every picture of a 30 Hz deck is seen */
+ #define VNC_REFRESH_INTERVAL_INC  50
+ #define VNC_REFRESH_INTERVAL_MAX  GUI_REFRESH_INTERVAL_IDLE
+ static const struct timeval VNC_REFRESH_STATS = { 0, 500000 };
+@@ -3235,17 +3235,15 @@
          /* vs might be free()ed here */
      }
  

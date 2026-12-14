@@ -26,7 +26,7 @@ import make_3band as M3          # noqa: E402
 import anlz_cues as AC           # noqa: E402
 
 STICK = os.path.expanduser("~/Downloads/Rekordbox stuff")
-DEF_DIR = os.path.join(STICK, "PIONEER/USBANLZ/P036/0000BE5C")
+DEF_DIR = "demo"               # drawn music (demo_song): needs no library and no font of the Mac
 W, H = 800, 480
 
 HN = "/System/Library/Fonts/HelveticaNeue.ttc"
@@ -110,7 +110,46 @@ def body(sec):
     return sec[h:]
 
 
+def demo_song():
+    """a made-up 5:00 house track at 128 BPM, as rekordbox would analyse it
+    (PWV7 150/s and PWV6 entries = mid, high, low)"""
+    n = 150 * 300
+    rng = np.random.default_rng(7)
+    t = np.arange(n) / 150.0
+    beat = t * 128 / 60
+    bar = beat / 4
+    ph = beat % 1.0
+    # (until bar, kick, bass, mids, highs)
+    plan = [(16, .9, 0, .12, .55), (32, .9, .45, .3, .7), (40, 0, .1, .6, .35), (48, .35, .25, .8, .75),
+            (80, 1, .75, .8, .9), (96, 0, .08, .7, .3), (104, .4, .2, .85, .8), (136, 1, .7, .9, 1),
+            (152, .9, .45, .3, .7), (999, .85, 0, .1, .5)]
+    lev = np.zeros((n, 4))
+    a = 0
+    for z, *v in plan:
+        k = (bar >= a) & (bar < z)
+        lev[k] = v
+        a = z
+    kick = np.exp(-ph * 7)
+    off = np.exp(-((ph - .5) % 1.0) * 5) * (((ph - .5) % 1.0) < .5)
+    six = np.exp(-((beat * 2) % 1.0) * 3.2)
+    clap = np.exp(-ph * 9) * (np.floor(beat) % 2 == 1)
+    chord = .55 + .45 * np.sin(beat * np.pi / 4) ** 2
+    noise = rng.uniform(.75, 1.0, (n, 3))
+    low = np.maximum(lev[:, 0] * kick, lev[:, 1] * off * .8)
+    mid = np.maximum(lev[:, 2] * chord * (.55 + .45 * off), .5 * lev[:, 0] * clap)
+    high = np.maximum(lev[:, 3] * six * .42, lev[:, 0] * clap * .8)
+    w7 = np.stack([mid * 96, high * 108, low * 127], 1) * noise
+    w7 = np.clip(w7, 0, 127).round()
+    w6 = .62 * np.stack([w7[i * n // 1200:(i + 1) * n // 1200].max(0) * .55
+                   + w7[i * n // 1200:(i + 1) * n // 1200].mean(0) * .6 for i in range(1200)]).round()
+    beats = [(i % 4 + 1, 12800, round(i * 60000 / 128)) for i in range(int(300 * 128 / 60))]
+    TRACK_PATH[0] = None
+    return w7, np.clip(w6, 0, 127), beats, {1: 0, 2: 60000, 3: 90000}, "The Examples - Midnight Drive"
+
+
 def load(d):
+    if d == "demo":
+        return demo_song()
     dat = open(os.path.join(d, "ANLZ0000.DAT"), "rb").read()
     ext = open(os.path.join(d, "ANLZ0000.EXT"), "rb").read()
     ex2 = open(os.path.join(d, "ANLZ0000.2EX"), "rb").read()
@@ -148,13 +187,20 @@ def artwork(path, size):
     return im.resize((size, size), Image.LANCZOS) if im else None
 
 
+def note(d, cx, cy, z, col=(150, 152, 158)):
+    """a music note, drawn (no font needed)"""
+    a = z / 24
+    d.ellipse((cx - 7 * a, cy + 3 * a, cx, cy + 9 * a), fill=col)
+    d.rectangle((cx - 2 * a, cy - 9 * a, cx, cy + 6 * a), fill=col)
+    d.polygon([(cx, cy - 9 * a), (cx + 7 * a, cy - 4 * a), (cx + 7 * a, cy), (cx, cy - 5 * a)], fill=col)
+
+
 def art_square(size):
     a = artwork(TRACK_PATH[0], size) if TRACK_PATH[0] else None
     if a:
         return a
     art = Image.new("RGB", (size, size), (60, 62, 66))     # no cover: plain tile
-    ImageDraw.Draw(art).text((size // 2, size // 2), "♪", fill=(150, 152, 158),
-                             anchor="mm", font=ImageFont.truetype(HN, size // 2))
+    note(ImageDraw.Draw(art), size / 2, size / 2, size / 2)
     return art
 
 
@@ -168,6 +214,9 @@ def phrases(d):
     """rekordbox phrase analysis (PSSI in the .EXT) -> (mood, end_beat,
     [(start_beat, label)]). Newer rekordbox XOR-masks the body (mask + entry
     count, per Deep Symmetry's ANLZ notes); unmasked files are read as is."""
+    if d == "demo":
+        return 1, 640, [(0, "INTRO"), (128, "UP"), (160, "DOWN"), (192, "CHORUS"), (320, "DOWN"),
+                        (416, "CHORUS"), (544, "OUTRO")]
     try:
         b = open(os.path.join(d, "ANLZ0000.EXT"), "rb").read()
     except OSError:
@@ -415,7 +464,7 @@ def draw(d, img, w7, w6, beats, cues, title, artist, pos, bpm, key, panel=None):
     t = title                            # cut long titles before the tabs
     while d.textlength(t, font=tfont(21)) > 290 and len(t) > 4:
         t = t.rstrip("…")[:-1] + "…"
-    d.text((116, 8), "♪", font=ImageFont.truetype(HN, 20), fill=WHITE)
+    note(d, 124, 18, 18, WHITE)
     text(d, (134, 6), t, tfont(21))
     text(d, (135, 34), f"{int(length // 60):02d}:{int(length % 60):02d}    "
          f"{bpm:.1f}    {key}", tfont(17))
@@ -650,7 +699,7 @@ def draw_1500x(d, img, w7, w6, beats, cues, title, artist, pos, bpm, key,
     t = title
     while d.textlength(t, font=tfont(19)) > 250 and len(t) > 4:
         t = t.rstrip("…")[:-1] + "…"
-    sym(d, (106, 7), "♪", 18)
+    note(d, 113, 16, 17, WHITE)
     text(d, (122, 5), t, tfont(19))
     text(d, (115, 31), f"{int(length // 60):02d}:{int(length % 60):02d}", tfont(13))
     text(d, (165, 31), "|", tfont(13), fill=DIM)

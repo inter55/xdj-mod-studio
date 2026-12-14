@@ -78,6 +78,8 @@ def main():
     mem.w32(PT.MODE, 3)                          # THIS deck paused
     for a in MST:
         mem.w8(a, 0)
+    mem.w32(0x0A8BE5E8, 1)                       # we are player 1,
+    mem.w8(0x0A8D0150 + 2 * 0x11C + 0x89, 0xC4)  # player 2 plays (not master)
     c.run(limit=20_000_000)
 
     def now():

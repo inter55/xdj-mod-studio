@@ -54,12 +54,13 @@ def runtime_words():
     out = set()
     for name, path in (("_pm_draws", "build/phasemeter/pm.syms"),
                        ("_ksh_flag", "build/keyshift/ksh.syms"),
-                       ("_ksh_status", "build/keyshift/ksh.syms")):
+                       ("_ksh_status", "build/keyshift/ksh.syms"),
+                       ("_ve_lz", "build/viewengine/ve.syms")):   # packed screens: request, used up
         try:
             for line in open(path):
                 x, _, nm = line.split()
                 if nm == name:
-                    out |= set(range(int(x, 16), int(x, 16) + 4))
+                    out |= set(range(int(x, 16), int(x, 16) + (96 if name == "_ve_lz" else 4)))
         except OSError:
             pass
     return out
@@ -162,7 +163,8 @@ def run(case):
             return set()
         runtime = (rt("_pm_draws", "build/phasemeter/pm.syms")
                    | rt("_ksh_flag", "build/keyshift/ksh.syms")
-                   | rt("_ksh_status", "build/keyshift/ksh.syms"))
+                   | rt("_ksh_status", "build/keyshift/ksh.syms")
+                   | rt("_ve_lz", "build/viewengine/ve.syms", 96))
         if any(a in runtime for a in wrong):
             print(f"[good] runtime words changed by the deck (fine): "
                   f"{sorted(hex(a) for a in wrong if a in runtime)}")

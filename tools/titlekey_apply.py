@@ -4,7 +4,7 @@ title bar + double-tap MASTER TEMPO -> PERFORM > KEY SHIFT on the DECK
 (tools/titlekey/, emulator PASS: tools/titlekey_test.py and
 tools/titlekey_dt_test.py). RAM only, power-cycle = stock.
 
-  --survey   READ-ONLY: the module's area (0x09728C00..) must read zero
+  --survey   READ-ONLY: the module's area (0x0976F000..) must read zero
   (none)     write the module (prev words = the live flush and touch hooks),
              LW self-test, then point both hooks at it (touch first, flush
              last; each one atomic LW)
@@ -60,8 +60,8 @@ def main():
     base, end = s["tk_entry"], s["end"]
     tentry = s["tk_touch_entry"]
     img = open(f"{OUT}/tk.bin", "rb").read()
-    if end > 0x09729800:
-        sys.exit(f"REFUSED: module end {end:#x} past 0x09729800")
+    if base < 0x0976F000 or end > 0x0976FC00:
+        sys.exit(f"REFUSED: module {base:#x}..{end:#x} outside 0x0976F000..0x0976FC00")
     ok_file = os.path.expanduser(f"~/.xdj700_tk_survey_ok.{base:08x}.{end:08x}")
     kflush, ktouch = known_heads()
     import hid

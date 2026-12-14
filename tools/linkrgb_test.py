@@ -818,7 +818,8 @@ def test_verify(img, root, audio, blob):
             ("heights +2 / +1 / 0 (as on the deck): copied",
              lambda i, h_: 0 if h_ < 8 else (1 if i % 10 == 3 else 2), None, True),
             ("heights +3 everywhere: copied", lambda i, h_: 3, None, True),
-            ("one height +4: refused", lambda i, h_: 4 if i == 200 else 0, None, False),
+            ("a quiet track scaled up x1.6: copied", lambda i, h_: min(31, h_ * 8 // 5) - h_, None, True),
+            ("one height -4: refused", lambda i, h_: -4 if h_ > 8 else 0, None, False),
             ("one whiteness different: refused", None, lambda i: 1 if i == 77 else 0, False)):
         d = Deck(img, {})
         fake_ctx(d, s1, 11)
@@ -844,7 +845,8 @@ def test_verify(img, root, audio, blob):
     d.mem.w32(L.SYS_MS, d.mem.r32(L.SYS_MS) + 1000)
     d.col()
     chk("no buffer, slots of another track: blanked", d.mem.r32(RO.SLOT5) == 0)
-    # Link: the fetch is kept even if the length word disagrees
+    # Link: a fetch that is not the loaded track's length is hidden (2026-12-13)
+    # and comes back when the length word catches up with the fetch
     d = Deck(img, {"N": root})
     d.mem.w32(L.V["EN"], 3)
     fake_ctx(d, s2, 12)
@@ -853,7 +855,13 @@ def test_verify(img, root, audio, blob):
     d.mem.w32(L.TRACK_LEN, ent5(blob) + 500)
     d.mem.w32(L.SYS_MS, d.mem.r32(L.SYS_MS) + 1000)
     d.col()
-    chk("Link fetch of the current track: kept", slot_ok(d, RO.SLOT5, b"PWV5", blob))
+    chk("Link fetch of another length: hidden (blue)", d.mem.r32(RO.SLOT5) == 0
+        and d.mem.r32(RO.SLOT4) == 0)
+    d.mem.w32(L.TRACK_LEN, ent5(blob) - 40)
+    d.mem.w32(L.SYS_MS, d.mem.r32(L.SYS_MS) + 1000)
+    d.col()
+    chk("... the length word catches up: shown again, byte-exact",
+        slot_ok(d, RO.SLOT5, b"PWV5", blob) and slot_ok(d, RO.SLOT4, b"PWV4", blob))
     set_preview(d, 9)
     d.mem.w32(L.SYS_MS, d.mem.r32(L.SYS_MS) + L.WINDOW_MS + 100)
     d.call(d.ent["snap"])                             # a new (local) track

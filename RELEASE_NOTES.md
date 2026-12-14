@@ -1,3 +1,91 @@
+# XDJ Mod Studio v2.0
+
+**If you use 1.4, please update.** 1.4 can freeze the deck. 2.0 has that fix
+and all the others listed under 1.4.1 below.
+
+## New
+
+- **New screens.** Seven looks for the player and the PERFORM screen: CDJ-1500X,
+  CDJ-3000, Club, 2000s Retro, Minimal, Studio and Big Wave. Everything on them
+  is live and works by touch, with the mods' tabs built in. "Classic" keeps the
+  deck's own screen and stays the default.
+- **Every page matches.** BROWSE, TAG LIST, INFO, MENU, SEARCH, UTILITY and TRACK
+  FILTER take the look's colours and font too, and so do the deck's messages
+  (Not Loaded, EMERGENCY LOOP, error windows). Your own designs get all of these
+  pages made for them; the app has a Menus preview.
+- **Smoother screen (30 fps, optional).** On the cable route the tick box did
+  nothing before. It works now: about 30 pictures a second instead of 20 on a
+  real deck.
+- **Make your own screen.** Simple: start from a design, then change colours,
+  font and parts. Advanced: drag every piece where you want it.
+- **Send a look by itself.** "Send to my deck" swaps only the screen, over the
+  cable, in about 3 minutes. Looks also go on the USB stick with your mods.
+  They do not fit in an update file.
+- **A clock** on the looks that have one, when they are sent over the cable.
+  (The deck has no clock of its own, so it is blank from a USB stick.)
+- **The app is redesigned**, with a light and a dark mode, and the emulator
+  shows the look you picked.
+
+## Good to know
+
+- The CDJ-1500X player and PERFORM screens were checked on a real deck. The menu
+  pages and the other looks were checked in the emulator with the deck's real
+  firmware and every mod on, not on a real deck yet. Try one at home
+  before a gig. Switching the deck off and on always brings its own screen back
+  (with a stick: take the XDJMODS folder off first).
+- **Emulator sound is a beta.** It can stutter on many computers while a track
+  plays. This has nothing to do with the sound of your deck.
+
+---
+
+# XDJ Mod Studio v1.4.1
+
+**If you use 1.4, please update.** 1.4 can freeze the deck, and this fixes it.
+
+## Fixed
+
+- **The deck froze in 1.4**: when a USB stick was inserted after a cable
+  install, or after a while of playing (sometimes ending in the emergency
+  loop). The new title-bar key mod sat in memory the deck uses as its USB
+  folder cache. The deck wipes that memory every time a stick goes in, and
+  fills it up as you open more folders. It now sits with the other mods, and
+  the installer refuses that memory from now on. Reproduced in the emulator
+  with 1.4 and gone with 1.4.1. If you turned key shift and TOUCH FX off,
+  you never had the problem.
+- **Big album covers froze the deck** (older versions too, not only 1.4).
+  Just highlighting a file that was never exported from rekordbox, with a
+  cover bigger than 80x80 inside, made the deck unpack the picture over the
+  stems, TOUCH FX and FLAC mods. Those files now show the grey disc instead
+  of their cover. Covers from a rekordbox export (80x80) work as before.
+- **RGB / 3-BAND waveform staying blue on some tracks** (since 1.1). The deck
+  draws a quiet track's overview taller than rekordbox saved it, and our "is
+  this really the loaded track?" check took that for another track. In a real
+  library of 263 tracks, 69 could stay blue; now none should.
+- **Instant stem mute is back.** 1.4 shipped with the old, slow stems module
+  by mistake.
+- **Phase meter on linked decks.** The orange row now follows the other
+  player that is playing, whatever its player number. Before, both rows moved
+  when only one deck played, and the orange row could stay empty.
+- **Colour waveforms over LINK.** If the deck fetched the colours of the wrong
+  track, the big waveform showed that track's shape. Those colours are now
+  hidden (blue) unless their length matches the loaded track.
+
+## How to update
+
+- **Cable:** switch the deck off and on, then install again.
+- **USB stick:** make a new mods file with 1.4.1 and put it on the stick, then
+  switch the deck off and on. No new flash needed.
+- **One stick for two linked decks:** the deck without the stick needs a
+  loader update built with 1.4 or newer, flashed once. A new mods file alone
+  is not enough if your loader is older.
+
+## Not checked on a real deck
+
+All of this was checked in the emulator, not on a real deck yet. The 30 fps
+option is still in, but the first tester saw no difference.
+
+---
+
 # XDJ Mod Studio v1.4
 
 ## What's new

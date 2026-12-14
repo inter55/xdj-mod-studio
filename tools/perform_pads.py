@@ -126,7 +126,7 @@ def _tfx_mode():
             for ln in open(os.path.join(os.path.dirname(os.path.abspath(__file__)),
                                         "..", d, "tfx.syms")):
                 a, _, n = ln.split()
-                if n == "_tfx_mode":
+                if n == "_tfx_panel":
                     return int(a, 16)
         except OSError:
             pass
@@ -309,9 +309,15 @@ MKB = (287, 240)                    # a gap in both BEAT JUMP and KEY SHIFT
 MKC = (TAB_X, TAB_Y[2])
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from emu import fwhome as _FWH                       # noqa: E402
-PADART_DATA = np.load(_FWH.path("pad_edges.npy"))    # from the user's firmware
-if not _FWH.pad_edges_ok(PADART_DATA):               # a bad capture (setup
-    PADART_DATA = _FWH.synth_pad_edges()             # never saw PERFORM)
+
+
+def pad_art():
+    """the pad picture from the user's firmware. Read when it is needed, not at
+    import: the looks' previews use this file's numbers before first-run setup"""
+    d = np.load(_FWH.path("pad_edges.npy"))
+    return d if _FWH.pad_edges_ok(d) else _FWH.synth_pad_edges()     # (setup never saw PERFORM)
+
+
 K_Y, K_H = 12, 50
 K_BOX = ((100, 36), (140, 76), (220, 36))    # [-] name [+]
 WHITE, ORANGE, DIM, KFILL, KEDGE, KPRESS = \
@@ -2986,8 +2992,9 @@ def blobs(bits=0):
                   + bytearray(d[off + 4:]))
     kq = struct.pack("<13I", *KQWORDS)
     fp, ft, fk = aafont.blob("pad"), aafont.blob("tab"), aafont.blob("key")
-    art = PADART_DATA.astype("<u2").tobytes()
-    assert PADART_DATA.shape == (63, 22)
+    art = pad_art()
+    assert art.shape == (63, 22)
+    art = art.astype("<u2").tobytes()
     assert PC0 + len(h) <= PDRAW, len(h)
     assert PDRAW + len(d) <= KSSTEP, len(d)
     assert KSSTEP + len(st) <= HCSW, len(st)

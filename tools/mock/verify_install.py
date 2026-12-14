@@ -33,6 +33,30 @@ def main():
         print(f"  {'ok  ' if good else 'FAIL'} hook {name:17s} [{pool:#010x}] = {v:#010x}")
         ok &= good
 
+    # 5w new look: first on every hook. Check it, then step its hooks aside
+    # so the checks below see the heads the other mods left.
+    sys.path.insert(0, os.path.join(ROOT, "tools", "viewengine"))
+    import viewengine_apply as VA
+    vs = VA.syms()
+    if mem.r32(VA.FLUSH) == vs["ve_entry"]:
+        code = open("build/viewengine/ve.bin", "rb").read()
+        region("new look engine", vs["ve_head"], code, set(range(vs["ve_on"] & ~0xFFF, vs["end"]))
+               | {a for k in ("ve_prev", "ve_tprev", "ve_ttprev", "ve_on", "ve_blob", "ve_blob7", "ve_blob8",
+                              "ve_clk_s", "ve_clk_sys", *VA.NUMS) for a in range(vs[k], vs[k] + 4)}
+               | set(range(vs["ve_lz"], vs["ve_lz"] + 96)))
+        for n_, p_, w_ in (("look text 1", VA.TPOOLS[0], vs["ve_txt"]), ("look text 2", VA.TPOOLS[1], vs["ve_txt"]),
+                           ("look touch", VA.TOUCH, vs["ve_touch"]), *((f"look covers {q_ + 1}", VA.ARTS[q_], vs["ve_artid"]) for q_ in range(3)),
+                           ("look painter", VA.PAINT, vs["ve_paint"])):
+            hook(n_, p_, w_)
+        g_ = mem.r32(vs["ve_lz_bad"]) == 0
+        print(f"  {'ok  ' if g_ else 'FAIL'} look screens unpacked: {mem.r32(vs['ve_lz_done'])}")
+        ok &= g_
+        mem.w32(VA.FLUSH, mem.r32(vs["ve_prev"]))
+        mem.w32(VA.TOUCH, mem.r32(vs["ve_ttprev"]))
+        for p_ in VA.TPOOLS:
+            mem.w32(p_, mem.r32(vs["ve_tprev"]))
+        [mem.w32(q_, VA.ART0) for q_ in VA.ARTS]
+        mem.w32(VA.PAINT, VA.PAINT0)
     import rgb_overview as RO
     import rgb_detail as RD
     import vredirect as VR
@@ -292,6 +316,10 @@ def main():
             hook("TRACK FILTER copy", p_, tfs["tf_copy"])
         for p_ in TFL.TEXT_POOLS:
             hook("TRACK FILTER text hook", p_, tfs["tfs_txt_entry"])
+    import artguard
+    g = artguard.installed(mem)
+    print(f"  {'ok  ' if g else 'FAIL'} album cover guard")
+    ok &= g
     print("RESULT:", "PASS" if ok else "FAIL")
     return 0 if ok else 1
 

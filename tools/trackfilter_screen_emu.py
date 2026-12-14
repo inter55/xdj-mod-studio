@@ -24,11 +24,17 @@ from emu.machine import Machine
 from emu import panl
 from ghosttap_emu import fb_png
 
-OUT = os.path.join(ROOT, "screenshots", "trackfilter")
+LOOK = os.environ.get("LOOK", "")             # a new look on top (tools/viewengine)
+OUT = os.path.join(ROOT, "screenshots", "trackfilter" + ("_" + LOOK if LOOK else ""))
 os.makedirs(OUT, exist_ok=True)
 m = Machine.load(os.path.join(ROOT, "build", "review_1110", "tl_before.pkl"))
 mem, dev, c = m.mem, m.mem.dev, m.cpu
 s = TF.install(mem)
+if LOOK:
+    sys.path.insert(0, os.path.join(HERE, "viewengine"))
+    os.chdir(ROOT)
+    import emuinst
+    emuinst.install(mem, LOOK)
 v = lambda n: mem.r32(s[n])
 ok = True
 
@@ -60,7 +66,7 @@ def press(xy, until=None, n=6, most=400):
 
 
 def lift():
-    run(3_000_000)
+    run(3_000_000 if not LOOK else 20_000_000)   # a look costs time: fewer touch reads per step
 
 
 def tap(xy):

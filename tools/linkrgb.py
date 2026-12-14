@@ -125,6 +125,8 @@ TRACK_LEN = 0x0C0E6D1C      # loaded track length, 1/150 s (phase meter notes)
 # track; PREVIEW changed between two deck reads 2026-11-18, so it alone is
 # not trusted to stay the loaded track's while browsing).
 LEN_TOL = 8                 # PWV5 entries vs the length word (~50 ms)
+LINK_TOL = 150              # same for a Link fetch: 1 s (tells tracks apart;
+                            # a Link length never compared on a deck yet)
 CTX_PWAV = 0xD9C            # context: PWAV header {tag, 20, 420, count}
 PWAV_N = 400
 H_TOL = 3                   # the deck rescales some tracks' overview heights
@@ -132,6 +134,8 @@ H_TOL = 3                   # the deck rescales some tracks' overview heights
                             # +2 on 333 columns, +1 on 21, equal on 46; the
                             # whiteness equal on all 400). Whiteness must be
                             # equal, heights within +-H_TOL, on every column.
+H_UP = 30                   # 2026-12-13: the deck scales a quiet track's overview
+                            # up to a fixed peak: +3 refused the quietest ones
 PREVIEW = RD.PREVIEW        # 0x0BA3BCCC
 FIX_MS = 100                # re-check at most this often while mismatched
 CENTRE_POOL = RD.POOL       # 0x08DC3D94: centre painter -> DCAVE (per column)
@@ -330,7 +334,10 @@ lfix:                       ; make the slots the LOADED track's, or blank
   mov.l @({TRACK_LEN:#x},pc),r1
   mov.l @r1,r8              ; r8 = loaded track length (1/150 s)
   tst r8,r8
-  bt lx_out                 ; no track
+  bf lx_have
+  bra lx_out                ; no track
+  nop
+lx_have:
   mov.l @({RO.SLOT5:#x},pc),r4
   bsr secn
   nop
@@ -344,9 +351,18 @@ lfix:                       ; make the slots the LOADED track's, or blank
   cmp/eq r1,r0
   bf lx_ctx
   mov.l @({V['LLEN']:#x},pc),r1
-  mov.l @r1,r0
-  cmp/eq r9,r0
-  bt lx_ok                  ; the current Link track's own fetch: keep
+  mov.l @r1,r0              ; the fetch's length vs the PLAYER's: the fetch
+  sub r8,r0                 ; may be another track's (neighbour pre-open),
+  mov.l @({LINK_TOL:#x},pc),r1     ; then the big waveform showed its shape
+  add r1,r0                 ; (2026-12-13, Reddit). Hidden, not dropped: a
+  mov.l @({2 * LINK_TOL:#x},pc),r1 ; fetch that beat the length word comes
+  cmp/hs r0,r1              ; back below once the word is the new track's
+  bf lx_ctx
+  mov #-1,r0
+  cmp/eq r0,r9
+  bf lx_ok                  ; shown already: keep
+  bra lx_show               ; hidden earlier: show it again
+  nop
 lx_ctx:
   bsr ctxpw
   nop
@@ -382,6 +398,9 @@ lx_ctx:
   bsr cp1
   nop
 {_inc('NFIX')}
+  mov #-1,r0
+  mov.l @({V['LLEN']:#x},pc),r1
+  mov.l r0,@r1              ; the slots are no longer the Link fetch's
   mov.l @({V['LHASH']:#x},pc),r1
   mov.l @r1,r0
   mov.l @({RO.SNAP_HASH:#x},pc),r1
@@ -411,6 +430,30 @@ lx_out:
   mov.l @r15+,r8
   lds.l @r15+,pr
   rts
+  nop
+lx_show:
+  mov.l @({V['SECT']:#x},pc),r1
+  mov.l @r1,r3              ; sections that fetch read: 1 PWV4 2 PWV5 4 PWV6
+  mov r3,r0
+  tst #1,r0
+  bt lx_r5
+  mov.l @({TAG_PWV4:#x},pc),r2
+  mov.l @({RO.SLOT4:#x},pc),r1
+  mov.l r2,@r1
+lx_r5:
+  tst #2,r0
+  bt lx_r6
+  mov.l @({TAG_PWV5:#x},pc),r2
+  mov.l @({RO.SLOT5:#x},pc),r1
+  mov.l r2,@r1
+lx_r6:
+  tst #4,r0
+  bt lx_shd
+  mov.l @({TAG_PWV6:#x},pc),r2
+  mov.l @({RO.SLOT6:#x},pc),r1
+  mov.l r2,@r1
+lx_shd:
+  bra lx_ok
   nop
   .pool
 
@@ -476,9 +519,9 @@ pw_l:
   and #31,r0
   sub r0,r6
   add #{H_TOL},r6
-  mov #{2 * H_TOL},r0
+  mov #{H_TOL + H_UP},r0
   cmp/hs r6,r0
-  bf pw_no                  ; height: within +-H_TOL
+  bf pw_no                  ; height: -H_TOL .. +H_UP
   dt r7
   bf pw_l
   mov #1,r0

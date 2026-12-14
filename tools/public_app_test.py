@@ -71,6 +71,18 @@ def main():
             except Exception:
                 time.sleep(1)
         chk("fresh user: firmware not set up", st.get("fw_ready") is False)
+        LOOKS = [v for v in st.get("look_order") or [] if v != "classic"]
+
+        def pics(when):                      # (2.0: missing in the packaged app, fine from source)
+            n = 0
+            for v in LOOKS:
+                for scr in ("", "&screen=perform", "&screen=menus"):
+                    try:
+                        n += get(f"/api/lookimg?view={v}{scr}", 60)[:4] == b"\x89PNG"
+                    except Exception as e:
+                        print("    no picture:", v, scr, e)
+            chk(f"pictures of the looks, {when}: {n}", len(LOOKS) >= 7 and n == 3 * len(LOOKS))
+        pics("before setup")
         bad = os.path.join(home, "not_firmware.UPD")
         open(bad, "wb").write(b"\0" * 4096)
         j = wait_job(post("/api/firmware/setup", {"path": bad})["job"], 60)
@@ -94,6 +106,14 @@ def main():
                              "XDJ Mod Studio", "firmware")
         chk("firmware home in the user's own Library",
             os.path.exists(os.path.join(fwdir, "mainscreen.pkl.gz")))
+        pics("after setup")
+        exe = p.args[0]
+        for v in LOOKS:
+            o = subprocess.run([exe, "--run-tool", "tools/viewengine_apply.py", "--screen", v, "--build-only"],
+                               env=dict(os.environ, HOME=home), cwd=home, capture_output=True, text=True, timeout=200)
+            chk(f"look {v} builds in the app", "RESULT: PASS" in o.stdout)
+            if "RESULT: PASS" not in o.stdout:
+                print(o.stdout[-300:], o.stderr[-600:])
         post("/api/emu/cmd", {"cmd": "start"})
         t1 = time.time()
         while time.time() - t1 < 180:

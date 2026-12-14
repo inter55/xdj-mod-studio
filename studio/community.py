@@ -268,18 +268,15 @@ def _demo_track():
     """a made-up track (no user library): 3-band data with kicks + a break"""
     if _DEMO:
         return _DEMO[0]
-    rng = np.random.default_rng(7)
-    n = 150 * 240
-    t = np.arange(n)
-    beat = (t % 70) < 9
-    env = np.where((t // 150 >= 96) & (t // 150 < 128), 0.35, 1.0)
-    low = (40 + 170 * beat) * env + rng.normal(0, 8, n)
-    mid = (60 + 60 * np.sin(t / 900.0) ** 2) * env + rng.normal(0, 10, n)
-    high = (30 + 50 * ((t % 35) < 4)) * env + rng.normal(0, 8, n)
-    w7 = np.clip(np.stack([mid, high, low], 1), 0, 255)
-    i6 = np.linspace(0, n - 1, 1200).astype(int)
-    w6 = w7[i6]
-    beats = [(1 + k % 4, 12800, int(k * 468.75)) for k in range(int(240 / 0.46875))]
+    import view_mockup as V
+    d = os.path.join(os.path.dirname(os.path.abspath(__file__)), "assets", "looks", "demo", "ANLZ0000.EXT")
+    if os.path.exists(d):                  # the example track of every picture in the app
+        import make_3band as M3
+        b = open(d, "rb").read()
+        w7, w6 = (np.frombuffer(M3.section_entries(b, t), np.uint8).reshape(-1, 3) for t in (b"PWV7", b"PWV6"))
+        beats = [((1 - 1 + i) % 4 + 1, 12800, round(0 + i * 6000000 / 12800)) for i in range(688)]
+    else:
+        w7, w6, beats, _, _ = V.demo_song()
     _DEMO.append((w7, w6, beats))
     return _DEMO[0]
 
@@ -355,8 +352,8 @@ def render_screen(spec, tools_dir, anlz_dir=None):
             w7, w6, beats = _demo_track()
             V.TRACK_PATH[0] = None             # plain cover tile, never a real cover
             V.set_track(w7, w6)
-            t = S.track(w7, w6, beats, {1: 30000, 2: 92000}, "Demo Track", "XDJ Mod Studio",
-                        64.0, 128.0, "Am")
+            t = S.track(w7, w6, beats, {1: 30000, 2: 92000}, "Midnight Drive", "The Examples",
+                        92.0, 128.0, "F#m")
         return S.render(spec, t)
     finally:
         V.TRACK_PATH[0] = keep

@@ -66,22 +66,28 @@ extern struct mcond tf_mcond[4];
 #define MODEW_DECK 0x0B6C4264u /* deck mode: 0 = no track */
 
 #define RGB(r, g, b) (u16)((((r) >> 3) << 11) | (((g) >> 2) << 5) | ((b) >> 3))
-#define C_BLACK  0
-#define C_WH     RGB(255, 255, 255)
-#define C_TITLE  RGB(0, 28, 131)
-#define C_BTN0   RGB(41, 60, 82)
-#define C_BTN1   RGB(32, 48, 74)
-#define C_BTNT   RGB(65, 80, 106)
-#define C_BTNB   RGB(57, 76, 98)
-#define C_TABS   RGB(32, 52, 82)
-#define C_TABN   RGB(32, 48, 65)
-#define C_STRIPE RGB(190, 200, 214)
-#define C_PANEL  RGB(24, 28, 32)
-#define C_PEDGE  RGB(41, 48, 57)
-#define C_SEL    RGB(156, 170, 172)
-#define C_DIM    RGB(70, 80, 92)
-#define C_GREY   RGB(150, 158, 170)
-#define C_HDR    RGB(16, 49, 90)
+/* colours: the 1000MK2's, or the new look's when one is on. The view engine
+ * (tools/viewengine/ve.c) keeps at SKIN: "SKN1", address of the look's menu
+ * page colours {bg line head cur curink ink pop}, address of its letters. */
+#define SKIN 0x09A3D000u
+static struct { u16 bg, wh, title, btn0, btn1, btnt, btnb, tabs, tabn, stripe, panel, pedge, sel, selink, dim, grey; } sk;
+static u32 sk_lf, sk_seen;
+#define C_BLACK  sk.bg
+#define C_SINK   sk.selink
+#define C_WH     sk.wh
+#define C_TITLE  sk.title
+#define C_BTN0   sk.btn0
+#define C_BTN1   sk.btn1
+#define C_BTNT   sk.btnt
+#define C_BTNB   sk.btnb
+#define C_TABS   sk.tabs
+#define C_TABN   sk.tabn
+#define C_STRIPE sk.stripe
+#define C_PANEL  sk.panel
+#define C_PEDGE  sk.pedge
+#define C_SEL    sk.sel
+#define C_DIM    sk.dim
+#define C_GREY   sk.grey
 static const u16 COLS[8] = {
     RGB(255, 72, 172), RGB(255, 0, 0), RGB(255, 133, 0), RGB(255, 226, 41),
     RGB(0, 230, 0), RGB(0, 198, 255), RGB(0, 80, 255), RGB(156, 8, 255)};
@@ -142,6 +148,30 @@ static u16 mix(u16 fg, u16 bg, int a)          /* a 0..15 */
     u32 m = (b + (((f - b) * (u32)a) >> 4)) & 0x07E0F81Fu;
     return (u16)(m | m >> 16);
 }
+static int skinned(void) { return R32(SKIN) == 0x314E4B53u; }
+static void skin(void)
+{
+    u32 p = skinned() ? R32(SKIN + 4) : 0, lf = p ? R32(SKIN + 8) : 0, key = p * 33u ^ lf ^ (p ? R32(p) * 7u ^ R32(p + 4) : 1u);
+    if (key == sk_seen) return;
+    sk_seen = key;
+    tfs_ver++;                                          /* another look: all new */
+    sk_lf = lf;
+    if (p) {
+        u16 bg = R16(p), wh = R16(p + 10);
+        sk.bg = bg; sk.wh = wh; sk.title = R16(p + 4);
+        sk.btn0 = sk.btn1 = mix(wh, bg, 3); sk.btnt = mix(wh, bg, 4); sk.btnb = mix(wh, bg, 3);
+        sk.tabs = mix(wh, bg, 4); sk.tabn = mix(wh, bg, 2);
+        sk.stripe = sk.sel = R16(p + 6); sk.selink = R16(p + 8);
+        sk.panel = mix(wh, bg, 1); sk.pedge = R16(p + 2);
+        sk.dim = mix(wh, bg, 5); sk.grey = mix(wh, bg, 10);
+        return;
+    }
+    sk.bg = sk.selink = 0; sk.wh = 0xFFFF;
+    sk.title = RGB(0, 28, 131); sk.btn0 = RGB(41, 60, 82); sk.btn1 = RGB(32, 48, 74);
+    sk.btnt = RGB(65, 80, 106); sk.btnb = RGB(57, 76, 98); sk.tabs = RGB(32, 52, 82); sk.tabn = RGB(32, 48, 65);
+    sk.stripe = RGB(190, 200, 214); sk.panel = RGB(24, 28, 32); sk.pedge = RGB(41, 48, 57);
+    sk.sel = RGB(156, 170, 172); sk.dim = RGB(70, 80, 92); sk.grey = RGB(150, 158, 170);
+}
 /* 4-bit packed alpha bitmap, w x h, at x, y */
 static void blit(const u8 *a, int w, int h, int x, int y, u16 fg, int keepbg)
 {
@@ -177,8 +207,29 @@ static int gidx(const font *f, char c)
             return i;
     return -1;
 }
+/* the look's letter (tools/lookfont record {w, y0, h, rowbytes, 2-bit rows},
+ * 16-px capitals from row 3) for the three larger sizes; 0 = ours */
+static u32 lg(const font *f, char c)
+{
+    if (!sk_lf || f->cap < 13) return 0;
+    u32 i = R16(sk_lf + 4u + 2u * (u8)c);
+    return i == 0xFFFFu ? 0 : sk_lf + 4u * i;
+}
+static void lblit(u32 r, int x, int y, u16 fg)
+{
+    int y0 = R8(r + 1), h = R8(r + 2), rb = R8(r + 3), i, j;
+    for (j = 0; j < h; j++)
+        for (i = 0; i < rb * 4; i++) {
+            int v = R8(r + 4u + (u32)(j * rb + i / 4)) >> (6 - 2 * (i & 3)) & 3, px = x + i, py = y + y0 - 3 + j;
+            if (!v || (unsigned)px >= (unsigned)clipx || (unsigned)py >= 480u) continue;
+            u16 *d = &L[py * S + px];
+            *d = v == 3 ? fg : mix(fg, *d, v * 5);
+        }
+}
 static int cw(const font *f, char c)
 {
+    u32 r = lg(f, c);
+    if (r) return R8(r);
     int g = gidx(f, c);
     if (c == ' ') return f->cap / 2 + 1;
     if (c == '[' || c == ']') return 7;
@@ -194,6 +245,8 @@ static int text_w(const font *f, const char *s)
 static void text(const font *f, int x, int y, const char *s, u16 fg)
 {
     for (; *s; s++) {
+        u32 r = lg(f, *s);
+        if (r) { lblit(r, x, y + (f->cap - 16) / 2, fg); x += R8(r); continue; }
         if (*s == '[' || *s == ']') {        /* square brackets: drawn */
             int h = f->cap + f->cap / 3, t = y - f->cap / 6, bx = *s == '[' ? x : x + 2;
             fill(bx, t, 2, h, fg);
@@ -281,7 +334,7 @@ static void tabs(void)
     ctext(&FS, 18, 123, 68, 62, "MY TAG", C_WH);
     if (tfs_tab == 1) {                    /* the overview button */
         button(18, 193, 68, 50, tfs_info);
-        circle(52, 218, 10, tfs_info ? C_BLACK : C_WH);
+        circle(52, 218, 10, tfs_info ? C_SINK : C_WH);
         fill(51, 216, 3, 9, tfs_info ? C_SEL : C_BTN1);
         fill(51, 211, 3, 3, tfs_info ? C_SEL : C_BTN1);
     }
@@ -443,9 +496,9 @@ static void mytag(void)
     c = (int)tfs_col;
     ctext(&FS, 110, 207, 130, 14, "CRITERIA", C_WH);
     button(112, 227, 64, 52, !tf_mcond[c].orr);
-    ctext(&FS, 112, 227, 64, 52, "AND", !tf_mcond[c].orr ? C_BLACK : C_WH);
+    ctext(&FS, 112, 227, 64, 52, "AND", !tf_mcond[c].orr ? C_SINK : C_WH);
     button(176, 227, 64, 52, tf_mcond[c].orr);
-    ctext(&FS, 176, 227, 64, 52, "OR", tf_mcond[c].orr ? C_BLACK : C_WH);
+    ctext(&FS, 176, 227, 64, 52, "OR", tf_mcond[c].orr ? C_SINK : C_WH);
     fill(251, 125, 1, 156, C_PEDGE);
     int n = col_tags(c, idx), rows = (n + 1) / 2;
     if (rows > 3 && tfs_scroll > (u32)(rows - 3)) tfs_scroll = (u32)(rows - 3);
@@ -461,7 +514,7 @@ static void mytag(void)
         int on = chosen(c, t->id);
         button(x, y, 243, 36, on);
         clipx = x + 240;
-        text(&FN, x + 10, y + 11, t->name, on ? C_BLACK : C_WH);
+        text(&FN, x + 10, y + 11, t->name, on ? C_SINK : C_WH);
         clipx = 800;
     }
 }
@@ -503,7 +556,7 @@ static void picker(void)
         int x = 18 + 64 * i;
         u32 e = 2u * (u32)(i + 1) - (tfs_minor ? 1 : 0);
         button(x, 338, 60, 46, tf_key() == e);
-        ctext(&FK, x, 338, 60, 46, tfs_minor ? MIN[i] : MAJ[i], tf_key() == e ? C_BLACK : C_WH);
+        ctext(&FK, x, 338, 60, 46, tfs_minor ? MIN[i] : MAJ[i], tf_key() == e ? C_SINK : C_WH);
         ctext(&FS, x, 392, 60, 14, tfs_minor ? MAJ[i] : MIN[i], C_GREY);
     }
     button(18, 418, 104, 44, 0);
@@ -549,7 +602,8 @@ static void header(void)
     if (!left_tracks()) return;
     {   /* the bar's own gradient, measured on the 700 */
         int j;
-        for (j = HDR_Y0; j < HDR_Y1; j++)
+        if (skinned()) fill(640, HDR_Y0, 145, HDR_Y1 - HDR_Y0, C_TITLE);
+        else for (j = HDR_Y0; j < HDR_Y1; j++)
             fill(640, j, 145, 1, mix(RGB(25, 57, 100), RGB(16, 42, 78), (j - HDR_Y0) * 15 / (HDR_Y1 - HDR_Y0)));
     }
     blit(IC_funnel, IC_FUNNEL_W, IC_FUNNEL_H, 648, HDR_Y0 + 5, tf_cfg.on ? C_WH : C_DIM, 1);
@@ -699,6 +753,7 @@ void tfs_flush(u32 dev, u32 req)
     L = (u16 *)UNCACHED(w[14]);
     S = stride;
     tfs_draws++;
+    skin();
     if (!tfs_mode) { tfs_tlo = 0; header(); return; }
     {   /* the browse's own text stays out of the screen (tfentry.S) */
         u32 lo = w[14] & 0x1FFFFFFFu;

@@ -58,7 +58,7 @@ SAME = CAVE + 0x4BC         # same-track check (in this cave's padding; 2026-11-
 PREVIEW = 0x0BA3BCCC        # overview painter input: LOADED track's PWAV as
 PREVIEW_WORDS = 200         #   400 (height, whiteness) byte pairs
 PWAV_OFF = 0xD9C            # ctx + 0xD9C: the ANLZ cache's own PWAV section
-SAME_MIN = 360              # columns that must agree (same track: 396-400,
+SAME_MIN = 380              # columns that must agree (same track: 396-400,
                             # another track: 2-37, 2026-11-15 measurement)
 SNAP = int(os.environ.get("SNAP", "0x0972B000"), 0)  # snapshot area
 SLOT4, SLOT6, SNAP_HASH, SLOT5 = SNAP, SNAP + 0x2000, SNAP + 0x3000, SNAP + 0x4000
@@ -698,8 +698,10 @@ scl:
   mov.b @r3+,r0             ; drawn whiteness
   cmp/eq r2,r0
   bf scn
-  mov #2,r0
-  cmp/hs r7,r0              ; 0 <= dh+1 <= 2 (unsigned)
+  mov #31,r0                ; -1 <= dh <= +30: the deck scales a quiet track's
+  cmp/hs r7,r0              ; overview up to a fixed peak (2026-12-13: the old
+                            ; +-1 refused 69 of 263 real tracks = stock blue;
+                            ; now 0, and other tracks agree on <= 353 columns)
   bf scn
   add #1,r6
 scn:

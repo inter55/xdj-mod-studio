@@ -56,6 +56,7 @@ jobs:
         run: |
           git -C qemu-ref apply ../qemu/0001-xdj700-knob-and-jog16.patch
           git -C qemu-ref apply ../qemu/0002-c66x-arm64-rounding.patch
+          git -C qemu-ref apply ../qemu/0004-smooth-screen.patch
       - name: Portable CPU target (no -march=native)
         # Issue #10: the reference builds the audio-chip core into
         # qemu-system-sh4.exe with -march=native, i.e. for THIS runner's

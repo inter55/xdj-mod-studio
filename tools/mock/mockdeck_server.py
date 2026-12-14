@@ -49,6 +49,8 @@ def handle(m, line):
     for op, n, mask in (("BR", 0, 0), ("LR", 0, 3), ("BW", 1, 0), ("WW", 2, 1), ("LW", 4, 3)):
         if s.upper().endswith(op):
             a, v = s[:-2].split(",")
+            if a != a.lower() or v != v.lower():      # the real parser knows a-f only (deck 2026-12-13)
+                return reports("E03\r\n")
             addr, val = int(a, 16), int(v, 16)
             if not (RAM_LO <= addr < RAM_HI):
                 return reports("E05\r\n")

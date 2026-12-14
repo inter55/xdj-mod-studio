@@ -671,6 +671,8 @@ class EmuApp:
         if hook not in (RO.ORIG_RELEASE, RO.CAVE):
             self.status = f"waveform hook site unexpected ({hook:#x}) - not applied"
             return
+        import artguard               # covers must not unpack over the mods
+        artguard.install(m.mem)
         for a, b in writes:
             m.mem.w8(a, b)
         # centre (detail) waveform too: same mode byte; snapshot routine is

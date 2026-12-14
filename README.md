@@ -6,6 +6,12 @@ colour themes and more. Fully open source (MIT). There's also a Mac and
 Windows app, **Mod Studio**, which prepares your tracks, designs themes,
 runs your deck's firmware in a built-in emulator and installs the mods.
 
+![Three of the looks](site/looks/social.png)
+
+**New screens (2.0).** Seven looks for the player and PERFORM screens, or one
+you make yourself in the app. They go on over the cable or the USB stick; they
+do not fit in an update file. The deck's own screen stays the default.
+
 There are three ways to get the mods onto the deck:
 
 - **Cable (the default).** Nothing is flashed: the mods are loaded into the
@@ -15,9 +21,10 @@ Switch the deck off and on and it is completely stock again.
 stick carries the mods and no laptop is needed at the gig. See
 [docs/USBLOADER.md](docs/USBLOADER.md).
 - **Firmware update file.** A real Pioneer update with the mods baked in, so
-they survive a power cycle. This one does write to the deck's flash and it
-can brick the deck. Once a modded file is installed the deck reports a
-higher version, so the<br>official 1.15 file can be refused as a downgrade:
+they survive a power cycle. Run it like a normal Pioneer DJ
+update and leave the deck plugged in until it has finished. Once a modded file is installed the deck reports a
+higher version, so the
+official 1.15 file can be refused as a downgrade:
 the app's **Back to stock** builds a stock file numbered higher, which the
 deck will accept. Keep both to hand.
 
@@ -49,7 +56,8 @@ but parts of them have not been tried on one yet:
 
 | Mod | Notes |
 | --- | --- |
-| Touch FX (beta) | PERFORM › TOUCH FX, an X/Y pad with Filter, Crush, Gate, Pitch and Roll; opening it turns MASTER TEMPO on. Shares the DSP hook with live key shift, so one or the other. Echo, Flanger and Reverb are drawn but not implemented. The panel and tabs are deck-checked; Pitch and Roll have not been heard on a deck yet |
+| New screens | CDJ-1500X, CDJ-3000, Club, 2000s Retro, Minimal, Studio, Big Wave and your own design. The CDJ-1500X player and PERFORM screens are deck-checked; the menu pages and the other looks are emulator-checked with every mod on |
+| Touch FX (beta) | PERFORM › TOUCH FX, an X/Y pad with Filter, Crush, Gate, Pitch and Roll; opening it turns MASTER TEMPO on. Works together with live key shift (one engine since 1.4). Echo, Flanger and Reverb are drawn but not implemented. The panel and tabs are deck-checked; Pitch and Roll have not been heard on a deck yet |
 | 8 hot cues | pages A–C / D–F / G–H: tap the HOT CUE tab or swipe across the pads. D–H play D–H, a tap on an empty pad or REC records one cue, set pads light up, and the overview markers read D E F / G H. Recording and the marker labels are deck-checked; the lit pads are emulator-only |
 | Waveforms follow the theme | the blue waveforms and the 3-band colours take the deck theme's colours (deck-checked); colour waveforms never show another track's colours (emulator-only) |
 

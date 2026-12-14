@@ -1,39 +1,39 @@
 {
- "bundle_sha256": "abd7d1d6764626890f6a366782a961a98b11bcea5be95e69a9203295b970902d",
+ "bundle_sha256": "9015f2ba44ef8f68405db05cd19551fe6a4f6a50171b773c400ac21c0ed37d79",
  "images": {
   "colours:3band": {
    "check": "boot-tested",
-   "sha256": "0a70260e6e70090a8c2c66748d6d31be19930ec61cc39eee4110b770ec5946ec",
+   "sha256": "289e1e4339f87e65f6dbd2463812cb89e5baf87d9c0826b7a43207a603d0ec85",
    "title": "Colour waveforms + PERFORM pads + UTILITY rows"
   },
   "colours:blue": {
    "check": "boot-tested",
-   "sha256": "acd6f5fbc112c0372b615b2deb14cfb9f3da1362a955dbd380fce66a995ec590",
+   "sha256": "fe63ec1c481b970461c616bdcce070ef1e0927f60bfc604a3c2878e977b815c0",
    "title": "Colour waveforms + PERFORM pads + UTILITY rows"
   },
   "colours:rgb": {
    "check": "boot-tested",
-   "sha256": "15320ce3b124629923e671103d38b472008e90d44f3cc76f93a00405bc79be6a",
+   "sha256": "8d68702ae6dae77c6563f68425d2a286c870869d191d0a3054d689eb6f955a6b",
    "title": "Colour waveforms + PERFORM pads + UTILITY rows"
   },
   "full:3band": {
    "check": "boot-tested",
-   "sha256": "fb99fc6632597b7147899e090ebf136f570b620c15f3fa751bd0746779e35582",
+   "sha256": "265240b097761af0bbd54a3b112a67230879b9911c1331b1acb301fe1b5bcbf3",
    "title": "Colour waveforms, pads, 8 hot cues, phase meter, UTILITY rows"
   },
   "full:blue": {
    "check": "boot-tested",
-   "sha256": "400c729aaa3a7b40fa377448bb7dfe570bbc1ac8199113106774bbcf1c4593ef",
+   "sha256": "e9a4e23fafa4b566b742ecaf84d84ff9a429a3de64600a6025717842f71cabde",
    "title": "Colour waveforms, pads, 8 hot cues, phase meter, UTILITY rows"
   },
   "full:rgb": {
    "check": "boot-tested",
-   "sha256": "127b352e99e2ec00a3f8771478ee840d7491409d8b1b950dd1217bddfd7aa22c",
+   "sha256": "882e92398876d601e4f583f768322f7a682d17a3e1849bfc22f5400d73063114",
    "title": "Colour waveforms, pads, 8 hot cues, phase meter, UTILITY rows"
   },
   "loader:-": {
    "check": "boot-tested",
-   "sha256": "f8e11a74531f9dec120c18ac54155d6a593dd42bfa78246220701e4ebf2d94cd",
+   "sha256": "a9a4a0b0f0d3b9df86a159696742665965f7b08fb73613593e9fca8d0e0a35d9",
    "title": "USB-stick mods loader (stock firmware + the stick reader)"
   },
   "stock:-": {
@@ -43,17 +43,17 @@
   },
   "touchfx:3band": {
    "check": "boot-tested",
-   "sha256": "ebfce5cdfc190185503a78fe0a96a7f5e36e8f05a0e2fc91d2ff8666d71904b6",
+   "sha256": "cb40c5923d12fe11da6df291787ef87f238f779c9abb3bb4a54282779a7692b7",
    "title": "Touch FX + live key shift, pads, UTILITY rows"
   },
   "touchfx:blue": {
    "check": "boot-tested",
-   "sha256": "490212887ef43f19b2e18e84ab9e61da75c43980560829ac955b3a8a7446d1c1",
+   "sha256": "53009c7f0278853d02f96a088e68edc2028a70c07b4d5a343fa36d983cbddede",
    "title": "Touch FX + live key shift, pads, UTILITY rows"
   },
   "touchfx:rgb": {
    "check": "boot-tested",
-   "sha256": "334021fc2c87c64c6f4c3422126544ef634dc936361306f0f90c6637dc87be26",
+   "sha256": "1a730dbd909a64550a1ee52c38cb79bb7936dd9a37e8b8a722d21519742f2017",
    "title": "Touch FX + live key shift, pads, UTILITY rows"
   }
  },

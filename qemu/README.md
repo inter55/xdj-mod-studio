@@ -12,6 +12,11 @@
   delivers (CDJ_<PREFIX>_GOVERN / _MHZ_FLOOR) because a fixed clock above it
   falls behind without bound and the debt is paid back as a burst; and the
   chip's thread asks for the fast-core scheduling class itself.
+- `0004-smooth-screen.patch` -- the 700's drawing unit draws and reports done at
+  once, screen flips on the panel refresh. `ui_vnc.c.patch` (QEMU's own
+  ui/vnc.c): 15 ms refresh, no back-off.
+- `c6x_speed_flags.py gen|use` -- compiler flags + profile for the audio-chip
+  core (Mac build; about 25 % faster).
 - `qstart.sh` -- start the XDJ-700 on the spike build with the stick served
   by tools/qemu_stick_nbd.py on /tmp/stick.sock and a monitor socket.
 - `qx.py` -- drive it: `key 0x13:0x04`, `knob N`, `push`, `shot NAME`, `pos`.

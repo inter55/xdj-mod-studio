@@ -1,0 +1,191 @@
+/* mtap.h -- the linked deck's beat, shared by the phase meter (pm.c) and the
+ * CDJ screens (viewengine/ve.c). Needs u32/u8, R32, R8, UNCACHED. */
+/* ---- master (linked deck) tap ----
+ * The deck keeps every linked player's last STATUS PACKET in an array
+ * (receiver FUN_08CF66A6: record = 0x0A8D0150 + player * 0x11C, fields at
+ * their packet offsets; index 0 = this deck itself, 1..4 = players):
+ *   +0x89 flags: 0x40 playing, 0x20 tempo master   +0xA6 beat in bar 1..4
+ * and its own player number at 0x0A8BE5E8 (FUN_08CF66A6 / FUN_08CFABBC
+ * compare the packet's sender with it). 0x0A8BE662 = the bar of whoever is
+ * MASTER, from the beat packets (finer than the 5-a-second status).
+ * Until 2026-12-13 the row followed 0x0A8D042E (= player 2's record, so
+ * nothing for other player numbers, and player 2 saw ITSELF) and 0x0A8BE662
+ * with no master check (a deck playing alone is the master: both rows
+ * moved, Reddit 2026-12-01). Now: follow another player that is PLAYING,
+ * the master first; nobody else playing = the ruler holds still. */
+#define LINK_ST(p)  (0x0A8D0150u + (u32)(p) * 0x11Cu)
+#define LINK_ME     0x0A8BE5E8u
+#define ST_FLAGS    0x89u
+#define ST_BAR      0xA6u
+#define MST_BAR2    0x0A8BE662u
+#define MST_MAXP   3000u              /* ms: slower than ~20 BPM = noise */
+/* The master is timed on the firmware's 1 ms SYSTEM clock, NOT on POSL:
+ * POSL is THIS deck's track position and stands still while this deck is
+ * paused -- exactly when you sync to a playing master (first build used
+ * POSL: every interval measured 0 ms, the period never set, the orange
+ * row stayed empty). 0x0B704A80 is incremented by the TMU underflow ISR
+ * at 0x08D632C0 (clears TCR.UNF @0xFFD9001C, then [0x0B704A80] += 1);
+ * emulator: 1.000 per ms vs the 3 ms heartbeat / 10 ms / 100 ms
+ * counters (2026-11-01, independent of play state). */
+#define SYS_MS     0x0B704A80u
+
+typedef struct {
+    u32 prev;                    /* last raw bar (0 = not seen yet) */
+    u32 bar;                     /* bar at the last accepted change (1..4) */
+    u32 pos;                     /* monotonic beat count (per change) */
+    u32 t;                       /* SYS_MS of the last accepted change */
+    u32 p;                       /* smoothed period (ms); 0 = unknown */
+    u32 a;                       /* smoothed beat time (ms) the row draws on */
+    u32 lock;                    /* changes counted towards a lock (5 = locked) */
+    u32 s0;                      /* SYS_MS where that count started */
+    u32 miss;                    /* stray changes in a row while locked */
+    int slew;                    /* ms still to move `a` by, one per screen */
+    u32 b, hn;                   /* plain beat clock; sightings kept */
+    int h[8];                    /* how late the last ones were against it */
+} mtap;
+static mtap mt[2];               /* 0 = the player's status, 1 = master beat */
+u32 pm_peer;                     /* player the row follows, 0 = nobody (diag) */
+static u32 m_sel;                /* the tap the orange row draws from */
+u32 pm_mtap;                     /* accepted changes, both taps (diag) */
+u32 pm_msel;                     /* the tap the row follows (diag) */
+
+/* 2026-11-24 report (1.2, stick loader): "Phase meter 1 is choppy and
+ * stuttering when linked". Two causes, both fixed here:
+ *  1. the row was anchored on the RAW time we saw each bar change. That time
+ *     carries the link's delivery jitter and our own frame rate, so every
+ *     beat the whole ruler snapped by tens of ms (several px). It now draws
+ *     on a smoothed beat time `a`: each change moves it a quarter of the way
+ *     to the observed time (a phase-locked loop), a big error (a jump or a
+ *     new track) snaps.
+ *  2. with both players playing, the row flipped between two players every
+ *     beat. It now follows ONE player (see above) until that one stops. */
+u32 pm_mrelock;                  /* loop lost and relocked (diag) */
+/* The exact beat length from the player's own status packet: track BPM x100 at
+ * +0x90 (valid when +0x92 = 0x8000), tempo at +0x8C (0x100000 = 100 %) (deck
+ * 2026-12-13). 0 = not known. */
+static u32 st_period(u32 pl)
+{
+    u32 r = LINK_ST(pl), b = *(volatile u16 *)UNCACHED(r + 0x90u);
+    u32 t = (R32(UNCACHED(r + 0x8Cu)) & 0xFFFFFFu) >> 8;
+    if (*(volatile u16 *)UNCACHED(r + 0x92u) != 0x8000u || b < 2000u || b > 50000u || t < 256u) return 0;
+    return (6000000u / b * 4096u + (6000000u % b) * 4096u / b) / t;
+}
+/* With the beat length known only the beat TIME is open. A player that is not
+ * the master shows its beat in the status packets alone, 5 a second: every
+ * change is seen 0..200 ms LATE, never early. The old loop followed the
+ * middle of that = a nudge each beat (deck 2026-12-13: "phase meter isn't
+ * smooth but the waveform is") and a row ~100 ms late. Here `b` is a plain
+ * beat clock (exactly one period a beat); each sighting says how late it was
+ * against it, the EARLIEST of the last few, less what even that one is late
+ * on average, is the true beat. The row moves there one ms per screen. */
+static void tap_known(mtap *m, u32 v, u32 ms, u32 p, int late)
+{
+    if (m->slew) { int s = m->slew > 0 ? 1 : -1; m->a += (u32)s; m->slew -= s; }
+    if (v < 1 || v > 4) return;
+    if (!m->prev) { m->prev = m->bar = v; m->t = m->a = ms; m->lock = 0; return; }
+    m->p = p;
+    if (v == m->prev) return;
+    int seq = v == (m->prev % 4) + 1, n = late ? 8 : 4;
+    m->prev = m->bar = v;
+    m->t = ms; m->pos++;
+    pm_mtap++;
+    m->b += p;                                   /* exactly one beat on */
+    int err = (int)(ms - m->b), lim = (int)p * 2 / 3, lo;
+    if (!m->lock || !seq || err > lim || err < -lim) {     /* first beat, or it jumped */
+        if (m->lock && seq && ++m->miss < 2) { m->a += p; return; }
+        if (m->lock) pm_mrelock++;
+        m->a = m->b = ms; m->slew = 0; m->lock = 5; m->miss = 0; m->hn = 1;
+        m->h[0] = 0;
+        return;
+    }
+    m->miss = 0;
+    m->a += p;
+    m->h[m->hn++ % (u32)n] = err;
+    lo = err;
+    for (u32 i = 0; i < (u32)n && i < m->hn; i++) if (m->h[i] < lo) lo = m->h[i];
+    m->slew = (int)(m->b + (u32)lo - m->a) - (late ? 22 : 8);
+}
+static void tap_one(mtap *m, u32 v, u32 ms)
+{
+    if (v < 1 || v > 4) return;                  /* mid-write / not live */
+    if (!m->prev) {                              /* first sighting */
+        m->prev = m->bar = v;
+        m->t = m->a = ms;
+        return;
+    }
+    if (v == m->prev) return;
+    if (v != (m->prev % 4) + 1) return;          /* not a 1..4 beat step */
+    u32 d = ms - m->t;
+    m->prev = m->bar = v;                        /* exactly one beat */
+    m->t = ms;
+    m->pos++;
+    pm_mtap++;
+    if (m->lock < 5) {                           /* not locked yet */
+        if (!m->lock || d <= 150 || d >= MST_MAXP) {
+            m->s0 = ms;                          /* (re)start the count */
+            m->lock = 1;
+        } else {
+            m->lock++;                           /* average over the span: */
+            m->p = (ms - m->s0) / (m->lock - 1); /* jitter / beats, no EMA */
+        }
+        if (m->p) m->a = ms;
+        return;
+    }
+    /* locked: nearest predicted beat to this change; the beat time moves a
+     * quarter and the period a sixteenth of the error (2nd-order loop). One
+     * stray change is ignored; two in a row = the master really jumped. */
+    int p = (int)m->p, e = (int)(ms - m->a);
+    int n = (e + p / 2) / p;
+    if (n < 1) n = 1;
+    int err = e - n * p;
+    if (err > p / 3 || err < -(p / 3) || n > 4) {
+        if (++m->miss < 2) return;
+        m->miss = 0;
+        m->a = m->s0 = ms;                       /* jump / new track: relock */
+        m->lock = 1;
+        pm_mrelock++;
+        return;
+    }
+    m->miss = 0;
+    m->a = m->a + (u32)(n * p) + (u32)(err / 4);
+    p += err / (16 * n);
+    if (p > 150 && p < (int)MST_MAXP) m->p = (u32)p;
+}
+
+/* a tap that changed within the last 4 periods is the one that is playing */
+static int fresh(const mtap *m, u32 ms)
+{
+    return m->p && (int)(ms - m->t) < (int)(4 * m->p + 500);
+}
+
+u32 pm_mflip;                    /* times the followed player changed (diag) */
+static void tap_master(u32 ms)
+{
+    u32 me = R32(UNCACHED(LINK_ME)), best = 0, score = 0, master = 0;
+    for (u32 p = 1; p <= 4; p++) {
+        if (p == me) continue;
+        u32 f = R8(UNCACHED(LINK_ST(p) + ST_FLAGS));
+        if (!(f & 0x40)) continue;               /* not playing */
+        u32 sc = 1 + (p == pm_peer) + ((f & 0x20) ? 2 : 0);
+        if (sc > score) { score = sc; best = p; master = f & 0x20; }
+    }
+    if (!best) return;                           /* alone: hold still */
+    if (best != pm_peer) {                       /* another player: start over */
+        for (u32 i = 0; i < sizeof mt / 4; i++) ((u32 *)mt)[i] = 0;
+        pm_peer = best;
+        pm_mflip++;
+    }
+    u32 p = st_period(best);
+    if (p > 150 && p < MST_MAXP) {
+        tap_known(&mt[0], R8(UNCACHED(LINK_ST(best) + ST_BAR)), ms, p, 1);
+        if (master) tap_known(&mt[1], R8(UNCACHED(MST_BAR2)), ms, p, 0);
+    } else {
+        tap_one(&mt[0], R8(UNCACHED(LINK_ST(best) + ST_BAR)), ms);
+        if (master) tap_one(&mt[1], R8(UNCACHED(MST_BAR2)), ms);
+    }
+    /* the beat packets are the finer clock; the status only if they are not
+     * this player's (it is not the master) or went quiet */
+    m_sel = master && fresh(&mt[1], ms);
+    pm_msel = m_sel;
+}
+

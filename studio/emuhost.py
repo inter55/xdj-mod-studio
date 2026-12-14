@@ -18,7 +18,7 @@ import threading
 import time
 import zlib
 
-FPS = 30
+FPS = 60                   # loop rate; a picture goes out only when something changed
 IDLE_PAUSE_S = 20          # nobody watching for this long -> pause firmware
 HEARTBEAT_S = 1.5          # resend an unchanged frame this often
 MIN_W, DEFAULT_W = 320, 800
@@ -35,6 +35,7 @@ class EmuHost:
         self._viewers = 0
         self._last_view = 0.0
         self._crc = None
+        self._key = None
         self._last_pub = 0.0
         self._started = False
         self._thread = None
@@ -227,6 +228,8 @@ class EmuHost:
             self._wait_status_clear(gen)
             if m.get("fx") and hasattr(app, "set_audio_fx"):
                 app.set_audio_fx(m["fx"])
+            if "look" in m and hasattr(app, "set_look"):
+                app.set_look(m["look"], m.get("look_spec"))
             if m.get("wave") in ("blue", "rgb", "3band"):
                 app.apply_wave(m["wave"])
         threading.Thread(target=work, daemon=True, name="emu-mods").start()
@@ -243,6 +246,9 @@ class EmuHost:
         app.theme_spec = th.get("spec") if th else None
         if m.get("fx") in ("keyshift", "touchfx"):
             app.audio_fx = m["fx"]
+        if "look" in m:
+            app.look = m["look"] or "classic"
+            app.look_spec = m.get("look_spec") if m["look"] == "custom" else None
 
     def _wait_running(self, gen, timeout):
         t0 = time.time()
@@ -394,7 +400,6 @@ class EmuHost:
         return _Viewer(self, width)
 
     def _render_loop(self):
-        import pygame
         last = time.time()
         while self._started:
             now = time.time()
@@ -427,23 +432,37 @@ class EmuHost:
                 with self.lock:
                     self.app.paused = False
                     self.app.tick(dt)
-                    surf = self.app.render()
-                    w = max(MIN_W, min(int(self.target_w), surf.get_width()))
-                    if w < surf.get_width():
-                        h = round(surf.get_height() * w / surf.get_width())
-                        surf = pygame.transform.smoothscale(surf, (w, h))
-                    size = surf.get_size()
-                    raw = pygame.image.tobytes(surf, "RGB")
-                crc = zlib.crc32(raw)
-                if crc != self._crc or now - self._last_pub > HEARTBEAT_S:
-                    self._publish(self._encode(raw, size))
-                    self._crc, self._last_pub = crc, now
+                    key = getattr(self.app, "look_key", None)
+                    key = (key(), self.target_w) if key else None
+                    if key is not None and key == self._key and now - self._last_pub <= HEARTBEAT_S:
+                        raw = None               # nothing to draw
+                    else:
+                        raw, size = self._picture()
+                        self._key = key
+                if raw is not None:
+                    crc = zlib.crc32(raw)
+                    if crc != self._crc or now - self._last_pub > HEARTBEAT_S:
+                        self._publish(self._encode(raw, size))
+                        self._crc, self._last_pub = crc, now
                 if self.error and self.error.startswith("render:"):
                     self.error = None              # it recovered
             except Exception as e:                  # never kill the loop
                 self.error = f"render: {type(e).__name__}: {e}"
-            spent = time.time() - now
-            time.sleep(max(0.0, 1.0 / FPS - spent))
+            rest = max(0.0, 1.0 / FPS - (time.time() - now))
+            wait = getattr(self.app, "wait_picture", None)
+            if wait is not None:
+                wait(max(rest, 0.002))          # wakes as soon as the deck drew
+            else:
+                time.sleep(rest)
+
+    def _picture(self):
+        import pygame
+        surf = self.app.render()
+        w = max(MIN_W, min(int(self.target_w), surf.get_width()))
+        if w < surf.get_width():
+            h = round(surf.get_height() * w / surf.get_width())
+            surf = pygame.transform.smoothscale(surf, (w, h))
+        return pygame.image.tobytes(surf, "RGB"), surf.get_size()
 
     @staticmethod
     def _encode(raw, size):

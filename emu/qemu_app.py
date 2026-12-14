@@ -196,6 +196,7 @@ class Rfb:
         self.s = _connect(path)
         self.lock = threading.Lock()
         self.seq = 0                      # bumps on every applied update
+        self.new = threading.Event()      # ... and wakes the app's drawing loop
         self._handshake()
         self.alive = True
         threading.Thread(target=self._loop, daemon=True, name="rfb").start()
@@ -252,6 +253,7 @@ class Rfb:
                         with self.lock:
                             self.fb[y:y + h, x:x + w] = px[:, :, 2::-1]
                     self.seq += 1
+                    self.new.set()
                     self._ask(True)
                 elif t == 1:                                  # colour map
                     self._rx(3)
@@ -321,6 +323,8 @@ class QemuApp(EmuApp):
         self.mods_on = False
         # the audio-chip slot: live key shift or TOUCH FX (one or the other)
         self.audio_fx = "touchfx"   # 1.4: carries key shift too
+        self.look = "classic"       # player + PERFORM screens (tools/viewengine)
+        self.look_spec = None       # a design made in the app
         self.theme_spec = None
         self._booted_key = None
         import atexit
@@ -500,7 +504,7 @@ class QemuApp(EmuApp):
         h = hashlib.sha1()
         h.update(open(base, "rb").read())
         h.update((self.wave_mode or "rgb").encode())
-        h.update(repr(self._mods_key()).encode())
+        h.update(repr(self._mods_key()).encode() + b"fps30")
         h.update(os.environ.get("XDJ_QEMU_EXTRAS", "-").encode())
         for d in ("build", "prebuilt"):
             for dp, _, fs in os.walk(os.path.join(root, d)):
@@ -508,7 +512,8 @@ class QemuApp(EmuApp):
                     if f.endswith((".bin", ".syms")):
                         h.update(f"{f}{os.path.getmtime(os.path.join(dp, f))}".encode())
         for f in ("permanent_build.py", "perform_pads.py", "rgb_detail.py",
-                  "rgb_overview.py", "utility.py"):
+                  "rgb_overview.py", "utility.py", "viewengine/viewstyles.py",
+                  "viewengine/cdjview.py", "viewengine/compile.py", "screen_spec.py"):
             for ext in ("", "c"):
                 q = os.path.join(tools, f + ext)
                 if os.path.exists(q):
@@ -530,9 +535,30 @@ class QemuApp(EmuApp):
             names, start = self._theme_names()
             img = PB.mods_image(open(base, "rb").read(), mode, extras=ext,
                                 log=lambda m: None, themes=bool(names),
-                                theme_start=start, theme_names=names)
+                                theme_start=start, theme_names=names,
+                                look=self.look_spec or self.look)
+            # 30 pictures a second instead of 20 (tools/fps30.py): smoother here
+            import fps30
+            img = bytearray(img)
+            for a, old, new, _ in fps30.SITES:
+                o = a - 0x08000000
+                if int.from_bytes(img[o:o + 2], "little") == old:
+                    img[o:o + 2] = new.to_bytes(2, "little")
             open(out + ".tmp", "wb").write(img)
             os.replace(out + ".tmp", out)
+        return out
+
+    def _with_clock(self, kernel):
+        """the looks with a clock: the deck has none of its own, so the image
+        it boots gets the computer's time of day (the deck counts on from 0)"""
+        import struct
+        b = open(kernel, "rb").read()
+        mark = struct.pack("<I", 0x5AC10C4B)          # permanent_build.LOOK_CLOCK
+        if b.count(mark) != 1:
+            return kernel
+        t = time.localtime()
+        out = os.path.join(self.tmp, "kernel_clock.bin")
+        open(out, "wb").write(b.replace(mark, struct.pack("<I", t.tm_hour * 3600 + t.tm_min * 60 + t.tm_sec)))
         return out
 
     # QEMU addresses for our endpoints (unix sockets, or local TCP)
@@ -551,7 +577,7 @@ class QemuApp(EmuApp):
         kernel = kernel_image()
         if self.mods_on:
             self.status = "baking the mods into the firmware image ..."
-            kernel = self._mods_kernel(kernel)
+            kernel = self._with_clock(self._mods_kernel(kernel))
         for p in (self.mon, self.vnc):
             try:
                 if not self.tcp:
@@ -695,6 +721,21 @@ class QemuApp(EmuApp):
             img = r.fb[:SCR_H, :SCR_W].copy()
         self._seen_seq = r.seq
         pygame.surfarray.blit_array(self.screen_surf, img.swapaxes(0, 1))
+
+    def wait_picture(self, secs):
+        """sleep until the deck drew something new, at most `secs`"""
+        r = self.rfb
+        if r is None or not r.alive:
+            time.sleep(secs)
+        elif r.new.wait(secs):
+            r.new.clear()
+
+    def look_key(self):
+        """everything render() shows; unchanged = no need to draw again"""
+        st, r = self.st, self.rfb
+        return (id(r), r.seq if r else 0, st.jog_count, st.jog_touch, tuple(sorted(map(str, st.held))),
+                st.rotary, round(st.fader_raw, 1), bytes(self._lamp or b""), self.status,
+                self.proc is None, self._crash())
 
     def _boot_progress(self):
         if self.proc is None or self._booted_at is None:
@@ -915,7 +956,14 @@ class QemuApp(EmuApp):
             self._rebuild_soon()
 
     def _mods_key(self):
-        return (self.wave_mode, self.theme, repr(self.theme_spec), self.audio_fx)
+        return (self.wave_mode, self.theme, repr(self.theme_spec), self.audio_fx,
+                self.look, repr(self.look_spec))
+
+    def set_look(self, view, spec=None):
+        """the screens' look: classic (the deck's own), 3000, 1500x, club,
+        retro, minimal, studio, or custom with its design"""
+        self.look, self.look_spec = view or "classic", spec if view == "custom" else None
+        self._rebuild_soon()
 
     def _rebuild_soon(self):
         """Several changes in a row (theme + waveform + effect) = ONE
@@ -953,7 +1001,7 @@ class QemuApp(EmuApp):
                 "crash": crash, "progress": prog, "theme": self.theme,
                 "wave": self.wave_mode, "usb": self.usb_path,
                 "deck_mode": self._deck_mode(), "stock": not self.mods_on,
-                "real_dsp": True, "engine": "qemu", "fx": self.audio_fx,
+                "real_dsp": True, "engine": "qemu", "fx": self.audio_fx, "look": self.look,
                 "muted": bool(getattr(self, "_muted", False))}
 
     def close(self):

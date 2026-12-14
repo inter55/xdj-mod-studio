@@ -50,13 +50,13 @@ typedef unsigned int u32;
 #ifndef VE_RING
 #define VE_RING 0x09A40000u     /* centre waveform ring, 2*w*h px, max 0x140000 B */
 #endif
-#define VE_RING_MAX 0x120000u
+#define VE_RING_MAX 0xA0000u       /* the PERFORM design sits at 0x09AE0000 */
 #define VE_MK   0x09B60000u     /* cue-marker layer, rebuilt unstretched: (w+16)*60 px, max 0x20000 B */
 #define VE_MK_MAX 0x20000u
 #define VE_S7   0x09B80000u     /* PWV7 copy, max 0x40000 B */
 #define VE_S7_MAX 0x40000u
-#define VE_S6   0x09BC0000u     /* PWV6 (or PWV4) copy, max 0x3000 B */
-#define VE_S6_MAX 0x1000u
+#define VE_S6   0x09BC0000u     /* PWV6 (or PWV4) copy, max 0x2000 B */
+#define VE_S6_MAX 0x2000u          /* PWV4 = 7,224 B; the cover copy follows */
 
 u32 ve_on = 1;
 /* wall clock: the installer writes the Mac's time of day (seconds) and the
@@ -64,15 +64,23 @@ u32 ve_on = 1;
 u32 ve_clk_s = 0xFFFFFFFFu, ve_clk_sys;
 /* where the deck keeps tempo range / player / track number (deck-probed;
  * 0 = unknown: the field stays blank). Layout: address | width<<28 */
-u32 ve_a_range, ve_a_player, ve_a_trackno;
+u32 ve_a_range = 0x2B6C4014u, ve_a_player = 0x4A8BE5E8u, ve_a_trackno = 0x49D246D4u;
+#include "../phasemeter/mtap.h"
+
 #ifdef VE_DBG
 u32 ve_dbg[64];
 #endif
-u32 ve_blob;                    /* address of the compiled design */
+u32 ve_blob, ve_blob7, ve_blob8; /* compiled designs: player, PERFORM, menu pages */
+static u32 cb;                  /* the one showing (only the display flush changes it) */
 u32 ve_draws, ve_full, ve_fields, ve_stripped, ve_moved, ve_txtskip, ve_bad;
 
 /* --------------------------------------------------------- the blob -- */
-#define HDR(i) R32(ve_blob + 4u * (i))
+#define HDR(i) R32(cb + 4u * (i))
+#define VE_OWN7  0x09A0BFF8u      /* "VE07" while our PERFORM screen shows, "VE01" = player screen */
+#define CUESLOT  0x0B6C4118u
+#define PMODE    (PST + 2u)
+#define HCPAGE   (PMASK + 2u)
+#define STEMSOK  (PMASK + 3u)
 #define H_MAGIC 0
 #define H_TOTAL 2
 #define H_BG 3
@@ -82,11 +90,13 @@ u32 ve_draws, ve_full, ve_fields, ve_stripped, ve_moved, ve_txtskip, ve_bad;
 #define H_ATL 7
 #define H_WAVE 8
 #define H_OV 9
-#define H_BG565 10
+#define H_BG565 10               /* low half; high half = the skin's accent colour */
+#define ACC ((u16)(HDR(H_BG565) >> 16))
 #define H_CTL 11
 #define H_MISC 12
+#define H_PANEL 13               /* PERFORM: tabs + pads (0 = none) */
 #define ZONES 0x080D5D38u       /* touch zones, 0x14 B {x, y, w, h, handler} */
-#define OB(o) (ve_blob + HDR(H_OV) + (o))
+#define OB(o) (cb + HDR(H_OV) + (o))
 /* overview style byte (blob ov +9): bit0 the CDJ previews' band weights
  * (mids x0.35, highs x0.2), bit1 the CDJ-3000 look (red/white played line,
  * long minute ticks, orange triangle), bit2 the CDJ-1500X look (white
@@ -104,10 +114,10 @@ typedef struct {
 
 static int blob_ok(void)
 {
-    if (!ve_blob || (ve_blob & 3) || R32(ve_blob) != 0x31304556u) return 0;   /* "VE01" */
+    if (!cb || (cb & 3) || R32(cb) != 0x31304556u) return 0;   /* "VE01" */
     u32 tot = HDR(H_TOTAL);
     if (tot < 64 || tot > 0x80000u) return 0;
-    if (HDR(H_NF) > 64 || HDR(H_NA) > 16) return 0;
+    if (HDR(H_NF) > 64 || HDR(H_NA) > 32) return 0;
     return 1;
 }
 
@@ -115,33 +125,122 @@ static int blob_ok(void)
 static u16 *L;
 static int S;                   /* stride, pixels */
 
+/* ------------------------------------------------------ menu pages -- *
+ * BROWSE, TAG LIST, INFO, UTILITY (and the MENU pop-up on the player screen):
+ * our frame around the deck's own content box. The box keeps working exactly
+ * as stock (lists, search, sorting, pop-ups); only its few big pictures
+ * become flat colours of the look. Page block = header word 1 (> 64):
+ * s16 x0 y0 x1 y1, u16 bg sep head cur curink ink pop pad. 2026-12-13 */
+#define PG (HDR(1) > 64u ? cb + HDR(1) : 0u)
+#define PGC(i) R16(PG + 8u + 2u * (i))
+enum { C_BG, C_SEP, C_HEAD, C_CUR, C_CURINK, C_INK, C_POP };
+static int pg_x0, pg_y0, pg_x1, pg_y1;      /* the box now; x1 = 0: no page up */
+#define SKIN 0x09A3D000u
+static u32 pg_cover;                        /* lines the TRACK FILTER screen covers */
+static u32 pg_pop;                          /* MENU pop-up over the player: screens to go */
+u32 ve_pgmap, ve_pgmiss;                    /* pictures replaced / left stock (diag) */
+static void pg_set(void)
+{
+    u32 p = PG;
+    pg_x1 = 0;
+    if (!p) return;
+    pg_x0 = (s16)R16(p); pg_y0 = (s16)R16(p + 2); pg_y1 = (s16)R16(p + 6);
+    if (R32(MODEW) == 1u || R32(MODEW) == 7u) pg_x0 = 429;     /* only the pop-up is the deck's */
+    pg_x1 = (s16)R16(p + 4);
+}
+static int in_page(int x, int y, int x1, int y1)
+{
+    return pg_x1 && x >= pg_x0 && x1 <= pg_x1 && y >= pg_y0 && y1 <= pg_y1;
+}
+/* one picture inside the box -> a fill, made from the deck's own fill command
+ * (pg_a0, pg_a1 = its first two words; it comes in a list of its own). Small
+ * icons are remembered: black ones turn light on a dark row (pg_icons). */
+static u32 pg_a0, pg_a1, pg_ni;
+static s16 pg_ic[24][2];
+static void pg_pic(volatile u32 *q)
+{
+    int x = (s16)(q[4] >> 16), y = (s16)(q[4] & 0xFFFF);
+    int w = (s16)(q[6] >> 16) - x, h = (s16)(q[6] & 0xFFFF) - y;       /* size - 1 */
+    int c;
+    if (w == 23 && h == 23 && pg_ni < 24) { pg_ic[pg_ni][0] = (s16)x; pg_ic[pg_ni++][1] = (s16)y; }
+    if (w < 250 || !pg_a0) return;                      /* icons, covers: stock */
+    if (h >= 230) c = x > 300 ? C_POP : C_BG;
+    else if (h >= 150) c = C_POP;                       /* the white info cards */
+    else if (h >= 20 && h <= 40) c = y <= pg_y0 + 2 ? C_HEAD : C_CUR;
+    else { ve_pgmiss++; return; }
+    u32 col = PGC(c);
+    if (x + w >= pg_x1 || x + w >= 785) w = pg_x1 - 1 - x;
+    q[0] = pg_a0; q[1] = pg_a1; q[2] = col;
+    q[3] = (u32)w; q[4] = (u32)h; q[5] = (u32)x << 16 | (u32)y;
+    q[6] = q[7] = 0x08000000u;
+    ve_pgmap++;
+}
+static int dark(u16 c) { return (c >> 11) < 14u && (c >> 6 & 31u) < 14u && (c & 31u) < 20u; }
+static void pg_icons(void)
+{
+    for (u32 i = 0; i < pg_ni; i++) {
+        int x0 = pg_ic[i][0], y0 = pg_ic[i][1];
+        u16 b = L[y0 * S + x0 + 23], k = b == PGC(C_CUR) ? PGC(C_CURINK) : PGC(C_INK);
+        if ((b != PGC(C_CUR) && b != PGC(C_POP) && b != PGC(C_BG) && b != PGC(C_HEAD))) continue;
+        int nb = 0;                                     /* black pixels: white icons stay */
+        for (int y = y0; y < y0 + 24; y += 2)
+            for (int x = x0; x < x0 + 24; x++) { u16 c = L[y * S + x]; nb += c != b && (c >> 11) < 6u && (c >> 6 & 31u) < 6u && (c & 31u) < 6u; }
+        if (dark(k)) {                                  /* a white icon on a light highlight / page */
+            if (nb < 8)
+                for (int y = y0; y < y0 + 24; y++)
+                    for (int x = x0; x < x0 + 24; x++) { u16 *p = L + y * S + x; if (*p != b && (*p >> 11) > 24u && (*p >> 6 & 31u) > 24u && (*p & 31u) > 24u) *p = k; }
+            continue;
+        }
+        if (nb < 8) continue;
+        for (int y = y0; y < y0 + 24; y++)
+            for (int x = x0; x < x0 + 24; x++) {
+                u16 *p = L + y * S + x, c = *p;
+                if (c == b) continue;
+                if ((c >> 11) < 6u && (c >> 6 & 31u) < 6u && (c & 31u) < 6u) *p = k;
+                else if (c == 0xFFFFu) *p = b;
+            }
+    }
+    pg_ni = 0;
+}
+/* lines between the rows: only where the plain list colour shows */
+static void pg_lines(void)
+{
+    u16 bg = PGC(C_BG), sp = PGC(C_SEP);
+    if (bg == sp || pg_x0 > 300) return;
+    for (int r = 1; r < 8; r++) {
+        u16 *o = L + (106 + 30 * r - 1) * S;
+        for (int x = 110; x < 782; x++) if (o[x] == bg) o[x] = sp;
+    }
+}
+
 /* spots kept for stock buttons the design leaves out: the deck draws those
  * only when they change, so our background must never paint over them */
 static int keep_row(int y, s16 *kx0, s16 *kx1)
 {
     u32 m = HDR(H_MISC);
     if (!m) return 0;
-    u32 n = R32(ve_blob + m);
+    u32 n = R32(cb + m);
     int c = 0;
     for (u32 i = 0; i < n && i < 32; i++) {
-        u32 e = ve_blob + m + 4u + 8u * i;
+        u32 e = cb + m + 4u + 8u * i;
         int ky = (s16)R16(e + 2), kh = (s16)R16(e + 6);
         if (y < ky || y > ky + kh) continue;
         kx0[c] = (s16)R16(e);
         kx1[c] = (s16)(kx0[c] + (s16)R16(e + 4) + 1);
         c++;
     }
+    if (pg_x1 && y >= pg_y0 && y < pg_y1) { kx0[c] = (s16)pg_x0; kx1[c] = (s16)pg_x1; c++; }
     return c;
 }
 
 static void bg_rect(int x0, int y0, int x1, int y1)
 {
-    s16 kx0[32], kx1[32];
+    s16 kx0[33], kx1[33];
     if (x0 < 0) x0 = 0;
     if (y0 < 0) y0 = 0;
     if (x1 > 800) x1 = 800;
     if (y1 > 480) y1 = 480;
-    u32 bg = ve_blob + HDR(H_BG);
+    u32 bg = cb + HDR(H_BG);
     for (int y = y0; y < y1; y++) {
         const u16 *r = (const u16 *)(bg + R32(bg + 4u * (u32)y));
         u16 *dst = L + y * S;
@@ -179,7 +278,7 @@ static inline u16 blend(u16 bg, u16 fg, int a)          /* a 0..3 */
 }
 
 /* atlas: u32 bits u8 asc desc tabadv pad, 96 x {u16 off_lo u8 off_hi u8 w u8 h s8 dx s8 dy u8 adv} */
-static u32 atlas(int i) { return ve_blob + HDR(H_ATL) + (u32)i * (8u + 96u * 8u); }
+static u32 atlas(int i) { return cb + HDR(H_ATL) + (u32)i * (8u + 96u * 8u); }
 
 static int gadv(u32 a, int c)
 {
@@ -193,7 +292,7 @@ static void gdraw(u32 a, int c, int x, int y, u16 col, int clipx0, int clipx1)
     u32 e = a + 8u + (u32)(c - 32) * 8u;
     u32 off = R8(e) | R8(e + 1) << 8 | R8(e + 2) << 16;
     int w = R8(e + 3), h = R8(e + 4), dx = (s8)R8(e + 5), dy = (s8)R8(e + 6);
-    const u8 *bits = (const u8 *)(ve_blob + R32(a));
+    const u8 *bits = (const u8 *)(cb + R32(a));
     for (int j = 0; j < h; j++) {
         int yy = y + dy + j;
         if (yy < 0 || yy >= 480) continue;
@@ -213,19 +312,116 @@ static char sbuf[3][72];
 
 static void put2(char *s, u32 v) { s[0] = (char)('0' + v / 10u % 10u); s[1] = (char)('0' + v % 10u); }
 
+/* one UTF-16 unit as plain letters (room r >= 1); returns how many */
+static int plain(u16 c, char *o, int r)
+{
+    /* U+00C0..U+017F, one letter each ('1' = two letters, below) */
+    static const char LAT[] =
+        "AAAAAA1CEEEEIIIIDNOOOOOxOUUUUYT1aaaaaa1ceeeeiiiidnooooo/ouuuuyty"
+        "AaAaAaCcCcCcCcDdDdEeEeEeEeEeGgGgGgGgHhHhIiIiIiIiIi11JjKkkLlLlLlLlLl"
+        "NnNnNnnNnOoOoOo11RrRrRrSsSsSsSsTtTtTtUuUuUuUuUuUuWwYyYZzZzZzs";
+    /* U+0410..U+044F */
+    static const char *const CYR[32] = {"A", "B", "V", "G", "D", "E", "ZH", "Z", "I", "Y", "K", "L", "M", "N", "O",
+        "P", "R", "S", "T", "U", "F", "KH", "TS", "CH", "SH", "SCH", "", "Y", "", "E", "YU", "YA"};
+    const char *t = 0;
+    int low = 0;
+    if (c >= 32 && c < 127) { o[0] = (char)c; return 1; }
+    switch (c) {
+    case 0xA0: o[0] = ' '; return 1;
+    case 0xB4: case 0x2018: case 0x2019: case 0x201B: case 0x2032: o[0] = '\''; return 1;
+    case 0x201C: case 0x201D: case 0x201E: case 0xAB: case 0xBB: o[0] = '"'; return 1;
+    case 0x2010: case 0x2011: case 0x2012: case 0x2013: case 0x2014: case 0xAD: o[0] = '-'; return 1;
+    case 0x2026: t = "..."; break;
+    case 0x200B: case 0xFEFF: return 0;
+    case 0xC6: t = "AE"; break; case 0xE6: t = "ae"; break;
+    case 0xDF: t = "ss"; break; case 0xDE: t = "TH"; break;
+    case 0x132: t = "IJ"; break; case 0x133: t = "ij"; break;
+    case 0x152: t = "OE"; break; case 0x153: t = "oe"; break;
+    case 0x401: t = "E"; break; case 0x451: t = "e"; break;
+    case 0x404: t = "YE"; break; case 0x406: t = "I"; break; case 0x407: t = "YI"; break;
+    case 0x454: t = "ye"; break; case 0x456: t = "i"; break; case 0x457: t = "yi"; break;
+    }
+    if (!t && c >= 0xC0 && c < 0xC0 + sizeof LAT - 1) { o[0] = LAT[c - 0xC0]; return 1; }
+    if (!t && c >= 0x410 && c < 0x450) { low = c >= 0x430; t = CYR[(c - 0x410) & 31]; }
+    if (!t && c > 0xFF00 && c < 0xFF5F) { o[0] = (char)(c - 0xFEE0); return 1; }    /* full width */
+    if (!t) { o[0] = '?'; return 1; }
+    int k = 0;
+    for (; t[k] && k < r; k++) o[k] = (char)(t[k] + (low ? 32 : 0));
+    return k;
+}
+
 static int utf16(u32 a, char *o, int n)
 {
     int k = 0;
-    for (; k < n - 1; k++) {
-        u16 c = R16(UNCACHED(a + 2u * (u32)k));
+    for (int i = 0; i < 128 && k < n - 1; i++) {
+        u16 c = R16(UNCACHED(a + 2u * (u32)i));
         if (!c) break;
-        o[k] = c >= 32 && c < 127 ? (char)c : '?';
+        k += plain(c, o + k, n - 1 - k);
     }
     o[k] = 0;
     return k;
 }
 
-static int keyname(char *o)     /* strict: exactly a key or nothing */
+/* The loaded file's tags live in one of two records -- WAV/AIFF in the
+ * first, MP3 in the second -- each with the device + track number it is
+ * for (2026-12-13: only the first was read, so every MP3 had no title).
+ * The text is UTF-16 or, for old tags, 8-bit (Latin or UTF-8). */
+#define TAG_B 0x09D2934Cu
+static u16 wt[48];                          /* what the deck's own title bar shows (ve_txt_c) */
+static u32 wt_trk;
+static int tag_for(u32 rec, u32 title)
+{
+    return R32(UNCACHED(rec)) == R32(UNCACHED(0x09D246CCu)) && R32(UNCACHED(rec + 4)) == R32(UNCACHED(0x09D246D0u))
+        && R16(UNCACHED(title)) != 0;
+}
+static u32 tag_title(void)
+{
+    /* both records get the new track's number, but only one its name: the other
+     * keeps the last one (deck 2026-12-13: an MP3 loaded after an AIFF showed
+     * the AIFF's name). The file type says which: 1 MP3, 11 WAV, 12 AIFF;
+     * anything else = the name in the deck's own title bar. */
+    u32 ty = R32(UNCACHED(0x09D2916Cu));
+    if ((ty == 11u || ty == 12u) && tag_for(0x09D2832Cu, TITLE)) return TITLE;
+    if (ty == 1u && tag_for(0x09D29164u, TAG_B)) return TAG_B;
+    return 0;
+}
+static int tag8(u32 a)                      /* 8-bit text? (no UTF-16 letter we can draw looks like it) */
+{
+    for (int i = 0; i < 16; i++) {
+        u32 b = R8(UNCACHED(a + (u32)i));
+        if (!b) return i > 1;
+        if (b < 0x20u) return 0;
+    }
+    return 1;
+}
+/* characters of a tag -> UTF-16, at most n - 1 */
+static int tag_text(u32 a, u16 *o, int n)
+{
+    int k = 0, i = 0;
+    if (tag8(a)) while (k < n - 1 && i < 256) {
+        u32 c = R8(UNCACHED(a + (u32)i++)), d;
+        if (!c) break;
+        if (c >= 0xC2u && c < 0xE0u && ((d = R8(UNCACHED(a + (u32)i))) & 0xC0u) == 0x80u) { c = (c & 31u) << 6 | (d & 63u); i++; }
+        o[k++] = (u16)c;
+    }
+    else while (k < n - 1 && (o[k] = R16(UNCACHED(a + 2u * (u32)k))) != 0) k++;
+    o[k] = 0;
+    return k;
+}
+static int tag_line(int artist, char *o, int n)
+{
+    u16 t[128];
+    int k = 0;
+    u32 a = tag_title();
+    if (a) tag_text(a + (artist ? 0x200u : 0), t, 128);
+    else if (!artist && wt[0] && wt_trk == R32(UNCACHED(0x09D246D0u))) for (int i = 0; i < 48; i++) t[i] = wt[i];
+    else t[0] = 0;
+    for (int i = 0; t[i] && k < n - 1; i++) k += plain(t[i], o + k, n - 1 - k);
+    o[k] = 0;
+    return k;
+}
+
+static int key_now(char *o)     /* strict: exactly a key or nothing */
 {
     char t[5];
     int n = utf16(KEYSTR, t, 5);
@@ -235,6 +431,28 @@ static int keyname(char *o)     /* strict: exactly a key or nothing */
     if (t[i] == 'm') i++;
     if (i != n) { o[0] = 0; return 0; }
     for (int k = 0; k <= n; k++) o[k] = t[k];
+    return n;
+}
+
+/* The deck writes the title and then the key into ONE text buffer, and other
+ * screens use it too: read at the wrong moment there is no key in it, and it
+ * vanished from the screen (deck, 2026-12-13). Remember the loaded track's key.
+ * After a load the old key may still be in there: believe it only once the
+ * text changed, or after 1.5 s. */
+static char ky[4];
+static u32 ky_trk, ky_t, ky_old;
+static int keyname(char *o)
+{
+    char t[5];
+    u32 trk = R32(UNCACHED(0x09D246D4u)) * 31u + R32(UNCACHED(0x0BA3C050u)), ms = R32(UNCACHED(0x0B704A80u));
+    u32 h = R32(UNCACHED(KEYSTR)) * 33u ^ R32(UNCACHED(KEYSTR + 4u));
+    if (trk != ky_trk) { ky_trk = trk; ky_t = ms; ky_old = h; ky[0] = 0; }
+    if (h != ky_old) ky_old = 0;
+    if ((R32(MODEW) == 1u || R32(MODEW) == 7u) && (!ky_old || ms - ky_t > 1500u) && key_now(t))
+        for (int i = 0; i < 4; i++) { ky[i] = t[i]; if (!t[i]) break; }
+    int n = 0;
+    while (n < 3 && ky[n]) { o[n] = ky[n]; n++; }
+    o[n] = 0;
     return n;
 }
 
@@ -288,7 +506,7 @@ static u32 smooth_pos(u32 p)
         } else if (!(xp_pos && p > xp_pos)) xp_rate = 0;    /* jump back / start: wait for two steps */
         xp_pos = p; xp_sys = sys; dt = 0;
     }
-    if (!xp_ivl || !xp_rate || dt > 2 * xp_ivl) d = p;      /* stopped */
+    if (!xp_ivl || !xp_rate || dt > 2 * xp_ivl) return xp_shown = p;      /* stopped */
     else {
         u32 cap = xp_ivl + (xp_ivl >> 1);
         if (dt > cap) dt = cap;
@@ -307,7 +525,10 @@ static void now(now_t *n)
     u32 len = R32(UNCACHED(LEN150));
     n->len_ms = len && len < 150u * 60u * 180u ? len * 20u / 3u : 0;
     n->pos_ms = R32(UNCACHED(POSMS));
+    if ((int)n->pos_ms < 0) n->pos_ms = 0;
+    if (n->pos_ms > n->len_ms) n->pos_ms = n->len_ms;
     n->wpos_ms = smooth_pos(n->pos_ms);
+    if (n->wpos_ms > n->len_ms + 1000u) n->wpos_ms = n->len_ms;
     n->rem_ms = n->len_ms > n->pos_ms ? n->len_ms - n->pos_ms : 0;
     n->warn = n->len_ms && n->rem_ms < 30000u;
 }
@@ -340,14 +561,123 @@ static int cuebars(const now_t *n, char *o)
     return 4;
 }
 
+/* ------------------------------------------------ PERFORM pad texts -- */
+static u32 pv_loop;                         /* 1 = the BEAT LOOP tab shows */
+static int set_cue(u32 k)                   /* live slot k holds a cue */
+{
+    u32 st = R16(CUESLOT + k * 0x40u + 8u);
+    return st != 0 && st != 0xFFFFu;
+}
+static int num(char *o, u32 v)
+{
+    char t[6]; int q = 0, p = 0;
+    do { t[q++] = (char)('0' + v % 10u); v /= 10u; } while (v && q < 5);
+    while (q) o[p++] = t[--q];
+    o[p] = 0;
+    return p;
+}
+static int key_at(int d, char *o)           /* the track's key, d semitones up */
+{
+    static const char *const N[12] = {"C", "C#", "D", "Eb", "E", "F", "F#", "G", "Ab", "A", "Bb", "B"};
+    static const u8 base[7] = {9, 11, 0, 2, 4, 5, 7};          /* A..G */
+    char k[8];
+    o[0] = '-'; o[1] = 0;
+    if (!keyname(k) || k[0] < 'A' || k[0] > 'G') return 1;
+    int v = base[k[0] - 'A'], i = 1, p = 0;
+    if (k[i] == '#') { v++; i++; } else if (k[i] == 'b') { v--; i++; }
+    v = (v + d + 48) % 12;
+    for (const char *c = N[v]; *c; ) o[p++] = *c++;
+    if (k[i] == 'm') o[p++] = 'm';
+    o[p] = 0;
+    return p;
+}
+static int cpy(char *o, const char *s)
+{
+    int p = 0;
+    while (*s) o[p++] = *s++;
+    o[p] = 0;
+    return p;
+}
+static int fx_text(int i, char *o)          /* TOUCH FX panel (ids = tools/touchfx/tfx.c) */
+{
+    static const char *const NM[8] = {"FILTER", "CRUSH", "GATE", "ECHO", "FLANGER", "PITCH", "ROLL", "REVERB"};
+    static const char *const AX[8] = {"CUTOFF", "RATE", "SPEED", "TIME", "RATE", "SEMITONES", "LOOP 1/2 - 4", "DECAY"};
+    static const char *const AY[8] = {"RESONANCE", "BITS", "DEPTH", "FEEDBACK", "DEPTH", "", "", "DEPTH"};
+    u32 e = R32(TFX_EFF) & 7u;
+    if (i == 0) return cpy(o, NM[e]);
+    if (i == 1) return cpy(o, AX[e]);
+    if (i == 2) return cpy(o, AY[e]);
+    if (i == 3) {                               /* why nothing happens */
+        if (e != 6u) {
+            if (!R32(TFX_ENGINE) || R16(0x08D36B3Au) != 0x0009u) return cpy(o, "FX ENGINE NOT INSTALLED");
+            if (R8(UNCACHED(MTW)) != 1) return cpy(o, "TURN ON MASTER TEMPO");
+        }
+        return cpy(o, !(R32(TFX_LIVE) >> e & 1u) ? "COMING SOON" : R32(TFX_ON) ? "" : "FX OFF");
+    }
+    int p = num(o, ((R32(TFX_DEPTH) & 255u) * 100u + 127u) / 255u);
+    o[p++] = '%'; o[p] = 0;
+    return p;
+}
+static int pv_text(int i, char *o)
+{
+    u32 pg = R8(HCPAGE);
+    o[0] = 0;
+    if (i >= 18) return fx_text(i - 18, o);
+    if (pg > 2) pg = 0;
+    if (i < 3) {                                /* cue letter */
+        u32 n = 3u * pg + (u32)i;
+        if (n < 8) { o[0] = (char)('A' + n); o[1] = 0; }
+        return 1;
+    }
+    if (i < 6) {                                /* cue time m:ss.t */
+        u32 k = (u32)i - 3u;
+        if (3u * pg + k > 7) return 0;
+        if (!set_cue(k)) { const char *e = "EMPTY"; int p = 0; while (*e) o[p++] = *e++; o[p] = 0; return p; }
+        u32 ms = R32(CUESLOT + k * 0x40u + 12u), s = ms / 1000u, m = s / 60u;
+        if (m > 99) m = 99;
+        int p = num(o, m);
+        o[p++] = ':'; put2(o + p, s % 60u); p += 2;
+        o[p++] = '.'; o[p++] = (char)('0' + ms / 100u % 10u); o[p] = 0;
+        return p;
+    }
+    if (i == 6) {                               /* which cues the pads show */
+        static const char *const P[3] = {"A-C", "D-F", "G-H"};
+        int p = 0;
+        for (const char *c = P[pg]; *c; ) o[p++] = *c++;
+        o[p] = 0;
+        return p;
+    }
+    if (i < 13) {                               /* jump size of pad i-7 */
+        u32 jp = R8(PST + 1u);
+        if (jp > 2) jp = 0;
+        return num(o, 1u << (2u * jp + ((u32)i - 7u) / 2u));
+    }
+    int st = (int)(signed char)R8(RTKEY), eng = R16(0x08D36B3Au) == 0x0009u, rt = eng && R8(UNCACHED(MTW)) == 1;
+    if (i == 13) { if (rt && st > -6) return key_at(st - 1, o); o[0] = '-'; o[1] = 0; return 1; }
+    if (i == 14) return key_at(st, o);
+    if (i == 15) { if (rt && st < 6) return key_at(st + 1, o); o[0] = '-'; o[1] = 0; return 1; }
+    if (i == 16) {                              /* shift now */
+        int p = 0;
+        if (st > 0) o[p++] = '+'; else if (st < 0) { o[p++] = '-'; st = -st; }
+        return p + num(o + p, (u32)st);
+    }
+    if (i == 17) {                              /* why KEY SHIFT does nothing */
+        const char *e = rt ? (st ? "TAP TO RESET" : "") : !eng ? "NOT INSTALLED" : "TURN MT ON";
+        int p = 0; while (*e) o[p++] = *e++;
+        o[p] = 0;
+        return p;
+    }
+    return 0;
+}
+
 /* the text of one source; returns length */
 static int text_of(int src, const now_t *n, char *o)
 {
     int bpm = R16(UNCACHED(BPM100));
     int tp = (s16)R16(UNCACHED(TEMPO));
     switch (src) {
-    case 1: return utf16(TITLE, o, 64);
-    case 2: return utf16(ARTIST, o, 64);
+    case 1: { int k = tag_line(0, o, 64); return k || n->len_ms ? k : cpy(o, "Not Loaded."); }
+    case 2: return tag_line(1, o, 64);
     case 3: {                                   /* bar.beat */
         u32 k = R32(UNCACHED(BEATN)), b = R8(UNCACHED(BEATB));
         if (b < 1 || b > 4) b = 1;
@@ -363,19 +693,23 @@ static int text_of(int src, const now_t *n, char *o)
         return p;
     }
     case 4: {
+        if (!n->len_ms) return cpy(o, "--:--");
         u32 s = n->rem_ms / 1000u, mm = s / 60u;
         if (mm > 99) mm = 99;
         put2(o, mm); o[2] = ':'; put2(o + 3, s % 60u); o[5] = 0;
         return 5;
     }
-    case 5: o[0] = '.'; o[1] = (char)('0' + n->rem_ms / 100u % 10u); o[2] = 0; return 2;
+    case 5: if (!n->len_ms) return cpy(o, "");
+        o[0] = '.'; o[1] = (char)('0' + n->rem_ms / 100u % 10u); o[2] = 0; return 2;
     case 13: {                                  /* track length mm:ss */
+        if (!n->len_ms) return cpy(o, "--:--");
         u32 s = n->len_ms / 1000u, mm = s / 60u;
         if (mm > 99) mm = 99;
         put2(o, mm); o[2] = ':'; put2(o + 3, s % 60u); o[5] = 0;
         return 5;
     }
     case 14: {                                  /* .mmm of the remaining time */
+        if (!n->len_ms) return cpy(o, "");
         u32 m = n->rem_ms % 1000u;
         o[0] = '.'; o[1] = (char)('0' + m / 100u); o[2] = (char)('0' + m / 10u % 10u);
         o[3] = (char)('0' + m % 10u); o[4] = 0;
@@ -385,6 +719,7 @@ static int text_of(int src, const now_t *n, char *o)
         int v = tp, p = 0;
         o[p++] = v < 0 ? '-' : '+';
         if (v < 0) v = -v;
+        if (v >= 10000) o[p++] = '1';
         if (v >= 1000) o[p++] = (char)('0' + v / 1000 % 10);
         o[p++] = (char)('0' + v / 100 % 10);
         o[p++] = '.';
@@ -407,6 +742,33 @@ static int text_of(int src, const now_t *n, char *o)
         put2(o + p, mm); p += 2; o[p] = 0;
         return p;
     }
+    case 20: {                                  /* linked player's number */
+        u32 q = mt[m_sel].p ? pm_peer : 0;
+        o[0] = q ? (char)('0' + q) : '-'; o[1] = 0;
+        return 1;
+    }
+    case 21: {                                  /* linked player's tempo */
+        u32 q = mt[m_sel].p, v = 0, w;                   /* BPM x10 */
+        if (q) v = (600000u + q / 2) / q;
+        if (pm_peer) {                          /* its status packet: track BPM x100 at +0x90, */
+            u32 r = LINK_ST(pm_peer);           /* tempo at +0x8C (0x100000 = 100 %) (deck 2026-12-13) */
+            u32 b = R16(UNCACHED(r + 0x90u)), t = R32(UNCACHED(r + 0x8Cu)) & 0xFFFFFFu;
+            if (R16(UNCACHED(r + 0x92u)) == 0x8000u && b > 2000u && b < 50000u && t)
+                v = (b * (t >> 8) + 20480u) / 40960u;
+        }
+        if (!v) { o[0] = '-'; o[1] = '-'; o[2] = '-'; o[3] = 0; return 3; }
+        w = v / 10u;
+        int p = 0;
+        if (w >= 100) o[p++] = (char)('0' + w / 100 % 10);
+        o[p++] = (char)('0' + w / 10 % 10); o[p++] = (char)('0' + w % 10);
+        o[p++] = '.'; o[p++] = (char)('0' + v % 10u); o[p] = 0;
+        return p;
+    }
+    case 30: case 31: case 32: case 33: case 34: case 35: case 36: case 37: case 38: case 39:
+    case 40: case 41: case 42: case 43: case 44: case 45: case 46: case 47: case 48: case 49:
+    case 50: case 51: case 52:
+        return pv_text(src - 30, o);
+    case 22: return cpy(o, R32(UNCACHED(0x0B6C3D4Cu)) ? "LOOP" : "");   /* a loop is playing */
     case 16: return cuebars(n, o);              /* bars.beat to the next hot cue */
     case 17: case 18: case 19: {                /* deck-probed numbers */
         u32 a = src == 17 ? ve_a_range : src == 18 ? ve_a_player : ve_a_trackno;
@@ -429,6 +791,7 @@ static int text_of(int src, const now_t *n, char *o)
     }
     case 10: case 11: {
         /* effective BPM x10 = bpm100 * (10000 + tempo) / 100000 */
+        if (bpm == 0xFFFF || !bpm) return cpy(o, src == 10 ? "---" : "");     /* none / not analysed */
         u32 v = (u32)bpm * (u32)(10000 + tp) / 100000u;
         if (src == 11) { o[0] = '.'; o[1] = (char)('0' + v % 10u); o[2] = 0; return 2; }
         u32 w = v / 10u;
@@ -450,9 +813,119 @@ static u32 hash(const char *s, u32 h)
     return h;
 }
 
+/* ------------------------------------------------------------- cover -- *
+ * The deck unpacks every browsed track's cover into a cache of 16 entries
+ * (0x0F97905C, stride 0x7818): +0 state 1 = ready, +0x10 key {device << 8 | 1,
+ * picture number}, 112x112 RGB565 at (entry + 0x11B7) & ~15. Nothing in RAM
+ * links the LOADED track to its picture, so ve_artid (pool 0x08B801A0, the
+ * list code's row -> key call) notes {device, track, picture} for each row
+ * shown; when the loaded track (0x09D246CC device, 0x09D246D0 number) changes
+ * its picture is looked up and kept in art_px. 2026-12-13, emulator. */
+#define ART_CACHE 0x0F97905Cu
+#define ART_STEP  0x7818u
+#define ART_N     56                        /* kept size, px */
+#define NOTES     96
+#define VE_NOTES 0x09A3C000u                /* 4 x 96 words (no room behind the code) */
+#define note_dev ((u32 *)VE_NOTES)
+#define note_trk (note_dev + NOTES)
+#define note_pic (note_dev + 2 * NOTES)
+#define note_tit (note_dev + 3 * NOTES)
+static u32 note_i;
+static u32 art_ver, art_dev, art_trk, art_have, art_chk;
+#define VE_ART 0x09BC2000u                  /* 0x1880 B, after VE_S6 */
+#define art_px ((u16 *)UNCACHED(VE_ART))
+u32 ve_art_notes, ve_art_shown;
+
+static u32 title_hash(u32 t)                /* album / artist rows use the same id word: the */
+{                                           /* name must match the loaded title as well */
+    u32 h = 5381u;
+    for (int i = 0; i < 24; i++) {
+        u32 c = R16(t + 2 * i);
+        if (!c) break;
+        h = h * 33u + c;
+    }
+    return h;
+}
+
+void ve_artid_c(u32 row, u32 key)           /* after the stock call */
+{
+    if (!row || !key || (row & 3) || (key & 3)) return;
+    u32 trk = R32(row), dev = R32(key), pic = R32(key + 4), h;
+    if (!trk || (dev & 0xFF) != 1) return;
+    dev >>= 8;
+    h = title_hash(row + 0x14);
+    for (u32 i = 0; i < NOTES; i++)
+        if (note_trk[i] == trk && note_dev[i] == dev && note_tit[i] == h) { note_pic[i] = pic; return; }
+    note_dev[note_i] = dev; note_tit[note_i] = h; note_pic[note_i] = pic; note_trk[note_i] = trk;
+    note_i = (note_i + 1) % NOTES;
+    ve_art_notes++;
+}
+
+static void art_update(void)
+{
+    u32 dev = R32(UNCACHED(0x09D246CCu)) >> 8, trk = R32(UNCACHED(0x09D246D0u));
+    if (trk != art_trk || dev != art_dev) {
+        art_trk = trk; art_dev = dev;
+        if (art_have) { art_have = 0; art_ver++; }
+        art_chk = 0;
+    }
+    if (art_have || !trk || art_chk++ % 8u) return;      /* look every 8th frame until found */
+    static u16 t[32];
+    u32 a = tag_title(), pic = 0, h;
+    t[0] = 0;
+    if (a) tag_text(a, t, 32);
+    h = title_hash((u32)t);
+    u32 h2 = wt_trk == trk && wt[0] ? title_hash((u32)wt) : h;   /* the name in the library can differ from the file's */
+    for (u32 i = 0; i < NOTES; i++)
+        if (note_trk[i] == trk && note_dev[i] == dev && (note_tit[i] == h || note_tit[i] == h2)) pic = note_pic[i];
+    if (!pic) return;
+    for (u32 k = 0; k < 16; k++) {
+        u32 e = ART_CACHE + k * ART_STEP;
+        if (R32(e) != 1u || R32(e + 0x10) != (dev << 8 | 1u) || R32(e + 0x14) != pic) continue;
+        const u16 *s = (const u16 *)UNCACHED((e + 0x11B7u) & ~15u);
+        for (int y = 0; y < ART_N; y++)                  /* 112 -> 56: average 2x2 */
+            for (int x = 0; x < ART_N; x++) {
+                const u16 *q = s + 224 * y + 2 * x;
+                u32 a = q[0], b = q[1], c = q[112], d = q[113];
+                u32 r = (a >> 11) + (b >> 11) + (c >> 11) + (d >> 11);
+                u32 g = (a >> 5 & 63) + (b >> 5 & 63) + (c >> 5 & 63) + (d >> 5 & 63);
+                u32 bl = (a & 31) + (b & 31) + (c & 31) + (d & 31);
+                art_px[y * ART_N + x] = (u16)((r >> 2) << 11 | (g >> 2) << 5 | bl >> 2);
+            }
+        if (R32(e) != 1u || R32(e + 0x14) != pic) return;   /* replaced while we copied */
+        art_have = 1; art_ver++; ve_art_shown++;
+        return;
+    }
+}
+
+static void art_draw(int x0, int y0, int w, int h)
+{
+    if (!art_have || w < 1 || h < 1) return;             /* the plain tile stays */
+    static u32 wx[64][3];                                /* source column, next weight */
+    if (w > 64) return;
+    for (int x = 0; x < w; x++) {
+        u32 f = (u32)x * (ART_N - 1) * 16u / (u32)(w > 1 ? w - 1 : 1);
+        wx[x][0] = f >> 4; wx[x][1] = f & 15;
+    }
+    for (int y = 0; y < h; y++) {
+        u32 f = (u32)y * (ART_N - 1) * 16u / (u32)(h > 1 ? h - 1 : 1), fy = f & 15;
+        const u16 *r0 = art_px + (f >> 4) * ART_N, *r1 = (f >> 4) + 1 < ART_N ? r0 + ART_N : r0;
+        u16 *o = L + (y0 + y) * S + x0;
+        for (int x = 0; x < w; x++) {
+            u32 i = wx[x][0], j = i + 1 < ART_N ? i + 1 : i, fx = wx[x][1];
+            u32 p[4] = {r0[i], r0[j], r1[i], r1[j]}, W[4] = {(16 - fx) * (16 - fy), fx * (16 - fy), (16 - fx) * fy, fx * fy};
+            u32 r = 0, g = 0, b = 0;
+            for (int k = 0; k < 4; k++) { r += (p[k] >> 11) * W[k]; g += (p[k] >> 5 & 63) * W[k]; b += (p[k] & 31) * W[k]; }
+            o[x] = (u16)((r >> 8) << 11 | (g >> 8) << 5 | b >> 8);
+        }
+    }
+}
+
 /* ------------------------------------------------------- one field -- */
 #define NSLOT 2
-static u32 lay_addr[NSLOT], lay_drawn[NSLOT], lay_last[NSLOT][64];
+static int lay_k;
+static u32 lay_addr[NSLOT], lay_drawn[NSLOT];
+#define lay_last ((u32 (*)[64])0x09A3C600u)        /* 2 x 64 words */
 
 static int width(u32 a, const char *s, int maxw)
 {
@@ -507,6 +980,16 @@ static void draw_text(const field_t *f, const now_t *n)
 
 /* the beat the position is in (index into the deck's beat grid) and how far
  * through it (0..255); -1 without a grid */
+static int master_x(u32 sms, int step, int *bar0)     /* px from the playhead to the last beat */
+{
+    const mtap *m = &mt[m_sel];
+    if (!m->p) return -9999;
+    int now_ = (int)sms, lim = (int)(m->a + 2u * m->p);
+    if (now_ - lim > 0) now_ = lim;             /* the other deck stopped: hold still */
+    *bar0 = (int)(m->bar - 1);
+    return ((int)m->a - now_) * step / (int)m->p;
+}
+
 static int beat_frac(u32 ms, int *fr)
 {
     u32 cnt = R32(UNCACHED(BEATCNT));
@@ -537,6 +1020,11 @@ static u32 field_key(const field_t *f, const now_t *n)
         return fill * 2u + (u32)n->warn;
     }
     if (f->kind == 3) return R8(UNCACHED(BEATB));
+    if (f->kind == 5) return art_ver * 2u + 1u;
+    if (f->kind == 4 && f->nseg) {
+        int b0 = 0, x = master_x(R32(UNCACHED(SYSMS)), f->seg[1].wcol, &b0);
+        return (u32)(x + 20000) * 8u + (u32)b0;
+    }
     if (f->kind == 4) {
         int fr, i = beat_frac(n->wpos_ms, &fr);
         return (u32)i * 64u + (u32)(fr * f->seg[1].wcol >> 8) + 1u;
@@ -576,6 +1064,20 @@ static void draw_field(const field_t *f, const now_t *n)
         if (fill > (u32)w) fill = (u32)w;
         fill_rect(f->bx0, f->by0, f->bx1, f->by1, f->seg[0].col);
         fill_rect(f->bx0, f->by0, f->bx0 + (int)fill, f->by1, n->warn ? f->seg[1].col : f->seg[0].wcol);
+    } else if (f->kind == 5) {                  /* the loaded track's cover */
+        bg_rect(f->bx0, f->by0, f->bx1, f->by1);
+        art_draw(f->bx0, f->by0, f->bx1 - f->bx0, f->by1 - f->by0);
+    } else if (f->kind == 4 && f->nseg) {       /* the linked deck's ruler */
+        bg_rect(f->bx0, f->by0, f->bx1, f->by1);
+        fill_rect(f->bx0, f->y, f->bx1, f->y + 2, f->seg[0].col);
+        int sp = f->seg[1].wcol, b0 = 0, x0 = master_x(R32(UNCACHED(SYSMS)), sp, &b0);
+        if (x0 == -9999) return;
+        for (int k = -16; k <= 16; k++) {
+            int x = f->x + x0 + k * sp, bar = ((b0 + k) & 3) == 0;
+            if (x < f->bx0 || x >= f->bx1) continue;
+            int y0 = f->ax ? f->y : f->y - 6, y1 = f->ax ? f->y + 7 : f->y + 1;
+            fill_rect(x, y0, x + (bar ? 2 : 1), y1, bar ? f->seg[1].col : f->seg[0].wcol);
+        }
     } else if (f->kind == 4) {                  /* live beat ruler: ticks scroll past the playhead */
         bg_rect(f->bx0, f->by0, f->bx1, f->by1);
         fill_rect(f->bx0, f->y, f->bx1, f->y + 2, f->seg[0].col);
@@ -594,6 +1096,11 @@ static void draw_field(const field_t *f, const now_t *n)
         int r = f->bx0, step = f->bx1, cnt = f->by0;
         for (int i = 0; i < cnt && i < 4; i++) {
             int cx = f->x + i * step;
+            if (f->by1) {                       /* beat blocks: this beat lit, the 1 in its own colour */
+                fill_rect(cx - r, f->y - f->by1, cx + r, f->y + f->by1,
+                          i != b - 1 ? f->seg[0].wcol : i ? f->seg[0].col : f->seg[1].col);
+                continue;
+            }
             bg_rect(cx - r - 1, f->y - r - 1, cx + r + 2, f->y + r + 2);
             if (i < b) disc(cx, f->y, r, f->seg[0].col, 0, 0);
             else disc(cx, f->y, r, f->seg[0].wcol, 1, f->seg[1].col);
@@ -610,7 +1117,7 @@ static void draw_field(const field_t *f, const now_t *n)
  * tracks without that data keep the deck's own waveform layer. */
 u32 ve_trk_hash, ve_trk_ver, ve_ok7, ve_ok6, ve_same_fail;
 u32 ve_src7, ve_src6;                  /* 7 / 5 (centre), 6 / 4 (overview), 0 = none */
-static u32 k7[3], nt6;
+static u32 k7[3], nt6, s7_sh;
 static const u32 g7[3] = {256, 184, 67};          /* band gains 1.0 0.72 0.26 */
 static const u16 x15[3][128] = {   /* 1500X curve: gain * x^p (Q8), x = 0..1.2 (low mid high) */
     {0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 2, 2, 2, 2, 2, 3, 3, 3, 4, 4, 4, 5, 5, 5, 6, 6, 6, 7, 7, 7, 8, 8, 9, 9, 10, 10, 10, 11, 11, 12, 12, 13, 13, 14, 14, 15, 15, 16, 16, 17, 18, 18, 19, 19, 20, 20, 21, 22, 22, 23, 23, 24, 25, 25, 26, 26, 27, 28, 28, 29, 30, 30, 31, 32, 32, 33, 34, 35, 35, 36, 37, 37, 38, 39, 40, 40, 41, 42, 43, 43, 44, 45, 46, 47, 47, 48, 49, 50, 51, 51, 52, 53, 54, 55, 56, 56, 57, 58, 59, 60, 61, 62, 63, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72, 73, 74, 74, 75},
@@ -640,22 +1147,44 @@ static u32 find_sec(u32 ctx, u32 tag)
     return 0;
 }
 
-/* copy a section; returns the entry count (3 B entries) or 0 */
-static u32 copy_sec(u32 sec, u32 dst, u32 max, u32 esz)
+/* copy a section; returns the entry count or 0. Longer than `max`: entries
+ * are joined two by two (four by four ...) until it fits, *sh = how often */
+static u32 copy_sec(u32 sec, u32 dst, u32 max, u32 esz, u32 *sh)
 {
+    *sh = 0;
     if (!sec) return 0;
     u32 hl = be32((const u8 *)sec + 4), len = be32((const u8 *)sec + 8);
-    if (len > max || len < 24 || hl < 12 || hl >= len || !ok_ptr(sec, len)) return 0;
-    const u32 *s = (const u32 *)sec;
-    u32 *d = (u32 *)UNCACHED(dst);
-    for (u32 w = 0; w < (len + 3) / 4; w++) d[w] = s[w];
-    return (len - hl) / esz;
+    if (len > 0x800000u || len < 24 || hl < 12 || hl > 64 || hl >= len || !ok_ptr(sec, len)) return 0;
+    u32 n = (len - hl) / esz, k = 0;
+    if (esz > 3 && len > max) return 0;
+    while ((n >> k) * esz + hl > max && k < 6) k++;
+    if ((n >> k) * esz + hl > max) return 0;
+    if (!k) {
+        const u32 *s = (const u32 *)sec;
+        u32 *d = (u32 *)UNCACHED(dst);
+        for (u32 w = 0; w < (len + 3) / 4; w++) d[w] = s[w];
+        return n;
+    }
+    const u8 *p = (const u8 *)sec;
+    u8 *d = (u8 *)UNCACHED(dst);
+    for (u32 i = 0; i < hl; i++) d[i] = p[i];
+    p += hl; d += hl;
+    n >>= k; *sh = k;
+    for (u32 j = 0; j < n; j++, d += esz) {
+        u8 m[3] = {0, 0, 0};
+        for (u32 q = 0; q < (1u << k); q++, p += esz) {
+            if (esz == 2) { if ((p[1] & 0x7C) >= (m[1] & 0x7C)) { m[0] = p[0]; m[1] = p[1]; } }   /* tallest */
+            else for (int b = 0; b < 3; b++) if (p[b] > m[b]) m[b] = p[b];
+        }
+        for (u32 b = 0; b < esz; b++) d[b] = m[b];
+    }
+    return n;
 }
 
 /* gain so the per-track `pct` level of each band fills `full` (Q16) */
 static void band_gain(u32 data, u32 n, u32 pct_permille, const u32 *gq8, u32 *k)
 {
-    static u16 hist[256];
+    u16 *hist = (u16 *)0x09A3D100u;          /* scratch, cleared first (no room behind the code) */
     for (int b = 0; b < 3; b++) {
         for (int i = 0; i < 256; i++) hist[i] = 0;
         const u8 *p = (const u8 *)UNCACHED(data);
@@ -664,18 +1193,20 @@ static void band_gain(u32 data, u32 n, u32 pct_permille, const u32 *gq8, u32 *k)
         u32 want = n - n * pct_permille / 1000u, acc = 0;
         int v = 255;
         for (; v > 1; v--) { acc += hist[v]; if (acc >= want) break; }
-        if (v < 1) v = 1;
+        if (v < 8) v = 8;                            /* a silent band stays flat */
         k[b] = (gq8[b] << 8) / (u32)v;               /* 0..256 of full = val * k >> 8 */
     }
 }
 
+static u32 src_sec(u32 ctx, u32 tag);
 static void load4(u32 ctx)
 {
-    u32 n4 = copy_sec(find_sec(ctx, TAG_PWV4), VE_S6, 0x3000, 6);
+    u32 z;
+    u32 n4 = copy_sec(src_sec(ctx, TAG_PWV4), VE_S6, VE_S6_MAX, 6, &z);
     if (n4 >= 100) {
         u32 hl = be32((const u8 *)UNCACHED(VE_S6) + 4);
         const u8 *p = (const u8 *)UNCACHED(VE_S6 + hl);
-        static u16 hs[256];
+        u16 *hs = (u16 *)0x09A3D300u;        /* scratch */
         for (int i = 0; i < 256; i++) hs[i] = 0;
         for (u32 j = 0; j < n4; j++) {
             const u8 *e = p + 6 * j;
@@ -686,45 +1217,92 @@ static void load4(u32 ctx)
         u32 want = n4 - n4 * 98u / 100u, acc = 0;
         int v = 255;
         for (; v > 1; v--) { acc += hs[v]; if (acc >= want) break; }
-        nt6 = v > 0 ? (u32)v : 1;
+        nt6 = v > 8 ? (u32)v : 8;
         ve_ok6 = n4; ve_src6 = 4;
     }
 }
 
+/* the cache's PWAV agrees with the loaded track's overview */
+static int same_track(u32 ctx)
+{
+    if (!ok_ptr(ctx, PWAV_OFF + 420) || R32(ctx + PWAV_OFF) != TAG_PWAV) return 0;
+    const u8 *c = (const u8 *)(ctx + PWAV_OFF + 20);
+    const u8 *pv = (const u8 *)UNCACHED(PREVIEW);
+    u32 agree = 0, any = 0;
+    for (u32 i = 0; i < 400; i++) {
+        int ch = c[i] & 31, cw = c[i] >> 5, dh = pv[2 * i] - ch;
+        if (pv[2 * i + 1] == cw && dh >= -1 && dh <= 30) agree++;
+        any |= pv[2 * i];                       /* quiet tracks are drawn scaled up */
+    }
+    return any && agree >= 380;                 /* nothing loaded = all zero on both sides */
+}
+
+/* a track from the other deck: the LINK colour mod (tools/linkrgb.py) fetches
+ * its PWV4 / PWV5 into the snapshot slots; ours only if the length fits */
+static int link_there(void)
+{
+    if (R32(UNCACHED(RGB_SLOT5)) != TAG_PWV5 || R32(UNCACHED(RGB_SLOT4)) != TAG_PWV4) return 0;
+    const u8 *p = (const u8 *)UNCACHED(RGB_SLOT5);
+    u32 hl = be32(p + 4), len = be32(p + 8);
+    if (hl < 12 || hl >= len || len > 0x40000u) return 0;
+    int d = (int)((len - hl) / 2u) - (int)R32(UNCACHED(LEN150));
+    return d > -150 && d < 150;
+}
+static u32 src_kind;                             /* 1 = this deck's stick, 2 = LINK colours */
+static u32 src_sec(u32 ctx, u32 tag)
+{
+    if (src_kind == 1) return find_sec(ctx, tag);
+    if (src_kind == 2) return tag == TAG_PWV5 ? UNCACHED(RGB_SLOT5) : tag == TAG_PWV4 ? UNCACHED(RGB_SLOT4) : 0;
+    return 0;
+}
+static u32 sec_sig(u32 ctx)                      /* what there is to load, as one number */
+{
+    static const u32 T[4] = {TAG_PWV7, TAG_PWV5, TAG_PWV6, TAG_PWV4};
+    u32 h = src_kind;
+    for (int i = 0; i < 4; i++) {
+        u32 a = src_sec(ctx, T[i]);
+        h = h * 33u + a;
+        if (a) h = h * 33u + be32((const u8 *)a + 8);
+    }
+    return h;
+}
+
 static void track_update(void)
 {
-    u32 h = 0;
-    for (u32 i = 0; i < 200; i++) h = (h << 1) + R32(UNCACHED(PREVIEW + 4 * i));
-    if (h == ve_trk_hash) return;
+    static u32 again, sig;
+    u32 h = 5381u, z;
+    for (u32 i = 0; i < 200; i++) h = h * 33u + R32(UNCACHED(PREVIEW + 4 * i));
+    /* the overview is filled in BEFORE the deck has read the track's colour
+     * sections: one early "no" used to leave the stock blue waveform up for the
+     * whole track (2026-12-13) -> ask again every 16th screen until it is there */
+    int retry = h == ve_trk_hash;
+    if (retry && ((ve_ok7 && ve_ok6) || (++again & 15))) return;
     u32 ctx = R32(CTX_TAB);
-    int same = 0;
-    if (ok_ptr(ctx, PWAV_OFF + 420) && R32(ctx + PWAV_OFF) == TAG_PWAV) {
-        const u8 *c = (const u8 *)(ctx + PWAV_OFF + 20);
-        const u8 *pv = (const u8 *)UNCACHED(PREVIEW);
-        u32 agree = 0;
-        for (u32 i = 0; i < 400; i++) {
-            int ch = c[i] & 31, cw = c[i] >> 5, dh = pv[2 * i] - ch;
-            if (pv[2 * i + 1] == cw && dh >= -1 && dh <= 1) agree++;
-        }
-        same = agree >= 360;
-    }
+    src_kind = same_track(ctx) ? 1 : link_there() ? 2 : 0;
+    if (retry) {
+        if (!src_kind) return;
+        u32 q = sec_sig(ctx);
+        if (q == sig) return;                        /* tried that very data already */
+        sig = q;
+        if (!(src_sec(ctx, TAG_PWV7) || src_sec(ctx, TAG_PWV5)) ||
+            !(src_sec(ctx, TAG_PWV6) || src_sec(ctx, TAG_PWV4))) return;
+    } else sig = 0;
     ve_ok7 = ve_ok6 = ve_src7 = ve_src6 = 0;
-    if (same) {
-
-        u32 n7 = copy_sec(find_sec(ctx, TAG_PWV7), VE_S7, VE_S7_MAX, 3);
+    if (src_kind) {
+        u32 n7 = copy_sec(src_sec(ctx, TAG_PWV7), VE_S7, VE_S7_MAX, 3, &s7_sh);
         if (n7 > 150) {
             u32 hl = be32((const u8 *)UNCACHED(VE_S7) + 4);
             band_gain(VE_S7 + hl, n7, 990, g7, k7);
             ve_ok7 = n7; ve_src7 = 7;
         } else {                                     /* rekordbox colour detail (always exported) */
-            u32 n5 = copy_sec(find_sec(ctx, TAG_PWV5), VE_S7, VE_S7_MAX, 2);
+            u32 n5 = copy_sec(src_sec(ctx, TAG_PWV5), VE_S7, VE_S7_MAX, 2, &s7_sh);
             if (n5 > 150) { ve_ok7 = n5; ve_src7 = 5; }
         }
-        u32 n6 = copy_sec(find_sec(ctx, TAG_PWV6), VE_S6, VE_S6_MAX, 3);
-        if (n6 >= 100) {
+        u32 n6 = copy_sec(src_sec(ctx, TAG_PWV6), VE_S6, VE_S6_MAX, 3, &z);
+        if (n6 >= 100 && !z) {
             u32 hl = be32((const u8 *)UNCACHED(VE_S6) + 4);
             const u8 *p = (const u8 *)UNCACHED(VE_S6 + hl);
-            static u16 hs[512];
+            u16 *hs = (u16 *)0x09A3D500u;    /* scratch */
             for (int i = 0; i < 512; i++) hs[i] = 0;
             for (u32 j = 0; j < n6; j++) {
                 u32 v = p[3 * j + 2] + (p[3 * j] * OVWM() >> 8) + (p[3 * j + 1] * OVWH() >> 8);
@@ -734,23 +1312,23 @@ static void track_update(void)
             u32 want = n6 - n6 * 98u / 100u, acc = 0;
             int v = 511;
             for (; v > 1; v--) { acc += hs[v]; if (acc >= want) break; }
-            nt6 = v > 0 ? (u32)v : 1;
+            nt6 = v > 8 ? (u32)v : 8;
             ve_ok6 = n6; ve_src6 = 6;
         } else load4(ctx);
         /* one look for both waveforms: a track with 3-band data for only one
          * of them shows RGB on both (deck 2026-12-08: centre RGB + bottom 3-band) */
         if (ve_src7 == 7 && ve_src6 == 4) {
-            u32 n5 = copy_sec(find_sec(ctx, TAG_PWV5), VE_S7, VE_S7_MAX, 2);
+            u32 n5 = copy_sec(src_sec(ctx, TAG_PWV5), VE_S7, VE_S7_MAX, 2, &s7_sh);
+            ve_ok7 = ve_src7 = 0;
             if (n5 > 150) { ve_ok7 = n5; ve_src7 = 5; }
         } else if (ve_src7 == 5 && ve_src6 == 6) {
             ve_ok6 = ve_src6 = 0;
             load4(ctx);
         }
-        ve_trk_hash = h;
-    } else {
-        ve_same_fail++;
-        ve_trk_hash = h;                            /* LINK / foreign cache: stock layers */
-    }
+        /* the list cursor re-uses the cache: still the same track after copying? */
+        if (src_kind == 1 ? !same_track(ctx) : !link_there()) { ve_ok7 = ve_ok6 = ve_src7 = ve_src6 = 0; sig = 0; }
+    } else ve_same_fail++;                           /* LINK / foreign cache: stock layers */
+    ve_trk_hash = h;
     ve_trk_ver++;
 }
 
@@ -763,19 +1341,34 @@ u32 ve_cols, ve_ringfull;
 static int rg_valid; static u32 rg_ver;
 static int rg_a0, rg_play;
 
-#define WB(o) (ve_blob + HDR(H_WAVE) + (o))
+#define WB(o) (cb + HDR(H_WAVE) + (o))
 static int wv_w(void) { return (s16)R16(WB(4)) - (s16)R16(WB(0)); }
-static int wv_h(void) { return (s16)R16(WB(6)) - (s16)R16(WB(2)); }
+/* the 2D engine takes a picture's address in 16-byte steps and its pitch in
+ * 8-pixel steps (the low bits are dropped): a scroll position went up to 7 px
+ * wrong and left flashing pixels at the edge (deck, 2026-12-13). Rows are
+ * padded to 8 px and the rest goes into the quad's source x. */
+static int wv_st(void) { return (2 * wv_w() + 7) & ~7; }
+static int wv_full(void) { return (s16)R16(WB(6)) - (s16)R16(WB(2)); }
+/* a box too tall for the ring's memory is drawn at half (quarter) height
+ * and the 2D engine stretches it back when it is shown */
+static int wv_sh(void)
+{
+    u32 b = 2u * (u32)wv_st() * (u32)wv_full();
+    int k = 0;
+    while (k < 3 && (b >> k) > VE_RING_MAX) k++;
+    return k;
+}
+static int wv_h(void) { return wv_full() >> wv_sh(); }
 static int wave_ok(void)
 {
     int w = wv_w(), h = wv_h();
-    return ve_ok7 && w > 16 && h > 16 && (u32)(2 * w * h * 2) <= VE_RING_MAX;
+    return ve_ok7 && w > 16 && h > 16 && (u32)(wv_st() * h * 2) <= VE_RING_MAX;
 }
 
 static int beat_in(u32 i0, u32 i1)          /* 0 none, 1 beat, 2 bar */
 {
     u32 n = R32(UNCACHED(BEATCNT));
-    if (!n || n > 6000) return 0;
+    if (!n || n > 20000u) return 0;
     u32 lo = 0, hi = n;
     u32 ms0 = i0 * 20u / 3u, ms1 = i1 * 20u / 3u;
     while (lo < hi) {                           /* first beat >= ms0 */
@@ -795,7 +1388,7 @@ static void col_draw(int a, int play)
     int rx = a % vw;
     if (rx < 0) rx += vw;
     u16 *c0 = ring + rx, *c1 = ring + rx + vw;
-    int st = 2 * vw;
+    int st = wv_st();
     const u16 *pal = (const u16 *)WB(16);      /* bg low mid high plow pmid phigh beat bar head g1 g2 */
     int half = vh / 2 - 4, cy = vh / 2;
     u32 ppx = R16(WB(10));
@@ -806,10 +1399,12 @@ static void col_draw(int a, int play)
     u32 hl = be32((const u8 *)UNCACHED(VE_S7) + 4);
     const u8 *d = (const u8 *)UNCACHED(VE_S7 + hl);
     int dh[3] = {0, 0, 0};
-    u32 i0 = 0, i1 = 0;
+    u32 i0 = 0, i1 = 0, b0 = 0, b1 = 0;
     if (a >= 0) {
         i0 = (u32)a * ppx >> 8; i1 = ((u32)a + 1u) * ppx >> 8;
         if (i1 <= i0 || (opt & 0x8000u)) i1 = i0 + 1;
+        b0 = i0; b1 = i1;
+        if (s7_sh) { i1 = ((i1 - 1) >> s7_sh) + 1; i0 >>= s7_sh; }
         if (ve_src7 == 7) {
             u32 m[3] = {0, 0, 0};
             for (u32 i = i0; i < i1 && i < ve_ok7; i++) {
@@ -869,10 +1464,11 @@ static void col_draw(int a, int play)
         if (yb < vh && dy) { c0[yb * st] = c; c1[yb * st] = c; }
     }
     if (a >= 0 && !head) {                       /* beat grid ticks top and bottom */
-        int b = beat_in(i0, i1);
+        int b = beat_in(b0, b1);
         if (b) {
             u16 c = b == 2 ? pal[8] : pal[7];
-            int len = b == 2 ? 8 : 4;
+            int len = (b == 2 ? 8 : 4) >> wv_sh();
+            if (len < 1) len = 1;
             for (int y = 0; y < len; y++) {
                 c0[y * st] = c; c1[y * st] = c;
                 c0[(vh - 1 - y) * st] = c; c1[(vh - 1 - y) * st] = c;
@@ -903,13 +1499,14 @@ static void ring_update(const now_t *n)
     rg_a0 = a0; rg_play = play;
 }
 
+static u32 pv_fx;                           /* PERFORM: the TOUCH FX panel is open */
 u32 ve_menu, ve_menu_taps;
 static u32 menu_drawn[NSLOT], menu_close, t_prev, t_swallow;
 static u32 menu_at(void)
 {
     u32 m = HDR(H_MISC);
     if (!m) return 0;
-    u32 b = ve_blob + m, nk = R32(b);
+    u32 b = cb + m, nk = R32(b);
     if (nk > 32) return 0;
     b += 4u + 8u * nk;
     u32 nr = R32(b);
@@ -919,19 +1516,36 @@ static u32 menu_at(void)
 }
 #define MI(a, i) ((int)(s16)R16((a) + 2u * (i)))
 
+/* the open menu list covers (part of) this box: leave it alone, everything
+ * under the list is painted again when it closes */
+static int menu_hit(int x0, int y0, int x1, int y1)
+{
+    u32 ma = ve_menu ? menu_at() : 0;
+    return ma && x1 > MI(ma, 4) && x0 <= MI(ma, 6) && y1 > MI(ma, 5) && y0 <= MI(ma, 7);
+}
+static int field_hid(const field_t *f)
+{
+    if (!ve_menu) return 0;
+    if (f->kind == 3) {                         /* dots: x, y = the first one's centre */
+        int hh = f->by1 ? f->by1 : f->bx0;
+        return menu_hit(f->x - f->bx0, f->y - hh, f->x + 3 * f->bx1 + f->bx0 + 1, f->y + hh + 1);
+    }
+    return menu_hit(f->bx0, f->by0, f->bx1, f->by1);
+}
+
 /* point the stock centre-waveform present list at the ring */
 static void present_ring(volatile u32 *w, u32 qi)
 {
-    int vw = wv_w(), vh = wv_h();
+    int vw = wv_w(), vh = wv_h(), fh = wv_full();
     int a = rg_a0 % vw;
     if (a < 0) a += vw;
-    u32 src = VE_RING + 2u * (u32)a;
+    u32 src = VE_RING + 2u * (u32)(a & ~7);
     int got = 0;
     for (u32 i = 0; i + 2 < qi; ) {             /* the src address / stride register writes */
         u32 op = w[i] >> 24;
         if (op == 0x18) {
             if (w[i + 1] == 0x4C) { w[i + 2] = src; got |= 1; }
-            else if (w[i + 1] == 0x58) { w[i + 2] = (u32)(2 * vw); got |= 2; }
+            else if (w[i + 1] == 0x58) { w[i + 2] = (u32)wv_st(); got |= 2; }
             i += 3;
         } else if (op == 0x40 || op == 0x48) i += 2;
         else i += 1;
@@ -944,11 +1558,12 @@ static void present_ring(volatile u32 *w, u32 qi)
         if (ve_menu && ma && MI(ma, 7) > y0 && MI(ma, 4) > x0 && MI(ma, 4) < x0 + vw)
             vw = MI(ma, 4) - x0;
     }
+    q[1] = (u32)(a & 7) << 16;
     q[2] = (u32)vw << 16 | (u32)vh;
     q[4] = (u32)(x0 & 0xFFFF) << 16 | (u32)(y0 & 0xFFFF);
     q[5] = (u32)((x0 + vw - 1) & 0xFFFF) << 16 | (u32)(y0 & 0xFFFF);
-    q[6] = (u32)((x0 + vw - 1) & 0xFFFF) << 16 | (u32)((y0 + vh - 1) & 0xFFFF);
-    q[7] = (u32)(x0 & 0xFFFF) << 16 | (u32)((y0 + vh - 1) & 0xFFFF);
+    q[6] = (u32)((x0 + vw - 1) & 0xFFFF) << 16 | (u32)((y0 + fh - 1) & 0xFFFF);
+    q[7] = (u32)(x0 & 0xFFFF) << 16 | (u32)((y0 + fh - 1) & 0xFFFF);
     ve_moved++;
 }
 
@@ -956,6 +1571,7 @@ static void present_ring(volatile u32 *w, u32 qi)
 
 static int ov_ok(void) { return (s16)R16(OB(4)) - (s16)R16(OB(0)) > 40; }
 static u32 ov_ver[NSLOT]; static int ov_px[NSLOT];
+static u32 warn_line;                       /* the deck's red error line lies over the overview: no bars */
 
 static void ov_col(int x, int px, const now_t *n)
 {
@@ -963,7 +1579,7 @@ static void ov_col(int x, int px, const now_t *n)
     int tile = R8(OB(8));
     const u16 *pal = (const u16 *)OB(12);         /* base low mid high plow pmid phigh head tick */
     if (tile) { x0 += 4; x1 -= 4; y0 += 3; y1 -= 3; }
-    if (x < x0 || x >= x1) return;
+    if (x < x0 || x >= x1 || menu_hit(x, y0, x + 1, y1)) return;
     int ob = y1 - 6, oh = y1 - y0 - 10, span = x1 - x0;
     int played = x < px;
     int hs[3] = {0, 0, 0};
@@ -986,6 +1602,7 @@ static void ov_col(int x, int px, const now_t *n)
         u32 i = (u32)(x - x0) * 400u / (u32)span;
         hs[1] = R8(UNCACHED(PREVIEW + 2 * i)) * oh / 31;
     }
+    if (warn_line) hs[0] = hs[1] = hs[2] = 0;
     u32 fl = OVF();
     int ytop = (fl & 4u) ? y0 - 15 : y0, ybot = (fl & 6u) ? ob + 19 : y1;
     for (int y = ytop; y <= ybot; y++) if (y >= 0 && y < 480) L[y * S + x] = pal[0];
@@ -1010,9 +1627,9 @@ static void ov_col(int x, int px, const now_t *n)
     } else if (fl & 4u)                              /* CDJ-1500X: thin white baseline */
         L[(ob + 2) * S + x] = pal[7];
     if (n->len_ms && !(fl & 4u)) {                   /* minute ticks */
-        u32 l0 = (u32)(x - x0) * n->len_ms / (u32)span, l1 = (u32)(x - x0 + 1) * n->len_ms / (u32)span;
+        u32 l0 = (u32)(x - x0) * (n->len_ms / 10u) / (u32)span, l1 = (u32)(x - x0 + 1) * (n->len_ms / 10u) / (u32)span;
         int t0 = (fl & 2u) ? ob + 5 : ob + 2, t1 = (fl & 2u) ? ob + 10 : ob + 4;
-        if (l0 / 60000u != l1 / 60000u || (x == x0 && (fl & 2u)))
+        if (l0 / 6000u != l1 / 6000u || (x == x0 && (fl & 2u)))
             for (int yy = t0; yy <= t1; yy++) L[yy * S + x] = pal[8];
     }
     if (fl & 6u) {                                   /* the previews' playhead + triangle */
@@ -1038,11 +1655,14 @@ static void ov_update(int k, const now_t *n)
     int tile = R8(OB(8));
     int ix0 = tile ? x0 + 4 : x0, ix1 = tile ? x1 - 4 : x1;
     int px = n->len_ms ? ix0 + (int)((u32)(ix1 - ix0) * (n->pos_ms / 16u) / (n->len_ms / 16u + 1u)) : ix0;
-    if (ov_ver[k] != ve_trk_ver + 1u) {
+    u32 ver = (ve_trk_ver + 1u) * 2u + (warn_line != 0);
+    if (ov_ver[k] != ver) {
         for (int x = ix0; x < ix1; x++) ov_col(x, px, n);
-        ov_ver[k] = ve_trk_ver + 1u;
+        ov_ver[k] = ver;
     } else if (px != ov_px[k]) {
         int lo = (px < ov_px[k] ? px : ov_px[k]) - 7, hi = (px > ov_px[k] ? px : ov_px[k]) + 8;
+        if (lo < ix0) lo = ix0;
+        if (hi > ix1) hi = ix1;
         for (int x = lo; x < hi; x++) ov_col(x, px, n);
     }
     ov_px[k] = px;
@@ -1061,20 +1681,20 @@ typedef struct {
     u16 pad2;
     u32 pic;
 } __attribute__((packed)) ctl_t;
-#define MAXCTL 24
+#define MAXCTL 32
 u32 ve_zones_on, ve_lit_seen;
 u8 ve_ctl_lit[MAXCTL], ve_lit_acc[MAXCTL];
 #define ctl_lit ve_ctl_lit
 #define lit_acc ve_lit_acc
-static u8 lit_drawn[NSLOT][MAXCTL];
-static u32 zone_save[MAXCTL][4];
+static u8 lit_drawn[NSLOT][MAXCTL], zlit[40];   /* zlit: last seen light per stock button */
+#define zone_save ((u32 (*)[4])0x09A3C800u)      /* (no room behind the code) */
 
 static u32 nctl(void)
 {
-    u32 n = HDR(H_CTL) ? R32(ve_blob + HDR(H_CTL)) : 0;
+    u32 n = HDR(H_CTL) ? R32(cb + HDR(H_CTL)) : 0;
     return n > MAXCTL ? MAXCTL : n;
 }
-static const ctl_t *ctl(u32 i) { return (const ctl_t *)(ve_blob + HDR(H_CTL) + 4u + 24u * i); }
+static const ctl_t *ctl(u32 i) { return (const ctl_t *)(cb + HDR(H_CTL) + 4u + 24u * i); }
 
 extern u32 ve_nprev;
 extern void ve_needle(void);
@@ -1149,9 +1769,20 @@ static void sample_lit(int x, int y, int w, int h, u32 src, u32 stride)
         if (x < c->sx || x >= c->sx + c->sw || y < c->sy || y >= c->sy + c->sh) continue;
         u32 a = (src & 0x1FFFFFFFu);
         if (a < 0x08000000u || a >= 0x10000000u) return;
-        u16 px = R16(UNCACHED(a + 2u * (5u * stride + (u32)w / 2u)));
-        u32 r = px >> 11, g = (px >> 5) & 63;
-        if (r >= 20 || g >= 40) lit_acc[i] = 1;     /* any bright picture of this button */
+        /* QUANTIZE, MASTER, SYNC, SLIP, VINYL BRAKE (+ brake mode): the lit and
+         * lit+pressed pictures by address (mods/litbuttons.py) -- right under
+         * every colour theme, incl. LIGHT where unlit buttons are bright too */
+        static const u8 LZ[5] = {20, 12, 11, 9, 8};
+        static const u32 LA[6] = {0x0826AAF0u, 0x088647E0u, 0x08873660u, 0x0886BF20u, 0x0887E940u, 0x088824E0u};
+        int known = 0, on = 0;
+        for (int q = 0; q < 5; q++) if (c->zone == LZ[q]) known = 1;
+        for (int q = 0; q < 6; q++) if (a == LA[q] || a == LA[q] + 0x1DD0u) on = 1;
+        if (!known) {                               /* the others: a bright red / orange / green stripe */
+            u16 px = R16(UNCACHED(a + 2u * (5u * stride + (u32)w / 2u)));
+            int r = px >> 11, g = (px >> 6) & 31, b = px & 31, hi = r > g ? r : g;
+            on = hi >= 20 && hi - b >= 8;
+        }
+        if (on) lit_acc[i] = 1;
         lit_acc[i] |= 2;                             /* seen this frame */
         ve_lit_seen++;
         return;
@@ -1161,7 +1792,7 @@ static void sample_lit(int x, int y, int w, int h, u32 src, u32 stride)
 /* lit look: the button's lit picture, else the background */
 static void draw_pic(u32 off, int x0, int y0)
 {
-    u32 pb = ve_blob + off;
+    u32 pb = cb + off;
     int w = R16(pb), h = R16(pb + 2);
     for (int y = 0; y < h; y++) {
         int yy = y0 + y;
@@ -1184,12 +1815,13 @@ static void lit_update(int k)
 {
     u32 n = nctl();
     for (u32 i = 0; i < n; i++) {                   /* this frame's verdict */
-        if (lit_acc[i] & 2) ctl_lit[i] = lit_acc[i] & 1;
+        if (lit_acc[i] & 2) { ctl_lit[i] = lit_acc[i] & 1; if (ctl(i)->zone < 40) zlit[ctl(i)->zone] = ctl_lit[i]; }
         lit_acc[i] = 0;
     }
     for (u32 i = 0; i < n; i++) {
         const ctl_t *c = ctl(i);
-        if (!c->pic || lit_drawn[k][i] == ctl_lit[i] + 1u) continue;
+        if (!c->pic || lit_drawn[k][i] == ctl_lit[i] + 1u || c->dy < (int)pg_cover) continue;
+        if (!(c->pad & 1) && menu_hit(c->dx, c->dy, c->dx + c->dw, c->dy + c->dh)) continue;
         if (c->pad & 1) {                           /* in the menu row */
             if (!ve_menu) continue;
             if (!ctl_lit[i] && lit_drawn[k][i] == 2u) {   /* unlit again: the row picture */
@@ -1210,11 +1842,12 @@ static void lit_update(int k)
 /* stock pictures kept (left out of the design) / moved (indicators) */
 static int in_keep(int x, int y, int x1, int y1)
 {
+    if (in_page(x, y, x1, y1)) return 1;
     u32 m = HDR(H_MISC);
     if (!m) return 0;
-    u32 n = R32(ve_blob + m);
+    u32 n = R32(cb + m);
     for (u32 i = 0; i < n && i < 32; i++) {
-        u32 e = ve_blob + m + 4u + 8u * i;
+        u32 e = cb + m + 4u + 8u * i;
         int kx = (s16)R16(e), ky = (s16)R16(e + 2), kw = (s16)R16(e + 4), kh = (s16)R16(e + 6);
         if (x >= kx && x1 <= kx + kw && y >= ky && y1 <= ky + kh) return 1;
     }
@@ -1225,9 +1858,9 @@ static int reloc(int *x, int *y, int right, int bottom)    /* 1 = moved */
 {
     u32 m = HDR(H_MISC);
     if (!m) return 0;
-    u32 nk = R32(ve_blob + m);
+    u32 nk = R32(cb + m);
     if (nk > 32) return 0;
-    u32 b = ve_blob + m + 4u + 8u * nk;
+    u32 b = cb + m + 4u + 8u * nk;
     u32 n = R32(b);
     for (u32 i = 0; i < n && i < 8; i++) {
         u32 e = b + 4u + 16u * i;
@@ -1256,6 +1889,7 @@ u32 ve_mk_builds, ve_mk_why, ve_mk_src, ve_mk_str;
 static u32 mk_hash, mk_bw;
 static void mk_build(u32 src, u32 sstr, int bw)
 {
+    int dst = (bw + 7) & ~7;                        /* pitch: 8-px steps */
     int x0 = (s16)R16(OB(0)), x1 = (s16)R16(OB(4)), span = x1 - x0;
     const u16 *L0 = (const u16 *)src;
     int sp = (int)sstr;                             /* stride in pixels */
@@ -1268,7 +1902,7 @@ static void mk_build(u32 src, u32 sstr, int bw)
     if (h == mk_hash && (u32)bw == mk_bw) return;
     mk_hash = h; mk_bw = (u32)bw;
     u16 *D = (u16 *)UNCACHED(VE_MK);
-    for (int i = 0; i < bw * MK_SH; i++) D[i] = MK_KEYC;
+    for (int i = 0; i < dst * MK_SH; i++) D[i] = MK_KEYC;
     /* blobs = runs of used columns (gaps under 4 px join them); a blob's
      * cue column is its left edge - 4 (the flag's triangle starts at c+4) */
     int x = 0;
@@ -1290,7 +1924,7 @@ static void mk_build(u32 src, u32 sstr, int bw)
             if (dx < 0 || dx >= bw) continue;
             for (int y = 0; y < MK_SH; y++) {
                 u16 v = L0[y * sp + xx];
-                if (v != MK_KEYC) D[y * bw + dx] = v;
+                if (v != MK_KEYC) D[y * dst + dx] = v;
             }
         }
     }
@@ -1302,7 +1936,7 @@ static int mk_present(volatile u32 *w, u32 qi)        /* 1 = handled */
     if (!ov_ok()) { ve_mk_why = 1; return 0; }
     int x0 = (s16)R16(OB(0)), y0 = (s16)R16(OB(2)), x1 = (s16)R16(OB(4));
     int bw = x1 - x0 + 16;
-    if (bw < 16 || (u32)(bw * MK_SH * 2) > VE_MK_MAX) { ve_mk_why = 2; return 0; }
+    if (bw < 16 || (u32)((bw + 7) * MK_SH * 2) > VE_MK_MAX) { ve_mk_why = 2; return 0; }
     u32 src = 0, sstr = 0;
     volatile u32 *ps = 0, *pt = 0;
     for (u32 i = 0; i + 2 < qi; ) {
@@ -1319,9 +1953,12 @@ static int mk_present(volatile u32 *w, u32 qi)        /* 1 = handled */
     if (!ps || !pt || sstr < MK_SW || sstr > 2048 || sp_ < 0x08000000u || sp_ >= 0x10000000u
         || sp_ == VE_MK) { ve_mk_why = 3; return 0; }
     ve_mk_why = 4;
-    mk_build(src, sstr, bw);
+    {
+        static u32 mk_t;                            /* reading 31,680 px is slow: every 4th screen */
+        if (!mk_hash || (u32)bw != mk_bw || !(++mk_t & 3u)) mk_build(src, sstr, bw);
+    }
     *ps = VE_MK;
-    *pt = (u32)bw;
+    *pt = (u32)((bw + 7) & ~7);
     volatile u32 *q = w + qi;
     int X = x0 - 8, Y = y0 - 9;                     /* flag rows 0..8 sit just above the box */
     q[2] = (u32)bw << 16 | MK_SH;
@@ -1333,15 +1970,80 @@ static int mk_present(volatile u32 *w, u32 qi)        /* 1 = handled */
     return 1;
 }
 
+#define FB_LO 0x0E780000u       /* the two display pictures */
+#define FB_HI 0x0E8F7000u
+u32 ve_warn, ve_warn_sz;
 /* ------------------------------------------------- stock switched off -- */
 static int is_layer(u32 size);
 static void move_layer(volatile u32 *q);
+/* ---- the deck's messages (2026-12-13). A window is a surface filled with one
+ * blue, text on top, shown over everything; the red line (Not Loaded.,
+ * EMERGENCY LOOP, E-83xx) is a 528x51 surface over the stock overview. The
+ * text comes out in the look's letters by itself; here: the window's colour,
+ * a stripe in the look's highlight colour, and the line's place. */
+#define LF_HEAD 0x09A2C000u                  /* tools/lookfont: the look's letters in the deck's lists */
+#define WIN_BLUE 0x0A4Fu
+#define LF_DATA (LF_HEAD + 0x1000u)
+u32 ve_wins;                                /* windows recoloured (diag) */
+static u32 line_ours;                       /* the line was drawn while the look was on */
+static u16 wcol(int cur)                    /* window background / its stripe */
+{
+    u32 p = ve_blob8 ? R32(ve_blob8 + 4u) : 0;
+    u16 c = p > 64u ? R16(ve_blob8 + p + (cur ? 14u : 20u)) : WIN_BLUE;
+    return cur || dark(c) ? c : 0x2104u;                        /* its text is white */
+}
+/* "Not Loaded." that was on the screen before the look came: written again */
+static void line_again(u32 surf, u32 st)
+{
+    static const char T[] = "Not Loaded.";
+    if (R32(UNCACHED(0x09D246D4u)) || R32(LF_DATA) != 0x3144464Cu || st < 528u || st > 1024u) return;
+    u16 *d = (u16 *)UNCACHED(surf);
+    for (u32 i = 0; i < 51u * st; i++) d[i] = 0;
+    for (int pass = 0, x = 0; pass < 2; pass++) {
+        x = pass ? (528 - x) / 2 : 0;
+        for (const char *t = T; *t; t++) {
+            u32 k = R16(LF_DATA + 4u + 2u * (u8)*t), r = LF_DATA + 4u * k;
+            if (k == 0xFFFFu) continue;
+            for (u32 j = 0, rb = R8(r + 3); pass && j < (u32)R8(r + 2) * rb * 4u; j++) {
+                u32 v = R8(r + 4u + j / 4u) >> (6u - 2u * (j & 3u)) & 3u, yy = 11u + R8(r + 1) + j / (rb * 4u);
+                if (v && yy < 51u) d[yy * st + (u32)x + j % (rb * 4u)] = blend(0, 0xEA69u, (int)v);
+            }
+            x += R8(r);
+        }
+    }
+    line_ours = 1;
+}
+static void message(volatile u32 *q, u32 surf, u32 st)
+{
+    if ((surf & 0x1FFFFFFFu) < 0x08000000u) return;
+    if (q[2] != 0x02100033u) {
+        u16 *d = (u16 *)UNCACHED(surf), b = wcol(0), c = wcol(1);
+        u32 wh = q[2] & 0xFFFFu, ww = q[2] >> 16;
+        if (st > 1024u || ww > st || wh > 480u || wh < 8u) return;
+        for (u32 y = wh - 4u; y < wh; y++)                      /* (the deck's corner code writes its blue here) */
+            for (u32 x = 0; x < ww; x++) if (d[y * st + x] == WIN_BLUE) d[y * st + x] = b;
+        for (u32 y = 0; y < wh; y++)
+            for (u32 x = 0; x < 4u; x++) if (d[y * st + x] == b) d[y * st + x] = c;
+        return;
+    }
+    warn_line = 12;
+    if (!line_ours) line_again(surf, st);
+    u32 gb = cb + HDR(H_OV);
+    int x0 = (s16)R16(gb), y0 = (s16)R16(gb + 2), x1 = (s16)R16(gb + 4), y1 = (s16)R16(gb + 6);
+    if (x1 <= x0 || y1 <= y0 || q[4] != 0x006C0188u) return;    /* no overview here / moved already */
+    int X = (x0 + x1) / 2 - 264, Y = (y0 + y1) / 2 - 24, h = 480 - Y < 51 ? 480 - Y : 51;
+    if (X < 0) X = 0;
+    if (X > 272) X = 272;
+    q[2] = 0x02100000u | (u32)h;
+    q[4] = (u32)X << 16 | (u32)Y; q[5] = (u32)(X + 527) << 16 | (u32)Y;
+    q[6] = (u32)(X + 527) << 16 | (u32)(Y + h - 1); q[7] = (u32)X << 16 | (u32)(Y + h - 1);
+}
 static void strip_all(u32 req, int strip)
 {
     u32 l = R32(req), end = R32(req - 4);
     if ((l >> 29) != 5 || end <= l || end - l > 0x2000 || ((end - l) & 3)) return;
     volatile u32 *w = (volatile u32 *)l;
-    u32 n = (end - l) >> 2, i = 0, src = 0, sstr = 0;
+    u32 n = (end - l) >> 2, i = 0, src = 0, sstr = 0, dst = R32(req + 12) & 0x1FFFFFFFu;
     while (i < n) {
         u32 op = w[i] >> 24, len;
         if (op == 0x18 && i + 2 < n) {
@@ -1366,7 +2068,9 @@ static void strip_all(u32 req, int strip)
             for (int j = 0; j < 8 && !seen; j++) if (!ve_dbg[60 - j]) { ve_dbg[60 - j] = sz; ve_dbg[52 - j] = (u32)strip << 16 | i; break; }
         }
 #endif
-        if (op == 0x82 && w[i + 2] == 0x01F8008Fu && wave_ok()) {
+        if (op == 0x82 && (w[i + 2] == 0x01F8008Fu || w[i + 2] == 0x01F80048u) && pv_fx) {
+            for (u32 k = 0; k < len; k++) w[i + k] = 0x08000000u;   /* TOUCH FX covers the waveform */
+        } else if (op == 0x82 && (w[i + 2] == 0x01F8008Fu || w[i + 2] == 0x01F80048u) && wave_ok()) {
             now_t nn;                              /* our centre waveform */
             now(&nn);
             ring_update(&nn);
@@ -1379,6 +2083,15 @@ static void strip_all(u32 req, int strip)
             ;                                      /* cue flags: our unstretched copy */
         } else if (op == 0x82 && is_layer(w[i + 2])) {
             move_layer(&w[i]);                     /* a stock live layer: keep, move */
+        } else if (op == 0x82 && dst >= FB_LO && dst < FB_HI) {
+            ve_warn++;                             /* a message window or the red error line */
+            ve_warn_sz = w[i + 2];
+            message(&w[i], src, sstr);
+        } else if (op == 0xA0 && !strip && (u16)w[i + 2] == WIN_BLUE) {
+            w[i + 2] = (w[i + 2] & 0xFFFF0000u) | wcol(0);
+            ve_wins++;
+        } else if (op == 0xA0 && !strip && (w[i + 3] & 0xFFFFu) == 527u && (w[i + 4] & 0xFFFFu) == 50u) {
+            line_ours = 1;                         /* the deck starts a fresh red line */
         } else if (strip && op >= 0x80) {
             int x = 0, y = 0, x1 = 9999, y1 = 9999, sz = 0;
             if (op == 0x82) {
@@ -1390,7 +2103,14 @@ static void strip_all(u32 req, int strip)
                 x1 = (s16)(w[i + 5] >> 16) + (s16)(w[i + 3] & 0xFFFF);
                 y1 = (s16)(w[i + 5] & 0xFFFF) + (s16)(w[i + 4] & 0xFFFF);
             } else if (op == 0x80) { x = (s16)(w[i + 2] >> 16); y = (s16)(w[i + 2] & 0xFFFF); x1 = x; y1 = y; }
-            if (in_keep(x, y, x1, y1)) { i += len; continue; }   /* left out of the design: stock */
+            if (op == 0xA0 && strip) { pg_a0 = w[i]; pg_a1 = w[i + 1]; }
+            /* the MENU pop-up over the player / PERFORM screen: menu page look */
+            if (op == 0x82 && x == 429 && y == 76 && y1 - y > 200 && ve_blob8 && !PG) pg_pop = 20;
+            if (op == 0x82 && x == 429 && PG && y1 - y > 200) pg_pop = 20;
+            if (in_keep(x, y, x1, y1)) {                 /* left out of the design: stock */
+                if (op == 0x82 && in_page(x, y, x1, y1)) pg_pic(&w[i]);
+                i += len; continue;
+            }
             int moved = 0;
             if (op == 0x82) {
                 int ok = 1, nx[4], ny[4];
@@ -1447,12 +2167,25 @@ static void move_layer(volatile u32 *q)
     if (!g) return;
     /* only an unscaled (stock) quad: the list may survive a frame */
     if (brx - tlx + 1 != (int)(size >> 16) || bry - tly + 1 != (int)(size & 0xFFFF)) return;
-    u32 gb = ve_blob + (g == 1 ? HDR(H_WAVE) : HDR(H_OV));
+    u32 gb = cb + (g == 1 ? HDR(H_WAVE) : HDR(H_OV));
     int nx0 = (s16)R16(gb), ny0 = (s16)R16(gb + 2), nx1 = (s16)R16(gb + 4), ny1 = (s16)R16(gb + 6);
     if (nx1 <= nx0 || ny1 <= ny0) {             /* the design has no such piece */
         for (int k = 0; k < 8; k++) q[k] = 0x08000000u;
         ve_moved++;
         return;
+    }
+    if (g == 1 && ve_menu) {                    /* the open menu list: stop at its edge */
+        u32 ma = menu_at();
+        if (ma && MI(ma, 7) > ny0 && MI(ma, 4) > nx0 + 32 && MI(ma, 4) < nx1) {
+            int cw = 504 * (MI(ma, 4) - nx0) / (nx1 - nx0);
+            q[2] = (u32)cw << 16 | 143u;
+            q[4] = (u32)(nx0 & 0xFFFF) << 16 | (u32)(ny0 & 0xFFFF);
+            q[5] = (u32)(MI(ma, 4) - 1) << 16 | (u32)(ny0 & 0xFFFF);
+            q[6] = (u32)(MI(ma, 4) - 1) << 16 | (u32)(ny1 - 1);
+            q[7] = (u32)(nx0 & 0xFFFF) << 16 | (u32)(ny1 - 1);
+            ve_moved++;
+            return;
+        }
     }
     int sx0 = g == 1 ? 116 : 108, sy0 = g == 1 ? 170 : 399, sw = g == 1 ? 504 : 528, sh = g == 1 ? 143 : 60;
     for (int k = 4; k < 8; k++) {
@@ -1465,34 +2198,450 @@ static void move_layer(volatile u32 *q)
     ve_moved++;
 }
 
-static int active(void)
+/* ================================================== PERFORM tabs + pads -- *
+ * The PERFORM design keeps the playing screen and puts a row of tabs and a
+ * row of pads under the waveform. Nothing of the deck's PERFORM logic is
+ * copied: a touch on one of our pads is handed on as a touch on the STOCK
+ * spot of the same button (it_t s*), so the pads / hot cue / Touch FX mods and
+ * the firmware work exactly as on the stock screen. 2026-12-13. */
+typedef struct {
+    u8 tab, kind, idx, fl;                  /* tab 0 = always, 1.. = that tab only */
+    s16 x, y, w, h, sx, sy, sw, sh;         /* design spot, stock spot */
+    u32 pic[3];                             /* looks: normal, on, alternative */
+} __attribute__((packed)) it_t;
+enum { K_TAB = 1, K_CUE, K_CUEPG, K_STOCK, K_JUMP, K_JUMPPG, K_KEY, K_STEM,
+       K_FXPAD, K_FX, K_FXON, K_FXHOLD, K_FXDEPTH };
+enum { T_CUE = 1, T_LOOP, T_JUMP, T_KEY, T_STEM, T_FX };
+#define MAXIT 48
+/* cue colours A-H, the same as the hot cue mod (tools/hotcue8/hc.c) */
+static const u16 MK_COL[8] = { 0x07E0, 0xF8C3, 0x4C9F, 0xFC60,
+                               0x07FF, 0xF8B6, 0xFFE0, 0xA41F };
+enum { PV_PASS = 0, PV_MAP, PV_EAT, PV_NAV };
+static u32 pv_ver, pv_drawn[NSLOT], pv_st[NSLOT][MAXIT];
+static int pv_h = -1, pv_m, pv_x, pv_y, pv_bx, pv_by, pv_nav;
+int ve_fwd[3];
+static u32 pv_keys, pv_cb;
+u32 ve_loopx, ve_loopn;                     /* RELOOP/EXIT presses: frames to go, count */
+u32 ve_pvtaps, ve_pvtab;
+static u32 blob_good, tr_lo, tr_hi, tr_y, tr_keep;
+
+/* TOUCH FX open: its panel (12,66)..(788,311) has the middle of the screen,
+ * ours is the top bar and everything under the pad row */
+#define FX_Y0 fx_y0()
+static int fx_y0(void)
 {
-    return ve_on && !R8(MSOFF) && R32(MODEW) == 1u && blob_ok();
+    u32 p = cb + HDR(H_PANEL);
+    return (s16)R16(p + 4u + sizeof(it_t) * R32(p) + 8u);       /* under the top bar */
+}
+static int fx_y1(void)
+{
+    u32 p = cb + HDR(H_PANEL);
+    return (s16)R16(p + 4u + sizeof(it_t) * R32(p) + 6u);
 }
 
-int ve_txt_c(u32 dst)
+static u32 nitems(void)
 {
-    if (!active()) return 0;
+    u32 p = HDR(H_PANEL), n = p ? R32(cb + p) : 0;
+    return n > MAXIT ? MAXIT : n;
+}
+static const it_t *item(u32 i) { return (const it_t *)(cb + HDR(H_PANEL) + 4u + sizeof(it_t) * i); }
+
+static u32 pv_tab(void)
+{
+    if (R32(TFX_MODE)) return T_FX;
+    if (pv_loop) return T_LOOP;
+    u32 m = R8(PMODE);
+    return m == 1 ? T_JUMP : m == 2 ? T_KEY : m >= 3 ? T_STEM : T_CUE;
+}
+
+static int tab_there(u32 t)
+{
+    u32 f = R8(FEATB);
+    if ((t == T_JUMP || t == T_KEY || t == T_STEM) && !R32(PADS_HEAD)) return 0;   /* pads mod not in */
+    if (t == T_KEY) return !(f & 1u);
+    if (t == T_STEM) return !(f & 2u);
+    if (t == T_FX) return !(f & 4u) && R32(TFX_HEAD) != 0;
+    return 1;
+}
+
+static u32 it_state(u32 i, const it_t *t)       /* 0 normal 1 on 2 alternative 3 not there */
+{
+    int held = pv_h == (int)i;
+    switch (t->kind) {
+    case K_TAB:
+        if (!tab_there(t->idx)) return 3;
+        return t->idx == pv_tab();
+    case K_CUE: {
+        u32 pg = R8(HCPAGE);
+        if (held) return 1;
+        return (pg ? R32(HC_RECARM) != 0 : ctl_lit[REC_CTL] != 0) ? 2 : 0;   /* REC armed: red */
+    }
+    case K_STOCK:
+        if (held) return 1;
+        if (t->idx == REC_CTL && R8(HCPAGE)) return R32(HC_RECARM) != 0;
+        return t->idx < MAXCTL ? ctl_lit[t->idx] : 0;
+    case K_STEM:
+        if (!R8(STEMSOK)) return 2;
+        return R8(PMASK) >> t->idx & 1u;
+    case K_FXPAD: return 0;
+    case K_FX: return !(R32(TFX_LIVE) >> t->idx & 1u) ? 2 : R32(TFX_EFF) == t->idx;
+    case K_FXON: return R32(TFX_ON) != 0;
+    case K_FXHOLD: return R32(TFX_HOLD) != 0;
+    case K_FXDEPTH: return 0;
+    }
+    return held;
+}
+
+static void draw_text(const field_t *f, const now_t *n);
+static u32 field_key(const field_t *f, const now_t *n);
+/* the crosshair on the XY pad: only its own lines are drawn and erased */
+static int fxc[NSLOT][3];                   /* x, y, colour drawn (0 = none) */
+static void cross(const it_t *t, int cx, int cy, u16 c, u16 dot)
+{
+    int x0 = t->x + 2, y0 = t->y + 2, x1 = t->x + t->w - 1, y1 = t->y + t->h - 1;
+    fill_rect(x0, cy, x1, cy + 1, c);
+    fill_rect(cx, y0, cx + 1, y1, c);
+    int a = cx - 4 < x0 ? x0 : cx - 4, b = cx + 5 > x1 ? x1 : cx + 5;
+    int d = cy - 4 < y0 ? y0 : cy - 4, e = cy + 5 > y1 ? y1 : cy + 5;
+    fill_rect(a, d, b, e, dot);
+}
+static int fx_cross(int k, const it_t *t)   /* 1 = something was erased: labels again */
+{
+    int want = R32(TFX_TOUCHING) || R32(TFX_HOLD), er = 0;
+    int cx = t->x + 6 + (int)(R32(TFX_X) & 255u) * (t->w - 12) / 255;
+    int cy = t->y + t->h - 6 - (int)(R32(TFX_Y) & 255u) * (t->h - 12) / 255;
+    u16 c = R32(TFX_ACTIVE) ? ACC : 0x8C71;
+    if (fxc[k][2] && (!want || fxc[k][0] != cx || fxc[k][1] != cy || fxc[k][2] != c)) {
+        cross(t, fxc[k][0], fxc[k][1], 0, 0);
+        fxc[k][2] = 0; er = 1;
+    }
+    return er | (want && !fxc[k][2]) << 1;
+}
+static void panel_update(int k, const field_t *fs, int nf, const now_t *n)
+{
+    u32 tab = pv_tab(), nn = nitems(), all = 0;
+    ve_pvtab = tab;
+    if (pv_drawn[k] != tab + 1u) {              /* another tab: clear the pad row */
+        u32 b = cb + HDR(H_PANEL) + 4u + sizeof(it_t) * nn;
+        bg_rect((s16)R16(b), (s16)R16(b + 2), (s16)R16(b + 4), (s16)R16(b + 6));
+        pv_drawn[k] = tab + 1u;
+        all = 1;
+    }
+    for (u32 i = 0; i < nn; i++) {
+        const it_t *t = item(i);
+        if (t->tab && t->tab != tab) continue;
+        u32 st = it_state(i, t), h = st + 5381u;
+        for (int j = 0; j < nf; j++) if (fs[j].tab == i + 1u) h = h * 33u ^ field_key(&fs[j], n);
+        int cue = t->kind == K_CUE ? 3 * (int)R8(HCPAGE) + t->idx : -1;
+        if (cue > 7 || (cue >= 0 && !set_cue(t->idx))) cue = -1;
+        h = h * 33u ^ (u32)(cue + 1);
+        if (t->kind == K_FXDEPTH) h = h * 33u ^ R32(TFX_DEPTH);
+        int cr = 0;
+        if (t->kind == K_FXPAD) {
+            if (all || pv_st[k][i] != h) fxc[k][2] = 0;      /* repainted whole below */
+            cr = fx_cross(k, t);
+        }
+        if (!all && pv_st[k][i] == h) {
+            if (cr & 1) for (int j = 0; j < nf; j++) if (fs[j].tab == i + 1u) {
+                fill_rect(fs[j].bx0, fs[j].by0, fs[j].bx1, fs[j].by1, 0);
+                draw_text(&fs[j], n);
+            }
+            goto crossed;
+        }
+        pv_st[k][i] = h;
+        if (st == 3) { bg_rect(t->x, t->y, t->x + t->w + 1, t->y + t->h + 1); continue; }
+        draw_pic(t->pic[st] ? t->pic[st] : t->pic[0], t->x, t->y);
+        if (cue >= 0) fill_rect(t->x + 5, t->y + 5, t->x + t->w - 4, t->y + 10, MK_COL[cue]);
+        if (t->kind == K_FXDEPTH)                /* the slider: spot (x+90 .. x+w-70) */
+            fill_rect(t->x + 92, t->y + t->h / 2 - 9,
+                      t->x + 92 + (int)(R32(TFX_DEPTH) & 255u) * (t->w - 166) / 255, t->y + t->h / 2 + 10, ACC);
+        for (int j = 0; j < nf; j++) if (fs[j].tab == i + 1u) draw_text(&fs[j], n);
+crossed:
+        if (cr & 2) {
+            int cx = t->x + 6 + (int)(R32(TFX_X) & 255u) * (t->w - 12) / 255;
+            int cy = t->y + t->h - 6 - (int)(R32(TFX_Y) & 255u) * (t->h - 12) / 255;
+            u16 c = R32(TFX_ACTIVE) ? ACC : 0x8C71;
+            cross(t, cx, cy, c, 0xFFFF);
+            fxc[k][0] = cx; fxc[k][1] = cy; fxc[k][2] = c;
+        }
+    }
+}
+
+static int inbox(int x, int y, int bx, int by, int bw, int bh)
+{
+    return x >= bx && x < bx + bw && y >= by && y < by + bh;
+}
+
+static int fwd(int x, int y) { ve_fwd[0] = 1; ve_fwd[1] = x; ve_fwd[2] = y; return 2; }
+static int part(int v, int a, int len, int to)      /* 0..to along a design edge, clamped */
+{
+    v = (v - a) * to / len;
+    return v < 0 ? 0 : v > to ? to : v;
+}
+
+/* 0 = chain as is, 1 = consumed, 2 = chain with ve_fwd */
+static int perf_touch(int down, int fresh, int x, int y)
+{
+    if (!down) {
+        int m = pv_m;
+        pv_m = PV_PASS; pv_h = -1;
+        return m >= PV_EAT;
+    }
+    if (fresh) {
+        pv_m = PV_EAT; pv_h = -1; pv_cb = cb;
+        pv_x = x; pv_y = y;
+        u32 n = nctl(), tab = pv_tab(), nn = nitems();
+        for (u32 i = 0; i < n; i++) {
+            const ctl_t *c = ctl(i);
+            if (c->zone > 40 || (c->pad & 1) || !inbox(x, y, c->dx, c->dy, c->dw, c->dh)) continue;
+            /* the stock hit tester ignores BROWSE..MENU and the source buttons
+             * while PERFORM is open: press their keys ourselves */
+            if (c->zone < 8 && c->zone != 4) { pv_m = PV_NAV; pv_nav = c->zone; break; }
+            pv_m = PV_PASS;
+            return 0;
+        }
+        for (u32 i = 0; i < nn && pv_m == PV_EAT; i++) {
+            const it_t *t = item(i);
+            if ((t->tab && t->tab != tab) || !inbox(x, y, t->x - 2, t->y - 2, t->w + 5, t->h + 5)) continue;
+            if (it_state(i, t) == 3) break;
+            ve_pvtaps++;
+            pv_h = (int)i;
+            if (t->kind == K_TAB) {
+                if (t->idx == T_LOOP) {
+                    pv_loop = 1;
+                    if (tab != T_FX) break;         /* TOUCH FX open: tap its tab = close */
+                    pv_m = PV_MAP; pv_bx = 62; pv_by = (R8(FEATB) & 1u) ? 269 : 299;
+                    break;
+                }
+                int was = (int)pv_loop;
+                pv_loop = 0;
+                /* back from BEAT LOOP: the mods are already on that tab (a
+                 * second tap there would turn the page) */
+                if (was && t->idx == pv_tab()) break;
+            }
+            /* a lit loop pad: the stock deck ignores the tap and wants
+             * RELOOP/EXIT. Press that instead (a loop in SLIP ends by itself). */
+            if (t->kind == K_STOCK && t->tab == T_LOOP && t->idx >= 2 && t->idx <= 7 &&
+                ctl_lit[t->idx] && R32(0x0B6C3E4Cu) != 1u) {
+                pv_h = -1;                      /* stays PV_EAT */
+                ve_loopx = 1; ve_loopn++;
+                break;
+            }
+            pv_m = PV_MAP;
+            pv_bx = t->sx + (x - t->x) * t->sw / (t->w + 1);
+            pv_by = t->sy + (y - t->y) * t->sh / (t->h + 1);
+            if (pv_bx < t->sx) pv_bx = t->sx;
+            if (pv_bx >= t->sx + t->sw) pv_bx = t->sx + t->sw - 1;
+            if (pv_by < t->sy) pv_by = t->sy;
+            if (pv_by >= t->sy + t->sh) pv_by = t->sy + t->sh - 1;
+            if (t->idx == T_FX && t->kind == K_TAB && (R8(FEATB) & 1u)) pv_by -= 30;   /* its tab moves up */
+            break;
+        }
+    }
+    if (pv_m == PV_NAV) {
+        if (R32(MODEW) == 7u) {
+            /* key table byte + bit of touch zones 0..7 (their stock handlers) */
+            static const u8 K[8][2] = {{103, 8}, {103, 4}, {103, 2}, {103, 1}, {102, 8}, {102, 16}, {103, 128}, {103, 64}};
+            R8(pv_keys + K[pv_nav][0]) = (u8)(R8(pv_keys + K[pv_nav][0]) | K[pv_nav][1]);
+        }
+        return 1;
+    }
+    if (pv_m == PV_MAP) {
+        if (pv_cb != cb) return 1;              /* the screen changed under the finger */
+        const it_t *t = pv_h >= 0 ? item((u32)pv_h) : 0;
+        /* XY pad and depth follow the finger (tfx.c PAD_* / DF_*) */
+        if (t && t->kind == K_FXPAD)
+            return fwd(117 + part(x, t->x + 6, t->w - 12, 497), 71 + part(y, t->y + 6, t->h - 12, 223));
+        if (t && t->kind == K_FXDEPTH)
+            return fwd(58, 204 - part(x, t->x + 92, t->w - 166, 112));
+        if (t && (t->kind >= K_FX || t->kind == K_TAB || t->kind == K_CUEPG || t->kind == K_JUMPPG)) return fwd(pv_bx, pv_by);
+        return fwd(pv_bx + x - pv_x, pv_by + y - pv_y);      /* swipes still page */
+    }
+    return pv_m == PV_EAT;
+}
+
+/* The installer sends the two screens packed (tools/viewengine/lz.py) and
+ * the deck unpacks each one once, in its display task: a third of the bytes
+ * over the cable / on the stick. ve_lz[k] = {packed at, packed size, goes
+ * to, room there, size, sum}; [0] -> ve_blob, [1] -> ve_blob7. A wrong
+ * byte anywhere = the screen stays off (the deck's own screen shows). */
+u32 ve_lz[4][6], ve_lz_bad, ve_lz_done;
+static int lz_one(u32 k)
+{
+    u32 *z = ve_lz[k];
+    u32 src = z[0], n = z[1], dst = z[2], room = z[3], want = z[4], i = 0, o = 0, sum = 5381u;
+    z[0] = 0;
+    if ((dst & 3) || want > room || !ok_ptr(src & ~3u, n) || !ok_ptr(dst, room)) return 0;
+    const u8 *s = (const u8 *)src;
+    u8 *d = (u8 *)dst;
+    while (i < n) {
+        u32 c = s[i++], len;
+        if (c < 128) {
+            len = c + 1;
+            if (i + len > n || o + len > want) return 0;
+            while (len--) d[o++] = s[i++];
+        } else {
+            if (i + 2 > n) return 0;
+            u32 back = s[i] | (u32)s[i + 1] << 8;
+            i += 2; len = (c & 127) + 4;
+            if (!back || back > o || o + len > want) return 0;
+            while (len--) { d[o] = d[o - back]; o++; }
+        }
+    }
+    if (o != want) return 0;
+    for (i = 0; i < want; i++) sum = sum * 33u + d[i];
+    return sum == z[5];
+}
+static void unpack_screens(void)
+{
+    for (u32 k = 0; k < 4; k++) {
+        if (!ve_lz[k][0]) continue;
+        u32 dst = ve_lz[k][2];
+        if (lz_one(k)) { if (k == 3) ; else if (k == 2) ve_blob8 = dst; else if (k) ve_blob7 = dst; else ve_blob = dst; ve_lz_done++; }
+        else ve_lz_bad++;
+        cb = 0; rg_valid = 0;
+        return;                                 /* one per screen refresh */
+    }
+}
+
+static u32 design(void)                     /* the design the deck's screen calls for, 0 = none */
+{
+    if (!ve_on || R8(MSOFF)) return 0;
+    u32 mw = R32(MODEW);
+    if (ve_blob8 && ((mw >= 2u && mw <= 4u) || mw == 6u)) return ve_blob8;
+    if (ve_blob8 && pg_pop && (mw == 1u || mw == 7u)) return ve_blob8;
+    if (mw == 1u) return ve_blob;
+    if (mw == 7u) return ve_blob7;
+    return 0;
+}
+static int active(void) { return cb && design() == cb && blob_ok(); }
+static void zones(int on);
+static void use_design(void)                /* display flush only */
+{
+    u32 d = design();
+    if (!d || d == cb) return;              /* no screen of ours now: keep the last one, active() is 0 */
+    if (d & 3u || R32(d) != 0x31304556u) return;
+    if (ve_zones_on) zones(0);              /* with the old design's lists */
+    cb = d;
+    pg_set();
+    for (int k = 0; k < NSLOT; k++) lay_drawn[k] = 0;
+    rg_valid = 0; mk_hash = 0; ve_menu = 0; menu_close = 0;
+    tr_hi = tr_lo = 0;
+    for (u32 i = 0; i < MAXCTL; i++) {
+        lit_acc[i] = 0;
+        ctl_lit[i] = i < nctl() && ctl(i)->zone < 40 && ctl(i)->zone != 7 ? zlit[ctl(i)->zone] : 0;
+    }
+    pv_ver++;
+}
+
+/* called once per TEXT PIXEL (tens of thousands a frame): no blob check and
+ * no division here. blob_good is refreshed by every flush; the row of the
+ * last pixel is remembered (2026-12-13: was 20 % of the whole frame). */
+
+static int keep_any(int y)
+{
+    u32 m = HDR(H_MISC);
+    if (pg_x1 && y >= pg_y0 && y < pg_y1) return 1;
+    if (!m) return 0;
+    u32 n = R32(cb + m);
+    for (u32 i = 0; i < n && i < 32; i++) {
+        u32 e = cb + m + 4u + 8u * i;
+        int ky = (s16)R16(e + 2), kh = (s16)R16(e + 6);
+        if (y >= ky && y <= ky + kh) return 1;
+    }
+    return 0;
+}
+
+/* text in the content box: on the highlighted row the look's own ink, and
+ * black text (made for white cards) turns light on a dark background.
+ * 0 = as it is, 2 = draw in ve_txtcol */
+u32 ve_txtcol;
+static int pg_ink(u32 dst, u32 col)
+{
+    u16 b = R16(UNCACHED(dst));
+    u32 c;
+    u32 r = col & 0xFFu, g = col >> 8 & 0xFFu, bl = col >> 16 & 0xFFu;
+    int grey = r > 70u && r < 205u && g > 70u && g < 205u && bl > 70u && bl < 205u;
+    if (grey && b != PGC(C_CUR)) return 0;              /* switched-off entries stay dim */
+    if (b == PGC(C_CUR)) c = grey ? blend(b, PGC(C_CURINK), 2) : PGC(C_CURINK);
+    else if (r < 80u && g < 80u && bl < 80u && dark(b)) c = PGC(C_INK);
+    else if (r >= 205u && g >= 205u && bl >= 205u && dark(PGC(C_INK)) && (b >> 11) > 15u && (b >> 6 & 31u) > 15u) c = PGC(C_INK);   /* a light design */
+    else return 0;
+    ve_txtcol = (c >> 11) * 255u / 31u | (c >> 5 & 63u) * 255u / 63u << 8 | (c & 31u) * 255u / 31u << 16 | (col & 0xFF000000u);
+    return 2;
+}
+
+int ve_txt_c(u32 dst, u32 col)
+{
+    if (!blob_good || design() != cb) return 0;
     u32 d = dst & 0x1FFFFFFFu;
+    if (d >= tr_lo && d < tr_hi) {
+        if (tr_keep) {
+            int x = (int)((d - tr_lo) >> 1);
+            if (in_page(x, (int)tr_y, x, (int)tr_y)) return pg_ink(dst, col);
+            if (in_keep(x, (int)tr_y, x, (int)tr_y)) return 0;
+        }
+        ve_txtskip++;
+        return 1;
+    }
     for (int k = 0; k < NSLOT; k++) {
         u32 a = lay_addr[k] & 0x1FFFFFFFu;
-        if (a && d >= a && d < a + 1024u * 480u * 2u) {
-            u32 st = S >= 800 ? (u32)S : 800u, o = (d - a) >> 1;
+        u32 st = S >= 800 ? (u32)S : 800u;
+        if (a && d >= a && d < a + st * 480u * 2u) {           /* (message windows live right after the layer) */
+            u32 o = (d - a) >> 1;
             int x = (int)(o % st), y = (int)(o / st);
+            tr_lo = a + 2u * st * (u32)y; tr_hi = tr_lo + 2u * st;
+            tr_y = (u32)y; tr_keep = (u32)keep_any(y);
+            if (R32(MODEW) == 1u && y >= 78 && y < 108 && x >= 100 && x < 645) {   /* the stock title is being drawn */
+                int i = 0;
+                while (i < 47 && (wt[i] = R16(KEYSTR + 2u * (u32)i)) != 0) i++;
+                wt[i] = 0;
+                wt_trk = R32(UNCACHED(0x09D246D0u));
+            }
+            if (in_page(x, y, x, y)) return pg_ink(dst, col);
             if (in_keep(x, y, x, y)) return 0;             /* a stock button's caption */
             ve_txtskip++;
             return 1;
         }
     }
+    if (PG && R16(UNCACHED(dst)) == 0xF81Fu) {      /* a long name scrolling on the highlighted row: own see-through strip */
+        R16(UNCACHED(dst)) = PGC(C_CUR);            /* smooth edges against the highlight, not against the key pink */
+        return pg_ink(dst, col);
+    }
+    if ((col & 0xFFFFFFu) == 0xFFu) { ve_txtcol = (col & 0xFF000000u) | 0x484CEBu; return 2; }   /* the red line */
     return 0;
 }
 
 void ve_flush(u32 dev, u32 req)
 {
     (void)dev;
+    if (ve_lz[0][0] | ve_lz[1][0] | ve_lz[2][0] | ve_lz[3][0]) unpack_screens();
+    use_design();
+    {   /* colours + letters for the TRACK FILTER screen (tools/trackfilter/tfs.c) */
+        u32 pg = ve_blob8 ? R32(ve_blob8 + 4u) : 0, on = ve_on && !R8(MSOFF) && pg > 64u;
+        R32(SKIN + 4u) = ve_blob8 + pg + 8u;
+        R32(SKIN + 8u) = R32(LF_HEAD) == 0x31464B4Cu && R32(LF_HEAD + 0x1000u) == 0x3144464Cu ? LF_HEAD + 0x1000u : 0;
+        R32(SKIN) = on ? 0x314E4B53u : 0;
+        /* its screen open: the top 320 lines (with a keypad: all) are its */
+        u32 cv = PG && R32(MODEW) == 2u && R32(TFS_MODE) ? R32(TFS_EDIT) ? 480u : 320u : 0;
+        if (cv != pg_cover) { pg_cover = cv; for (int k = 0; k < NSLOT; k++) lay_drawn[k] = 0; }
+    }
+    if (R32(LF_HEAD) == 0x31464B4Cu) ((void (*)(int))R32(LF_HEAD + 4u))(ve_on && !R8(MSOFF) && ve_blob8);   /* the look's letters */
+    blob_good = (u32)blob_ok();
+    {
+        u32 fx = blob_good && HDR(H_PANEL) && R32(TFX_MODE) != 0;      /* XY pad over the waveform */
+        if (fx != pv_fx) {
+            pv_fx = fx;
+            for (int k = 0; k < NSLOT; k++) lay_drawn[k] = 0;
+            rg_valid = 0;
+        }
+    }
+    R32(VE_OWN7) = active() ? R32(MODEW) == 7u ? 0x56453037u : 0x56453031u : 0;   /* other mods: don't paint */
     if (!active()) {
-        if (!blob_ok() && ve_blob) ve_bad++;
+        tr_hi = tr_lo = 0;
+        if (cb && !blob_ok()) ve_bad++;
         if (ve_zones_on) zones(0);
+        mk_hash = 0;
         ve_menu = 0; menu_close = 0;
         for (int k = 0; k < NSLOT; k++) lay_drawn[k] = 0;   /* repaint on return */
         return;
@@ -1533,25 +2682,34 @@ void ve_flush(u32 dev, u32 req)
     S = stride;
     int k = lay_addr[0] == la ? 0 : lay_addr[1] == la ? 1 : -1;
     if (k < 0) {
-        k = lay_addr[0] == 0 ? 0 : 1;
+        tr_hi = tr_lo = 0;
+        k = lay_addr[0] == 0 ? 0 : lay_addr[1] == 0 ? 1 : 1 - lay_k;
         lay_addr[k] = la;
         lay_drawn[k] = 0;
     }
+    lay_k = k;
     track_update();
+    art_update();
+    tap_master(R32(UNCACHED(SYSMS)));
     zones(1);
     now_t n;
     now(&n);
-    const field_t *fs = (const field_t *)(ve_blob + HDR(H_FIELDS));
+    const field_t *fs = (const field_t *)(cb + HDR(H_FIELDS));
     int nf = (int)HDR(H_NF);
     if (!lay_drawn[k]) {
-        bg_rect(0, 0, 800, 480);
+        if (pg_cover < 480u) bg_rect(0, (int)pg_cover, 800, 480);
+        if (pv_fx) fill_rect(0, FX_Y0, 800, fx_y1(), 0);
         lay_drawn[k] = 1;
         for (int i = 0; i < nf; i++) lay_last[k][i] = ~0u;
         ov_ver[k] = 0;
         for (int i = 0; i < MAXCTL; i++) lit_drawn[k][i] = 0;
         menu_drawn[k] = 0;
+        pv_drawn[k] = 0;
         ve_full++;
     }
+    if (pg_pop && !--pg_pop && (R32(MODEW) == 1u || R32(MODEW) == 7u)) return;   /* pop-up gone */
+    if (pg_x1 && !pg_cover) { pg_lines(); pg_icons(); }
+    else pg_ni = 0;
     if (menu_close && !t_prev) { ve_menu = 0; menu_close = 0; zones_menu(); }
     {
         u32 ma = menu_at();
@@ -1562,14 +2720,23 @@ void ve_flush(u32 dev, u32 req)
                 for (u32 j = 0; j < nn; j++) if (ctl(j)->pad & 1) lit_drawn[k][j] = 1;
             } else {
                 bg_rect(MI(ma, 4), MI(ma, 5), MI(ma, 6) + 1, MI(ma, 7) + 1);
-                for (int i = 0; i < nf; i++) lay_last[k][i] = ~0u;   /* fields under it come back */
+                for (int i = 0; i < nf; i++) lay_last[k][i] = ~0u;   /* what was under it comes back */
+                for (int i = 0; i < MAXCTL; i++) lit_drawn[k][i] = 0;
+                ov_ver[k] = 0;
+                pv_drawn[k] = 0;
             }
             menu_drawn[k] = ve_menu + 1u;
         }
     }
+    if (pg_cover >= 480u) return;
     lit_update(k);
+    if (warn_line) warn_line--;
     if (ov_ok()) ov_update(k, &n);
+    if (HDR(H_PANEL)) panel_update(k, fs, nf, &n);
     for (int i = 0; i < nf; i++) {
+        if (fs[i].tab) continue;                /* a pad's text: panel_update */
+        if (pv_fx && fs[i].by1 > FX_Y0 && fs[i].by0 < fx_y1()) continue;
+        if (field_hid(&fs[i]) || fs[i].by0 < (int)pg_cover || (fs[i].kind == 3 && pg_cover)) continue;
         u32 h = field_key(&fs[i], &n);
         if (h == lay_last[k][i]) continue;
         draw_field(&fs[i], &n);
@@ -1582,13 +2749,21 @@ void ve_flush(u32 dev, u32 req)
 /* hit-tester hook (pool 0x08D5278C): the menu icon opens / closes the row;
  * a tap outside an open row closes it (swallowed); a tap on a row button
  * goes to the deck and the row closes after the finger lifts. 1 = consumed */
-int ve_touch_c(int down, int x, int y)
+int ve_touch_c(int down, int x, int y, u32 keys)
 {
-    int fresh = down && !t_prev;
+    pv_keys = (keys & 0x1FFFFFFFu) >= 0x08000000u ? keys : 0x0B6C7A28u;
+    int fresh;
+    if (ve_loopx) {                             /* key byte 86 bit 0x10, as in touchfx/tfx.c */
+        R8(pv_keys + 86u) = (u8)(R8(pv_keys + 86u) | 0x10u);
+        if (++ve_loopx > 4) ve_loopx = 0;
+    }
+    if (x <= 0 && y <= 0) down = 0;             /* MASTER TEMPO / SYNC / MASTER keys, no finger */
+    fresh = down && !t_prev;
     t_prev = down != 0;
-    if (!active()) { t_swallow = 0; return 0; }
+    if (pv_m >= PV_EAT) return perf_touch(down, 0, x, y);   /* held since the press */
+    if (!active()) { t_swallow = 0; pv_m = 0; pv_h = -1; return 0; }
     u32 ma = menu_at();
-    if (!ma) return 0;
+    if (!ma) return HDR(H_PANEL) ? perf_touch(down, fresh, x, y) : 0;
     if (fresh) {
         t_swallow = 0;
         if (x >= MI(ma, 0) && x < MI(ma, 2) && y >= MI(ma, 1) && y < MI(ma, 3)) {
@@ -1597,7 +2772,16 @@ int ve_touch_c(int down, int x, int y)
             t_swallow = 1;
         } else if (ve_menu) {
             if (x >= MI(ma, 4) && x < MI(ma, 6) && y >= MI(ma, 5) && y < MI(ma, 7))
+            {
                 menu_close = 1;                     /* a button: the deck handles it */
+                for (u32 i = 0, nc = nctl(); HDR(H_PANEL) && i < nc; i++) {
+                    const ctl_t *c = ctl(i);        /* PERFORM: source buttons need their handler run */
+                    if ((c->pad & 1) && c->zone < 8 && inbox(x, y, c->dx, c->dy, c->dw, c->dh)) {
+                        pv_m = PV_NAV; pv_nav = c->zone;
+                        return 1;
+                    }
+                }
+            }
             else { ve_menu = 0; zones_menu(); t_swallow = 1; }
         }
     }
@@ -1605,5 +2789,21 @@ int ve_touch_c(int down, int x, int y)
         if (!down) t_swallow = 0;
         return 1;
     }
-    return 0;
+    return HDR(H_PANEL) && !ve_menu ? perf_touch(down, fresh, x, y) : 0;
+}
+
+/* stock centre-waveform painter (pool 0x08DC4A6C -> 0x08DC39B6, its only
+ * caller). While our screen draws its own waveform the stock picture is never
+ * seen, yet it cost a third of every frame. Keep only what the caller relies
+ * on: lock the layer and release it, so its present list still goes out
+ * (present_ring points that list at our ring). 1 = done, 0 = paint as stock. */
+u32 ve_paintskip;
+int ve_paint_c(void)
+{
+    if (!blob_good || !active() || !rg_valid || !(wave_ok() || pv_fx)) return 0;
+    u32 lay = R32(0x0E736160u), st = 0, surf = 0;
+    ((void (*)(u32, u32 *, u32 *))0x08C2C8E4u)(lay, &surf, &st);
+    ((void (*)(u32))0x08C2C984u)(lay);
+    ve_paintskip++;
+    return 1;
 }

@@ -1,37 +1,48 @@
 #!/usr/bin/env python3
-"""viewengine_apply.py -- the CDJ-3000 / CDJ-1500X screen style on the DECK's
-main screen (tools/viewengine/ve.c + a screen compiled by cdjview.py;
-emulator PASS: tools/viewengine_test.py cdj-3000 / cdj-1500x).
-RAM only: switching the deck off = the stock screen again.
+"""viewengine_apply.py -- DECK: a new look for the player + PERFORM screens
+(RAM only: switching the deck off brings the stock screen back).
 
-  --survey           READ-ONLY. The engine's memory must read zero. Run it
-                     TWICE: once with no track loaded, once with a track
-                     PLAYING (memory empty at idle is not always free:
-                     2026-10-12). Both are remembered for this deck.
-  --screen 3000|1500x  (install) write the engine + the screen, then hook it
-                     in (text hooks first, the display hook last)
-  --revert           the engine lets go of the touch spots, then the hooks
-                     go back to what they chained
+    viewengine_apply.py --screen NAME    3000 1500x club retro minimal studio,
+                                         or a design file made in the app (.json)
+    viewengine_apply.py --check          read only: is there room, is it in?
+    viewengine_apply.py --revert         stock screen back, no power-cycle
 
-Each install session writes at most 32 KB, then the next one starts after
-the usual 30 s pause (about 3 sessions). Leave the deck on the main screen.
+Already installed? --screen NAME just swaps the look.
+
+What it does, in this order (nothing is hooked before everything is written
+and read back):
+  1 the album-cover guard (tools/artguard.py) must be in: our memory is the
+    cover decoder's scratch area, which the guard makes ours
+  2 reads samples of that memory: all zero or ours, else it stops
+  3 writes the engine (tools/viewengine/ve.c) and the two packed screens
+  4 hooks: text, touch, display, covers, hidden waveform painter
+The deck unpacks the screens itself on the next screen refresh and checks
+them; a damaged one is not shown.
 """
+import json
 import os
 import struct
+import subprocess
 import sys
 import time
-
-sys.path.insert(0, "tools")
-sys.path.insert(0, "tools/viewengine")
+sys.path[:0] = [".", "tools", "tools/viewengine"]
 FLUSH = 0x08C92E20                       # display-flush pool (stock 0x08E7D278)
 TPOOLS = (0x08C2F8FC, 0x08C31FC4)        # text blender pools (stock 0x08C2F5C2)
-TOUCH = 0x08D5278C                       # hit-tester pool (stock 0x08DD0128): the menu icon
-LEN150 = 0x0BA3C050                      # track length; 0 = no track loaded
+TOUCH = 0x08D5278C                       # hit-tester pool (stock 0x08DD0128)
+ARTS, ART0 = (0x08B801A0, 0x08B8F1C4, 0x08B8F370), 0x08B96BBE   # browse row -> cover key (three list types)
+PAINT, PAINT0 = 0x08DC4A6C, 0x08DC39B6   # centre painter pool
 SYSMS = 0x0B704A80                       # the deck's 1 ms clock
-# where the deck keeps these numbers (view_probe.py; 0 = not found yet: the
-# field stays blank). Value = address | bytes << 28
-NUMS = {"ve_a_range": 0x0B6C4014 | 2 << 28, "ve_a_player": 0, "ve_a_trackno": 0}
-BIG = (0x09A40000, 0x09BC1000)           # waveform ring + track data copies (ve.c VE_RING..VE_S6+MAX)
+# where the deck keeps these numbers: address | bytes << 28
+NUMS = {"ve_a_range": 0x0B6C4014 | 2 << 28, "ve_a_player": 0x0A8BE5E8 | 4 << 28,
+        "ve_a_trackno": 0x09D246D4 | 4 << 28}
+DATA_OFF, ROOM = 0xC000, 0x20000         # the player screen, after the engine
+DATA7, ROOM7 = 0x09AE0000, 0x60000       # the PERFORM screen
+DATA8, ROOM8 = 0x09B40000, 0x20000       # the menu pages (BROWSE, TAG LIST, INFO, MENU, UTILITY)
+PACKED = 0x09A40000                      # packed screens wait here (= the waveform buffer, unused
+PACKED_MAX = 0xA0000                     # until a screen shows)
+LF_BASE = 0x09A2C000                     # tools/lookfont, letters at +0x1000
+AREA = (0x09A00000, 0x09BC4000)          # everything the engine ever touches
+NAMES = ("3000", "1500x", "club", "retro", "minimal", "studio", "big-wave")
 OUT = "build/viewengine"
 
 
@@ -39,19 +50,58 @@ def syms():
     return {l.split()[2].lstrip("_"): int(l.split()[0], 16) for l in open(f"{OUT}/ve.syms")}
 
 
+def checksum(b):
+    s = 5381
+    for x in b:
+        s = (s * 33 + x) & 0xFFFFFFFF
+    return s
+
+
+def screens(view):
+    """-> (packed bytes for PACKED, the four ve_lz rows) of one look"""
+    import lz
+    import viewstyles as VS
+    if view.endswith(".json"):
+        view = json.load(open(view))
+    elif view not in NAMES:
+        sys.exit("--screen: " + ", ".join(NAMES) + " or a design .json")
+    base, rows, pack = syms()["ve_head"], [], b""
+    import listview
+    import lookfont
+    for make, dst, room in ((lambda: VS.compile_view(view), base + DATA_OFF, ROOM),
+                            (lambda: VS.compile_view(view, True), DATA7, ROOM7),
+                            (lambda: listview.compile_list(view), DATA8, ROOM8),
+                            (lambda: (lookfont.build(view),), lookfont.DATA, lookfont.ROOM)):
+        blob = make()[0]
+        if len(blob) > room:
+            sys.exit(f"FAIL: this design is too detailed for the deck ({len(blob) // 1024} KB of "
+                     f"{room // 1024} KB) - nothing written")
+        q = lz.pack(blob)
+        assert lz.unpack(q) == blob
+        rows.append((PACKED + len(pack), len(q), dst, room, len(blob), checksum(blob)))
+        pack += q + b"\0" * (-len(q) % 32)
+    if len(pack) > PACKED_MAX:
+        sys.exit("FAIL: screens too big - nothing written")
+    return pack, struct.pack("<24I", *rows[0], *rows[1], *rows[2], *rows[3])
+
+
 def main():
     a = sys.argv[1:]
-    arg = next((x for x in a if x in ("--survey", "--revert")), "")
-    screen = a[a.index("--screen") + 1] if "--screen" in a else "1500x"
-    if screen not in ("3000", "1500x"):
-        sys.exit("--screen 3000 or 1500x")
-    import subprocess
-    subprocess.run(["sh", "tools/viewengine/build.sh"], check=True, stdout=subprocess.DEVNULL)
+    arg = next((x for x in a if x in ("--check", "--survey", "--revert")), "")
+    view = a[a.index("--screen") + 1].replace("cdj-", "") if "--screen" in a else "1500x"
+    if os.path.isdir("work/sh-tools/bin"):               # dev tree; the apps ship it built
+        subprocess.run(["sh", "tools/viewengine/build.sh"], check=True, stdout=subprocess.DEVNULL)
+        subprocess.run(["sh", "tools/lookfont/build.sh"], check=True, stdout=subprocess.DEVNULL)
     s = syms()
-    base, end = s["ve_head"], s["end"]
-    data = base + 0x8000
-    assert end <= data, "engine code + work area run into the screen data"
+    base, code = s["ve_head"], open(f"{OUT}/ve.bin", "rb").read()
+    assert s["end"] <= base + DATA_OFF and base == AREA[0]
+    if not arg:
+        pack, rows = screens(view)                       # before touching the deck
+        if "--build-only" in a:                          # release test: no deck involved
+            print(f"RESULT: PASS - built, {len(pack)} bytes")
+            return 0
     import hid
+    import fastload
     from xdj700_usb_shell import PIONEER_VID, open_deck, drain
     from rgb_overview_apply import br, read_block, send
 
@@ -63,87 +113,95 @@ def main():
         h.write(q + b"\x00" * (26 - len(q)))
         drain(h, 0.5)
 
-    def set_clock(h):
-        """the screen's clock: the Mac's time of day + the deck's 1 ms clock now"""
-        lw(h, s["ve_clk_s"], 0xFFFFFFFF)
-        lw(h, s["ve_clk_sys"], rd32(h, SYSMS))
-        t = time.localtime()
-        lw(h, s["ve_clk_s"], t.tm_hour * 3600 + t.tm_min * 60 + t.tm_sec)
-        for k, v in NUMS.items():
-            lw(h, s[k], v)
-        print(f"clock set to {t.tm_hour:02d}:{t.tm_min:02d}")
-
     def connect():
-        cands = [d for d in hid.enumerate()
-                 if d["vendor_id"] == PIONEER_VID and d["usage"] == 0x01]
+        cands = [d for d in hid.enumerate() if d["vendor_id"] == PIONEER_VID and d["usage"] == 0x01]
         if len(cands) != 1:
-            sys.exit(f"found {len(cands)} shell interface(s) - connect ONE deck")
+            sys.exit(f"FAIL: found {len(cands)} decks on USB - connect ONE deck")
         h = open_deck(PIONEER_VID, cands[0]["product_id"], 0x01)
         drain(h, 1.0)
         send(h, "$CDJ", 1.5)
         return h
 
-    blob_max = 0x20000                                  # room kept for a screen
-    tag = f"{base:08x}.{data + blob_max:08x}.{BIG[0]:08x}.{BIG[1]:08x}"
-    ok_dir = os.path.expanduser("~/.xdj700_viewengine")
-    os.makedirs(ok_dir, exist_ok=True)
+    def settings(h):
+        """where the deck keeps its numbers; the clock of the CDJ-1500X look"""
+        for k, v in NUMS.items():
+            lw(h, s[k], v)
+        if os.environ.get("XDJ_NO_CLOCK"):               # recorded for a stick: time unknown then
+            return
+        lw(h, s["ve_clk_s"], 0xFFFFFFFF)
+        lw(h, s["ve_clk_sys"], rd32(h, SYSMS))
+        t = time.localtime()
+        lw(h, s["ve_clk_s"], t.tm_hour * 3600 + t.tm_min * 60 + t.tm_sec)
+
+    def mine(h):
+        """our very engine is the first display hook"""
+        return rd32(h, FLUSH) == s["ve_entry"] and \
+            bytes(read_block(h, base + 0x40, 0x2C0)) == code[0x40:0x300]   # with the addresses in the entry code
+
+    def write(h, ad, want, live, what):
+        """piece by piece: each one is read, written and read back once (it used
+        to re-read everything before every piece: 14 min for one look)"""
+        step = fastload.SESSION_BUDGET & ~127
+        for o in range(0, len(want), step):
+            part = bytes(want[o:o + step])
+            for _ in range(8):
+                cur = read_block(h, ad + o, len(part))
+                if bytes(cur) == part:
+                    break
+                left = fastload.install_region(h, ad + o, part, fastload.SESSION_BUDGET,
+                                               allow_live=live, cur=cur)
+                h.close()
+                h = connect()                            # paces itself (30 s)
+                if not left:                             # every burst was read back
+                    break
+            else:
+                sys.exit(f"FAIL: could not finish writing ({what}) - nothing hooked")
+            print(f"{what}: {min(100, (o + len(part)) * 100 // len(want))} %", flush=True)
+        return h
+
+    def send_screens(h):
+        """packed screens + their table; the deck unpacks on the next refresh"""
+        h = write(h, PACKED, pack, range(PACKED, PACKED + PACKED_MAX), "screens")
+        z = struct.unpack("<24I", rows)
+        for k in [k for k in range(24) if k % 6] + [18, 12, 6, 0]:  # the four "go" words last
+            lw(h, s["ve_lz"] + 4 * k, z[k])
+        return h
+
+    def wait_shown(h, done0, bad0):
+        for _ in range(20):
+            done, bad = rd32(h, s["ve_lz_done"]), rd32(h, s["ve_lz_bad"])
+            if bad != bad0:
+                sys.exit("FAIL: the deck found the screen data damaged and did not use it - "
+                         "switch the deck off and on, then try again")
+            if done >= done0 + 4:
+                return
+            time.sleep(0.5)
+        print("note: the deck has not confirmed the new screen yet")
 
     h = connect()
     try:
-        serial = str(getattr(h, "serial", "") or "deck")
-        okf = os.path.join(ok_dir, f"{serial}.{tag}")
-        seen = set(open(okf).read().split()) if os.path.exists(okf) else set()
-        fl = rd32(h, FLUSH)
-        tp = [rd32(h, p) for p in TPOOLS]
-        th = rd32(h, TOUCH)
-        print(f"display hook {fl:#x}, text hooks {tp[0]:#x} {tp[1]:#x}, touch hook {th:#x} "
-              f"(engine {base:#x})")
-
-        if arg == "--survey":
-            state = "track" if rd32(h, LEN150) else "idle"
-            if fl == s["ve_entry"]:
-                sys.exit("the engine is installed: switch the deck off and on first")
-            blk = read_block(h, base, data + blob_max - base)
-            nz = [i for i, b in enumerate(blk) if b]
-            if nz:
-                sys.exit(f"SURVEY FAIL ({state}): {len(nz)} non-zero bytes from "
-                         f"{base + nz[0]:#x} - nothing written")
-            bad = 0
-            for ad in range(BIG[0], BIG[1], 0x800):     # 128 B of every 2 KB
+        if arg in ("--check", "--survey"):
+            if rd32(h, base) == 0x31304556:
+                print("RESULT: the new screens are " + ("on" if mine(h) else "in memory but another build"))
+                return 0
+            for ad in range(AREA[0], AREA[1], 0x2000):
                 if any(read_block(h, ad, 128)):
-                    bad = ad
-                    break
-            if bad:
-                sys.exit(f"SURVEY FAIL ({state}): data at {bad:#x} - nothing written")
-            seen.add(state)
-            open(okf, "w").write(" ".join(sorted(seen)) + "\n")
-            print(f"SURVEY OK ({state}): engine memory reads empty")
-            if seen != {"idle", "track"}:
-                print("now run --survey again with "
-                      + ("a track PLAYING" if state == "idle" else "NO track loaded"))
+                    sys.exit(f"SURVEY FAIL: data at {ad:#x} - nothing written")
+            print("SURVEY OK: room for the new screens")
             return 0
 
         if arg == "--revert":
-            # the engine on the deck may be an older build: take the symbol
-            # table whose entries match the deck's own header (+4 entry,
-            # +12 ve_prev, +20 ve_on)
-            head = [rd32(h, base + 4 * k) for k in range(7)]
-            for cand in (f"{OUT}/ve.syms", "build/viewengine_deck0/ve.syms"):
-                if not os.path.exists(cand):
-                    continue
-                cs = {l.split()[2].lstrip("_"): int(l.split()[0], 16) for l in open(cand)}
-                if (head[1], head[3], head[5]) == (cs["ve_entry"], cs["ve_prev"], cs["ve_on"]):
-                    s = cs
-                    print(f"engine on the deck = {cand}")
-                    break
-            if fl != s["ve_entry"]:
-                print("the engine is not first on the display hook - switch the deck off and on")
+            if rd32(h, FLUSH) != s["ve_entry"]:
+                print("the new screens are not on (or other mods came after them: switch the deck off and on)")
                 return 0
-            lw(h, s["ve_on"], 0)                        # engine lets go of the touch spots
-            time.sleep(3)
-            if rd32(h, s["ve_zones_on"]):
-                print("warning: touch spots not handed back yet (main screen not showing?)")
-            prev, tprev, ttprev = rd32(h, s["ve_prev"]), rd32(h, s["ve_tprev"]), rd32(h, s["ve_ttprev"])
+            lw(h, s["ve_on"], 0)                         # lets go of the touch spots
+            time.sleep(1.5)
+            prev, tprev, ttprev = (rd32(h, s[k]) for k in ("ve_prev", "ve_tprev", "ve_ttprev"))
+            if rd32(h, PAINT) == s["ve_paint"]:
+                lw(h, PAINT, PAINT0)
+            for p in ARTS:
+                if rd32(h, p) == s["ve_artid"]:
+                    lw(h, p, ART0)
             lw(h, FLUSH, prev)
             if rd32(h, TOUCH) == s["ve_touch"]:
                 lw(h, TOUCH, ttprev)
@@ -156,90 +214,84 @@ def main():
             print("RESULT: reverted (stock screen back)")
             return 0
 
-        # ---- install ------------------------------------------------------
-        if seen != {"idle", "track"}:
-            sys.exit("REFUSED: run --survey with no track AND with a track playing first "
-                     f"(done: {', '.join(sorted(seen)) or 'none'})")
-        if fl == s["ve_entry"] and (rd32(h, base + 12), rd32(h, base + 20)) == (s["ve_prev"], s["ve_on"]) \
-                and bytes(read_block(h, base + 0x100, 256)) == open(f"{OUT}/ve.bin", "rb").read()[0x100:0x200]:
-            print("RESULT: PASS (already installed) - --revert first to change the screen")
+        fl, th, tp = rd32(h, FLUSH), rd32(h, TOUCH), [rd32(h, p) for p in TPOOLS]
+        if fl == s["ve_entry"]:                          # only another look
+            if not mine(h):
+                sys.exit("FAIL: another version of the screens is on - switch the deck off and on first")
+            lw(h, s["ve_on"], 0)
+            time.sleep(1.0)
+            d0, b0 = rd32(h, s["ve_lz_done"]), rd32(h, s["ve_lz_bad"])
+            h = send_screens(h)
+            wait_shown(h, d0, b0)
+            lw(h, s["ve_on"], 1)
+            settings(h)
+            print("RESULT: PASS - new look on")
             return 0
+
+        # ---- first install
         for v in [fl, th] + tp:
-            if base <= v < data + blob_max:
-                sys.exit("FAIL: an older engine is still hooked in - run --revert first (nothing written)")
+            if AREA[0] <= v < AREA[1]:
+                sys.exit("FAIL: an older version of the screens is hooked in - switch the deck off and on")
             if not 0x08000000 <= v < 0x10000000:
                 sys.exit(f"FAIL: hook value {v:#x} looks wrong - nothing written")
-        if tp[0] != tp[1]:
-            sys.exit("FAIL: the two text hooks differ (another mod?) - nothing written")
-        import cdjview
-        blob, _img = cdjview.compile_view(screen)
-        if len(blob) > blob_max:
-            sys.exit("FAIL: screen data too big")
-        code = open(f"{OUT}/ve.bin", "rb").read()
-        want = bytearray(data + len(blob) - base)
-        want[:len(code)] = code
-        want[data - base:] = blob
-
-        def put(sym, val):
-            o = s[sym] - base
-            want[o:o + 4] = struct.pack("<I", val)
-        put("ve_prev", fl)
-        put("ve_tprev", tp[0])
-        put("ve_ttprev", th)
-        put("ve_on", 1)
-        put("ve_blob", data)
-        live = list(range(base + len(code), data))      # work area (reruns after --revert)
-        for k in ("ve_prev", "ve_tprev", "ve_ttprev", "ve_on", "ve_nprev", "ve_clk_s", "ve_clk_sys",
-                  "ve_a_range", "ve_a_player", "ve_a_trackno"):
-            live += list(range(s[k], s[k] + 4))
-        if bytes(read_block(h, data, 4)) == b"VE01":   # our own earlier screen (engine unhooked)
-            live += list(range(data, data + blob_max))
-        if rd32(h, base) == 0x31304556:                 # our own earlier engine (unhooked, checked above)
-            live += list(range(base, data))
-        import fastload
-        for _ in range(12):
-            cur = read_block(h, base, len(want))
-            bad = [i for i, (x, y) in enumerate(zip(cur, want)) if x != y and x and base + i not in live]
-            if bad:
-                sys.exit(f"FAIL: +{bad[0]:#x} holds foreign data - nothing more written")
-            if bytes(cur) == bytes(want):
-                break
-            left = fastload.install_region(h, base, bytes(want), fastload.SESSION_BUDGET,
-                                           allow_live=live, cur=cur)
-            print(f"written; {left} B left")
-            h.close()
-            h = connect()                               # paces itself (30 s)
-        else:
-            sys.exit("FAIL: could not finish writing - nothing hooked (deck unchanged)")
-        if bytes(read_block(h, base, len(want))) != bytes(want):
-            sys.exit("FAIL: verify - nothing hooked (deck unchanged)")
-        scratch = data - 4
+        if rd32(h, PAINT) != PAINT0 or any(rd32(h, p) != ART0 for p in ARTS) or tp[0] != tp[1]:
+            sys.exit("FAIL: a hook is not stock - nothing written; switch the deck off and on")
+        import artguard
+        if any(struct.unpack("<H", bytes(read_block(h, x[0], 2)))[0] != x[2] for x in artguard.SITES):
+            sys.exit("REFUSED: run tools/artguard.py first (album covers would be unpacked "
+                     "over the screen's memory)")
+        ours = rd32(h, base) == 0x31304556               # put back with --revert earlier
+        if not ours:
+            for ad in range(AREA[0], AREA[1], 0x2000):
+                if PACKED <= ad < PACKED + len(pack):    # (an install that was cut short)
+                    continue
+                if any(x and not (ad < base + len(code) and x == code[ad - base + i])
+                       for i, x in enumerate(read_block(h, ad, 128)) if ad < base + len(code) or x):
+                    sys.exit(f"FAIL: data at {ad:#x} - nothing written; switch the deck off and on")
+        want = bytearray(code + b"\0" * (base + DATA_OFF - 0x40 - base - len(code)))
+        for sym, val in (("ve_prev", fl), ("ve_tprev", tp[0]), ("ve_ttprev", th), ("ve_on", 1)):
+            struct.pack_into("<I", want, s[sym] - base, val)
+        live = list(range(base, base + DATA_OFF)) if ours else []
+        h = write(h, base, want, live, "engine")
+        # the module that draws the look's letters in the deck's lists: code first,
+        # its "here I am" word last (the engine calls it when that word is there)
+        lf = open("build/lookfont/lf.bin", "rb").read()
+        lf += b"\0" * (-len(lf) % 32)
+        h = write(h, LF_BASE + 32, lf[32:], range(LF_BASE, LF_BASE + 0x1000) if ours else (), "letters")
+        for k in list(range(1, 8)) + [0]:
+            lw(h, LF_BASE + 4 * k, struct.unpack_from("<I", lf, 4 * k)[0])
+        if bytes(read_block(h, LF_BASE, 32)) != lf[:32]:
+            sys.exit("FAIL: write error (letters) - nothing hooked; switch the deck off and on")
+        h = send_screens(h)
+        scratch = base + DATA_OFF - 0x20
         for val in (0x12345678, 0):
             lw(h, scratch, val)
             if rd32(h, scratch) != val:
-                sys.exit("FAIL: LW self-test - nothing hooked (deck unchanged)")
-        for p in TPOOLS:                                # text first: harmless on its own
-            lw(h, p, s["ve_txt"])
-        if any(rd32(h, p) != s["ve_txt"] for p in TPOOLS):
-            for p in TPOOLS:
-                lw(h, p, tp[0])
-            sys.exit("FAIL: text hook verify - restored")
-        lw(h, TOUCH, s["ve_touch"])                      # harmless before the display hook
-        if rd32(h, TOUCH) != s["ve_touch"]:
-            lw(h, TOUCH, th)
-            for p in TPOOLS:
-                lw(h, p, tp[0])
-            sys.exit("FAIL: touch hook verify - restored")
-        lw(h, FLUSH, s["ve_entry"])
-        if rd32(h, FLUSH) != s["ve_entry"]:
-            lw(h, FLUSH, fl)
-            lw(h, TOUCH, th)
-            for p in TPOOLS:
-                lw(h, p, tp[0])
-            sys.exit("FAIL: display hook verify - restored")
-        set_clock(h)
-        print(f"RESULT: PASS - the CDJ-{screen.upper()} screen is on. Undo: --revert, "
-              "or switch the deck off")
+                sys.exit("FAIL: write self-test - nothing hooked (deck unchanged)")
+        settings(h)
+
+        def undo():
+            for ad, v in ((FLUSH, fl), (TOUCH, th), (TPOOLS[0], tp[0]), (TPOOLS[1], tp[1])):
+                if rd32(h, ad) != v:
+                    lw(h, ad, v)
+        for ad, v in ((TPOOLS[0], s["ve_txt"]), (TPOOLS[1], s["ve_txt"]), (TOUCH, s["ve_touch"]),
+                      (FLUSH, s["ve_entry"])):           # display last: it starts the engine
+            lw(h, ad, v)
+            if rd32(h, ad) != v:
+                undo()
+                sys.exit(f"FAIL: hook {ad:#x} did not verify - all put back")
+        wait_shown(h, 0, 0)
+        for p in ARTS:
+            lw(h, p, s["ve_artid"])
+        if any(rd32(h, p) != s["ve_artid"] for p in ARTS):
+            for p in ARTS:
+                lw(h, p, ART0)
+            print("note: covers could not be switched on (everything else works)")
+        lw(h, PAINT, s["ve_paint"])
+        if rd32(h, PAINT) != s["ve_paint"]:
+            lw(h, PAINT, PAINT0)
+            print("note: the hidden stock waveform could not be switched off (slower, still works)")
+        print(f"RESULT: PASS - the {os.path.basename(view)} look is on")
         return 0
     finally:
         h.close()

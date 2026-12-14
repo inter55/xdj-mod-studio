@@ -58,7 +58,8 @@ hidden += ["wave", "colorsys", "msvcrt" if WIN else "fcntl", "zlib", "ctypes", "
            "base64", "hashlib", "csv", "struct", "tempfile", "glob", "argparse",
            "runpy", "select", "socket"]
 
-datas += [("studio/ui.html", "studio"),
+datas += [("studio/assets/looks", "studio/assets/looks"),   # pictures of the looks (our drawing)
+          ("studio/ui.html", "studio"),
           ("emu/icon_1024.png", "emu")]
 if os.environ.get("PUBLIC") != "1":   # private builds only: firmware screens
     datas += [("studio/assets", "studio/assets"),   # + brand logos

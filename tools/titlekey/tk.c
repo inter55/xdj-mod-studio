@@ -209,7 +209,7 @@ void tk_hook(u32 dev, u32 req)
     (void)dev;
     if (!tk_mode || R8(MSOFF)) return;
     dt_flush();
-    if (R32(MODEW) != 1) return;
+    if (R32(MODEW) != 1 || (R32(0x09A0BFF8u) & 0xFFFF0000u) == 0x56450000u) return;   /* a new look draws the key itself */
     const u32 *w = (const u32 *)R32(req);
     if (!w || w[13] != 0x4C || w[16] != 0x58) return;
     if ((w[27] >> 24) != 0x82 || w[29] != 0x032001E0u) return;

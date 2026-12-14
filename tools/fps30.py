@@ -95,7 +95,7 @@ def deck(revert=False):
             if r16(a) == new:
                 print(f"{a:#x} already {new:#06x}")
                 continue
-            send(h, f"{a:X},{new:X}WW", 0.5)
+            send(h, f"{a:x},{new:x}WW", 0.5)
             v = r16(a)
             print(f"{a:#x} -> {v:#06x}", "ok" if v == new else "FAIL")
             if v != new:

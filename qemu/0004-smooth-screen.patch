@@ -1,0 +1,310 @@
+--- a/hw/cdj/boards/xdj1000/gfx.c
++++ b/hw/cdj/boards/xdj1000/gfx.c
+@@ -13,7 +13,7 @@
+  * buffer addresses to 0x48, 0x50 and 0x54, a length to 0x5C, then 1 to 0x08 and
+  * 0x00. Its driver waits for the transfer-end interrupt (TRI): the handler
+  * reads bit 0 of the status word at 0x04 and clears it by writing 1 to 0x08.
+- * The model sets that bit shortly after the start and draws nothing.
++ * The model draws the list and sets that bit at once.
+  */
+ #define ICB_BASE        0xE8000000
+ #define ICB_SIZE        0x1000
+@@ -80,6 +80,7 @@
+     XdjRegs regs;
+     qemu_irq irq;
+     QEMUTimer *done_timer;
++    int ofs_x, ofs_y;           /* 0x40: added to every destination */
+ } XdjGfx2d;
+ 
+ static void gfx2d_update_irq(XdjGfx2d *s)
+@@ -98,7 +99,8 @@
+ 
+ /*
+  * The list at 0x48 is words: 0x18 sets a register (offset, value), 0x82 blits
+- * and the 0x12 word ends the list; 0x40 and 0x08 are skipped and 0xA0 fills
++ * and a 0x00 word ends the list (0x12 is a sync and 0x40 an offset for what
++ * follows); 0xA0 fills, 0xA2 copies, 0x80 is a box and 0xB0 a poly line
+  * (gfx2d_shape). A blit is eight words: the command (bit 11 of its flags
+  * turns the colour key in register 0x80 on), the source offset and size as
+  * x << 16 | y, a zero, and the four destination corners, top left first.
+@@ -111,13 +113,17 @@
+  * markers upright.
+  * CDJ_2DG_LOG=1 prints every blit and fill with the registers it ran under.
+  */
+-#define GFX2D_LIST_MAX      1024
++#define GFX2D_LIST_MAX      8192
+ #define GFX2D_PHYS_MASK     0x1ffffff0
+ #define GFX2D_CMD_SET_REG   0x18
+ #define GFX2D_CMD_BLIT      0x82
+ #define GFX2D_CMD_END       0x12
+ #define GFX2D_CMD_SKIP      0x40
+ #define GFX2D_CMD_SHAPE     0xa0
++#define GFX2D_CMD_COPY      0xa2    /* unscaled copy, extents like 0xa0 */
++#define GFX2D_CMD_POLY      0x80    /* one-colour quad (axis-aligned box) */
++#define GFX2D_CMD_LINE      0xb0    /* one-colour poly line */
++#define GFX2D_CMD_MOVE      0x48
+ #define GFX2D_BLIT_WORDS    8
+ #define GFX2D_SHAPE_WORDS   6
+ #define GFX2D_BLIT_KEYED    0x800
+@@ -165,7 +171,8 @@
+ static void gfx2d_blit(XdjGfx2d *s, const uint32_t *w)
+ {
+     uint32_t src_xy = w[1], src_wh = w[2];
+-    int x0 = w[4] >> 16, y0 = w[4] & 0xffff, x1 = w[5] >> 16, y1 = w[7] & 0xffff;
++    int x0 = (int16_t)(w[4] >> 16) + s->ofs_x, y0 = (int16_t)w[4] + s->ofs_y;
++    int x1 = (int16_t)(w[5] >> 16) + s->ofs_x, y1 = (int16_t)w[7] + s->ofs_y;
+     int clip_x0 = gfx2d_reg(s, GFX2D_REG_CLIP_MIN) >> 16;
+     int clip_y0 = gfx2d_reg(s, GFX2D_REG_CLIP_MIN) & 0xffff;
+     int clip_x1 = gfx2d_reg(s, GFX2D_REG_CLIP_MAX) >> 16;
+@@ -250,7 +257,7 @@
+ {
+     uint32_t clip_min = gfx2d_reg(s, GFX2D_REG_CLIP_MIN);
+     uint32_t clip_max = gfx2d_reg(s, GFX2D_REG_CLIP_MAX);
+-    int ox = w[5] >> 16, oy = w[5] & 0xffff;
++    int ox = (int16_t)(w[5] >> 16) + s->ofs_x, oy = (int16_t)w[5] + s->ofs_y;
+     int x0 = MAX((int)(clip_min >> 16), ox - (int)(w[3] >> 16));
+     int x1 = MIN((int)(clip_max >> 16), ox + (int)(w[3] & 0xffff));
+     int y0 = MAX((int)(clip_min & 0xffff), oy - (int)(w[4] >> 16));
+@@ -259,56 +266,151 @@
+     gfx2d_fill(s, x0, y0, x1, y1, w[2]);
+ }
+ 
+-static void gfx2d_run_list(XdjGfx2d *s)
++/* 0xa2: source anchor, extents and destination anchor as in 0xa0 */
++static void gfx2d_copy(XdjGfx2d *s, const uint32_t *w)
+ {
+-    uint32_t w[GFX2D_LIST_MAX];
+-    int i = 0;
++    int l = (int16_t)(w[3] >> 16), r = (int16_t)w[3];
++    int u = (int16_t)(w[4] >> 16), d = (int16_t)w[4];
++    int x0 = (int16_t)(w[5] >> 16) - l, y0 = (int16_t)w[5] - u;
++    int x1 = x0 + l + r, y1 = y0 + u + d;
++    uint32_t b[GFX2D_BLIT_WORDS] = {
++        w[0],
++        (uint32_t)(((int16_t)(w[2] >> 16) - l) & 0xffff) << 16 |
++            (((int16_t)w[2] - u) & 0xffff),
++        (uint32_t)(l + r + 1) << 16 | (uint32_t)(u + d + 1), 0,
++        (uint32_t)(x0 & 0xffff) << 16 | (y0 & 0xffff),
++        (uint32_t)(x1 & 0xffff) << 16 | (y0 & 0xffff),
++        (uint32_t)(x1 & 0xffff) << 16 | (y1 & 0xffff),
++        (uint32_t)(x0 & 0xffff) << 16 | (y1 & 0xffff),
++    };
+ 
+-    address_space_read(&address_space_memory,
+-                       gfx2d_reg(s, GFX2D_REG_LIST) & GFX2D_PHYS_MASK,
+-                       MEMTXATTRS_UNSPECIFIED, w, sizeof(w));
+-    while (i < GFX2D_LIST_MAX) {
+-        switch (le32_to_cpu(w[i]) >> 24) {
+-        case GFX2D_CMD_SET_REG:
+-            stl_le_p(&s->regs.reg[le32_to_cpu(w[i + 1]) & (GFX2D_SIZE - 1)],
+-                     le32_to_cpu(w[i + 2]));
+-            i += 3;
++    gfx2d_blit(s, b);
++}
++
++static void gfx2d_box(XdjGfx2d *s, int x0, int y0, int x1, int y1,
++                      uint16_t colour)
++{
++    uint32_t clip_min = gfx2d_reg(s, GFX2D_REG_CLIP_MIN);
++    uint32_t clip_max = gfx2d_reg(s, GFX2D_REG_CLIP_MAX);
++
++    gfx2d_fill(s, MAX((int)(clip_min >> 16), x0 + s->ofs_x),
++               MAX((int)(clip_min & 0xffff), y0 + s->ofs_y),
++               MIN((int)(clip_max >> 16), x1 + s->ofs_x),
++               MIN((int)(clip_max & 0xffff), y1 + s->ofs_y), colour);
++}
++
++static void gfx2d_line(XdjGfx2d *s, uint32_t a, uint32_t b, uint16_t colour)
++{
++    int x0 = (int16_t)(a >> 16), y0 = (int16_t)a;
++    int x1 = (int16_t)(b >> 16), y1 = (int16_t)b;
++    int dx = abs(x1 - x0), dy = -abs(y1 - y0), err = dx + dy;
++    int sx = x0 < x1 ? 1 : -1, sy = y0 < y1 ? 1 : -1;
++
++    if (!dx || !dy) {                       /* the usual case: one box */
++        gfx2d_box(s, MIN(x0, x1), MIN(y0, y1), MAX(x0, x1), MAX(y0, y1),
++                  colour);
++        return;
++    }
++    for (int n = 0; n < 4096; n++) {
++        int e2 = 2 * err;
++
++        gfx2d_box(s, x0, y0, x0, y0, colour);
++        if (x0 == x1 && y0 == y1) {
+             break;
+-        case GFX2D_CMD_BLIT:
+-            if (i + GFX2D_BLIT_WORDS <= GFX2D_LIST_MAX) {
+-                uint32_t cmd[GFX2D_BLIT_WORDS];
+-                int k;
++        }
++        if (e2 >= dy) {
++            err += dy;
++            x0 += sx;
++        }
++        if (e2 <= dx) {
++            err += dx;
++            y0 += sy;
++        }
++    }
++}
+ 
+-                for (k = 0; k < GFX2D_BLIT_WORDS; k++) {
+-                    cmd[k] = le32_to_cpu(w[i + k]);
+-                }
+-                gfx2d_log(s, cmd, GFX2D_BLIT_WORDS);
+-                gfx2d_blit(s, cmd);
+-            }
+-            i += GFX2D_BLIT_WORDS;
++static void gfx2d_run_list(XdjGfx2d *s)
++{
++    static uint32_t w[GFX2D_LIST_MAX];
++    hwaddr at = gfx2d_reg(s, GFX2D_REG_LIST) & GFX2D_PHYS_MASK;
++    int i = 0, have = 0;
++
++    /* read in steps: nearly every list is under 300 words */
++    while (i < GFX2D_LIST_MAX) {
++        uint32_t *c = &w[i];
++        int len, k;
++
++        if (i + 64 > have && have < GFX2D_LIST_MAX) {
++            int n = MIN(512, GFX2D_LIST_MAX - have);
++
++            address_space_read(&address_space_memory, at + have * 4,
++                               MEMTXATTRS_UNSPECIFIED, &w[have], n * 4);
++            for (k = have; k < have + n; k++) {
++                w[k] = le32_to_cpu(w[k]);
++            }
++            have += n;
++        }
++        switch (c[0] >> 24) {
++        case 0x00:                          /* TRAP: the end of the list */
++            return;
++        case GFX2D_CMD_SET_REG:    len = 3; break;
++        case GFX2D_CMD_SKIP:
++        case GFX2D_CMD_MOVE:       len = 2; break;
++        case GFX2D_CMD_BLIT:       len = GFX2D_BLIT_WORDS; break;
++        case GFX2D_CMD_SHAPE:
++        case GFX2D_CMD_COPY:
++        case GFX2D_CMD_POLY:       len = GFX2D_SHAPE_WORDS; break;
++        case GFX2D_CMD_LINE:
++            len = i + 1 < have ? 3 + (int)MIN(c[1] & 0xffff, 60) : 3;
+             break;
+-        case GFX2D_CMD_END:
++        default:                   len = 1; break;   /* 0x08, 0x12 sync */
++        }
++        if (i + len > have) {
+             return;
++        }
++        switch (c[0] >> 24) {
++        case GFX2D_CMD_SET_REG:
++            stl_le_p(&s->regs.reg[c[1] & (GFX2D_SIZE - 4)], c[2]);
++            break;
+         case GFX2D_CMD_SKIP:
+-            i += 2;
++            s->ofs_x = (int16_t)(c[1] >> 16);
++            s->ofs_y = (int16_t)c[1];
+             break;
++        case GFX2D_CMD_BLIT:
++            gfx2d_log(s, c, len);
++            gfx2d_blit(s, c);
++            break;
+         case GFX2D_CMD_SHAPE:
+-            if (i + GFX2D_SHAPE_WORDS <= GFX2D_LIST_MAX) {
+-                uint32_t cmd[GFX2D_SHAPE_WORDS];
+-                int k;
++            gfx2d_log(s, c, len);
++            gfx2d_shape(s, c);
++            break;
++        case GFX2D_CMD_COPY:
++            gfx2d_log(s, c, len);
++            gfx2d_copy(s, c);
++            break;
++        case GFX2D_CMD_POLY: {
++            int xa = 32767, ya = 32767, xb = -32768, yb = -32768;
+ 
+-                for (k = 0; k < GFX2D_SHAPE_WORDS; k++) {
+-                    cmd[k] = le32_to_cpu(w[i + k]);
+-                }
+-                gfx2d_log(s, cmd, GFX2D_SHAPE_WORDS);
+-                gfx2d_shape(s, cmd);
++            gfx2d_log(s, c, len);
++            for (k = 2; k < 6; k++) {
++                xa = MIN(xa, (int16_t)(c[k] >> 16));
++                xb = MAX(xb, (int16_t)(c[k] >> 16));
++                ya = MIN(ya, (int16_t)c[k]);
++                yb = MAX(yb, (int16_t)c[k]);
+             }
+-            i += GFX2D_SHAPE_WORDS;
++            gfx2d_box(s, xa, ya, xb, yb, c[1]);
+             break;
++        }
++        case GFX2D_CMD_LINE:
++            gfx2d_log(s, c, len);
++            for (k = 3; k + 1 < len; k++) {
++                gfx2d_line(s, c[k], c[k + 1], c[1] >> 16);
++            }
++            break;
+         default:
+-            i++;
+             break;
+         }
++        i += len;
+     }
+ }
+ 
+@@ -325,8 +427,13 @@
+     regs_write(&s->regs, off, val, size);
+     if (off == GFX2D_START && (val & 1)) {
+         gfx2d_run_list(s);
+-        timer_mod(s->done_timer,
+-                  qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL) + GFX2D_RUN_NS);
++        /*
++         * The list has been drawn above, so end the transfer now. A 100 us
++         * timer instead costs over a millisecond on a macOS host (its poll
++         * timeouts are whole milliseconds), and a screen is ~70 lists: the
++         * XDJ-700 drew 8 pictures a second instead of 20.
++         */
++        gfx2d_done(s);
+     }
+ }
+ 
+--- a/hw/cdj/boards/xdj1000/lcdc.c
++++ b/hw/cdj/boards/xdj1000/lcdc.c
+@@ -44,6 +44,9 @@
+     QEMUTimer *frame_timer;
+     QemuConsole *con;
+     uint8_t reg[LCDC_SIZE];
++    /* XDJ Mod Studio: show whole pictures only (see lcdc_gfx_update) */
++    bool flipped;
++    int64_t shown_ms;
+ } XdjLcdc;
+ 
+ static void lcdc_update_irq(XdjLcdc *s)
+@@ -88,6 +91,9 @@
+                                          & LDINTR_STATUS);
+     }
+     stn_le_p(&s->reg[off], size, val);
++    if (off == LDRCNTR) {
++        s->flipped = true;
++    }
+     if (off == LDINTR) {
+         lcdc_update_irq(s);
+     }
+@@ -105,6 +111,17 @@
+     if (!(s->reg[LDCNTR] & LDCNTR_DON)) {
+         return true;
+     }
++    /*
++     * XDJ Mod Studio: the firmware writes LDRCNTR when a picture is finished.
++     * Copying at any other time sends half-drawn ones (tearing), so wait for
++     * it; a screen that is drawn without it still shows 5 times a second.
++     */
++    int64_t now = qemu_clock_get_ms(QEMU_CLOCK_REALTIME);
++    if (!s->flipped && now - s->shown_ms < 200) {
++        return true;
++    }
++    s->flipped = false;
++    s->shown_ms = now;
+     for (unsigned y = 0; y < LCD_H; y++) {
+         physical_memory_read(base + y * stride, line, sizeof(line));
+         for (unsigned x = 0; x < LCD_W; x++) {

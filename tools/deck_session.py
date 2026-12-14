@@ -45,6 +45,8 @@ RAM-only; a power-cycle always returns the deck to stock):
   5y TITLE-BAR KEY                 (tools/titlekey_apply.py, with key shift:
                                      shifted key + offset in the title bar;
                                      MASTER TEMPO twice = KEY SHIFT tab)
+  5w NEW LOOK                      (tools/viewengine_apply.py, opt-in --look:
+                                     player + PERFORM screens)
   5d PERFORM pads                  (tools/perform_pads_apply.py: BEAT JUMP
                                      row + hot-cue swipe, the touchscreen
                                      pads; hooks armed with
@@ -201,6 +203,10 @@ def main():
                     help="also 5x: TOUCH FX (live patch of the audio chip like "
                          "--keyshift, carrying the FX engine instead; needs the "
                          "pads; opt-in until proven on hardware)")
+    ap.add_argument("--look", default="",
+                    help="also 5w: a new look for the player + PERFORM screens: "
+                         "3000 1500x club retro minimal studio, or a design "
+                         ".json (tools/viewengine_apply.py; beta)")
     a = ap.parse_args()
     # 1.4: --keyshift with --touchfx = the combined engine (tools/fx_dsp/fx.c
     # FX_KEY): one audio-chip patch carries both, TOUCH FX writes the word
@@ -243,6 +249,12 @@ def main():
     if "RESULT: PASS" not in out:
         stop = [l.strip() for l in out.splitlines() if l.strip().startswith("STOP")]
         sys.exit(stop[-1] if stop else "STOP: couldn't read the deck over USB." + POWER)
+
+    # 2026-12-13: without this, showing a big embedded cover (an un-exported
+    # file) makes the deck unpack the picture over our modules = freeze
+    print("0c  keep album covers out of the mods' memory")
+    if until_pass(["tools/artguard.py"], "covers") is not True:
+        sys.exit("STOP: the album cover fix could not be installed - nothing else installed." + POWER)
 
     if not a.skip_survey:
         print("1/5 read-only survey of the snapshot area")
@@ -524,6 +536,17 @@ def main():
     # the light add-on were never installed (LIGHT = white text on a light
     # screen). FLAC is now LAST and a FLAC problem never stops the rest.
     flac_ok = True
+    # 5w after every other screen mod: it must be FIRST on the display, text
+    # and touch hooks, and no other installer knows its entry
+    if not a.look or a.look == "classic":
+        print("5w  new screen look skipped (the deck keeps its own)")
+    else:
+        print("5w  new screen look (memory check, then install)")
+        r = until_pass(["tools/viewengine_apply.py", "--screen", a.look], "look")
+        if r is not True:
+            sys.exit("STOP: the new screen look did not install - everything "
+                     "before it works. To try again: switch the deck off and "
+                     "on, then install again.")
     if a.no_flac:
         print("5h  FLAC skipped (not selected)")
     else:

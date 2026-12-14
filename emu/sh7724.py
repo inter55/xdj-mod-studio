@@ -61,6 +61,8 @@ SOURCES = {
     "TDG_INI": (0x7A0, 0xA4080020, 0, 11, 5),
     # IIC0: priority IPRH[3:0] (firmware writes 4 there); IMR7 bits 7..4 =
     # DTEI WAITI TACKI ALI (Linux setup-sh7724.c mask table)
+    "JPUI":    (0x560, 0xA4080004, 12, 4, 3),   # firmware: IRQ 0x2B
+    "VEU0I":   (0xC60, 0xA4080018, 0, 5, 3),    # firmware: IRQ 0x63
     "IIC0_ALI":   (0xE00, 0xA408001C, 0, 7, 4),
     "IIC0_TACKI": (0xE20, 0xA408001C, 0, 7, 5),
     "IIC0_WAITI": (0xE40, 0xA408001C, 0, 7, 6),
@@ -221,6 +223,15 @@ class SH7724:
                     u.r[off] = v
         return u
 
+    def _pics(self):
+        p = getattr(self, "pics", None)
+        if p is None:
+            from .jpu import Pictures
+            p = self.pics = Pictures(self)
+            for a in [a for a in self.reg if p.covers(a)]:
+                p.r[a & 0x1FFFFFFC] = p.r.get(a & 0x1FFFFFFC, 0) | self.reg.pop(a) << (8 * (a & 3))
+        return p
+
     def _iic(self):
         i = getattr(self, "iic", None)
         if i is None:
@@ -231,6 +242,9 @@ class SH7724:
     # -- register access ----------------------------------------------------
     def read(self, addr, size):
         a = addr & 0xFFFFFFFF
+        if 0x1E920000 <= (a & 0x1FFFFFFF) < 0x1E980140 and \
+                ((a & 0x1FFFFFFF) >= 0x1E980000 or (a & 0x1FFFFFFF) < 0x1E920100):   # covers
+            return self._pics().read(a, size)
         if 0x04680000 <= (a & 0x1FFFFFFF) < 0x04690000:
             return self._tdg().read(a & 0xFFFF, size)
         if 0x04D80000 <= (a & 0x1FFFFFFF) < 0x04D80200 and \
@@ -290,6 +304,10 @@ class SH7724:
     def write(self, addr, size, val):
         a = addr & 0xFFFFFFFF
         val &= (1 << (size * 8)) - 1
+        if 0x1E920000 <= (a & 0x1FFFFFFF) < 0x1E980140 and \
+                ((a & 0x1FFFFFFF) >= 0x1E980000 or (a & 0x1FFFFFFF) < 0x1E920100):   # covers
+            self._pics().write(a, size, val)
+            return
         if 0x04680000 <= (a & 0x1FFFFFFF) < 0x04690000:
             self._tdg().write(a & 0xFFFF, size, val)
             return

@@ -3,13 +3,17 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>XDJ Mod Studio — XDJ-700 Mods, RGB Waveforms &amp; Stems</title>
-<meta name="description" content="Free, open-source XDJ-700 mods: RGB and 3-band waveforms, live key shift, stems, 8 hot cues, beat jump pads and colour themes. Installs from a USB stick.">
-<meta property="og:title" content="XDJ-700 Mods: RGB Waveforms, Key Shift &amp; Stems">
+<title>XDJ Mod Studio: new screens, stems and effects for the XDJ-700</title>
+<meta name="description" content="Free, open-source XDJ-700 mods: new player screens, RGB and 3-band waveforms, live key shift, Touch FX, stems, 8 hot cues and beat jump pads. Installs from a USB stick or over a cable.">
+<meta property="og:title" content="XDJ Mod Studio: your XDJ-700, your way">
+<meta property="og:description" content="New screens, stems, key shift and effects for the deck you already own. Free and open source.">
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://inter55.github.io/xdj-mod-studio/">
-<meta name="keywords" content="XDJ-700 mods, XDJ Mod Studio, Pioneer XDJ-700, XDJ-700 RGB waveform, XDJ-700 key shift, XDJ-700 stems, XDJ-700 themes, XDJ-700 firmware mod">
+<meta property="og:image" content="https://inter55.github.io/xdj-mod-studio/looks/social.png">
+<meta name="twitter:card" content="summary_large_image">
 <link rel="canonical" href="https://inter55.github.io/xdj-mod-studio/">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+
 <script type="application/ld+json">
 {
  "@context": "https://schema.org",
@@ -27,7 +31,7 @@
    "@type": "SoftwareApplication",
    "@id": "https://inter55.github.io/xdj-mod-studio/#app",
    "name": "XDJ Mod Studio",
-   "description": "Free, open-source mods for the Pioneer DJ XDJ-700: RGB and 3-band waveforms, live key shift, stems, 8 hot cues, beat jump pads and colour themes.",
+   "description": "Free, open-source mods for the Pioneer DJ XDJ-700: new screens, RGB and 3-band waveforms, live key shift, Touch FX, stems, 8 hot cues and beat jump pads.",
    "applicationCategory": "MultimediaApplication",
    "operatingSystem": "macOS, Windows",
    "url": "https://inter55.github.io/xdj-mod-studio/",
@@ -40,8 +44,10 @@
    "sameAs": [
     "https://github.com/inter55/xdj-mod-studio"
    ],
-   "screenshot": "https://inter55.github.io/xdj-mod-studio/shots/app.jpg",
+   "screenshot": "https://inter55.github.io/xdj-mod-studio/shots/app.png",
    "featureList": [
+    "New player and PERFORM screens",
+    "Screen builder",
     "RGB and 3-band waveforms",
     "Live key shift",
     "Stems with live mute",
@@ -58,415 +64,182 @@
  ]
 }
 </script>
-<meta property="og:description" content="Free, open-source XDJ-700 mods: RGB waveforms, live key shift, stems, 8 hot cues and colour themes. Installs from a USB stick.">
-<meta name="theme-color" content="#0e0f12">
-<meta name="robots" content="index,follow,max-image-preview:large,max-snippet:-1">
-<meta property="og:site_name" content="XDJ Mod Studio">
-<meta property="og:locale" content="en_GB">
-<meta property="og:image" content="https://inter55.github.io/xdj-mod-studio/shots/social.png">
-<meta property="og:image:width" content="1280">
-<meta property="og:image:height" content="640">
-<meta property="og:image:alt" content="XDJ Mod Studio: an XDJ-700 drawing the RGB waveform, with the mods app">
-<meta name="twitter:card" content="summary_large_image">
-<meta name="twitter:title" content="XDJ-700 Mods: RGB Waveforms, Key Shift &amp; Stems">
-<meta name="twitter:description" content="Free, open-source XDJ-700 mods: RGB waveforms, key shift, stems, 8 hot cues and colour themes. Installs from a USB stick.">
-<meta name="twitter:image" content="https://inter55.github.io/xdj-mod-studio/shots/app.jpg">
-<link rel="icon" href="favicon.svg" type="image/svg+xml">
 <style>
-:root {
-  --bg: #0e0f12; --bg2: #16181c; --card: #16181c; --line: #2a2d35;
-  --text: #eceef2; --dim: #a0a4af; --faint: #6b6f7b;
-  --blue: #3d8bff; --green: #3ecf8e; --amber: #ffb020; --red: #ff5d5d;
-  --radius: 14px;
-}
+@font-face { font-family: Figtree; src: url(fonts/Figtree-VF.ttf); font-weight: 300 900; font-display: swap; }
+@font-face { font-family: Outfit; src: url(fonts/Outfit-VF.ttf); font-weight: 100 900; font-display: swap; }
+@font-face { font-family: Lexend; src: url(fonts/Lexend-VF.ttf); font-weight: 100 900; font-display: swap; }
+@font-face { font-family: Jost; src: url(fonts/Jost-VF.ttf); font-weight: 100 900; font-display: swap; }
+@font-face { font-family: Spartan; src: url(fonts/LeagueSpartan-VF.ttf); font-weight: 100 900; font-display: swap; }
+:root { --bg: #090a0c; --card: #131519; --line: #23262d; --text: #f1f2f5; --dim: #a4a8b3; --faint: #7d818d; --acc: #5b95ff; --ok: #4fd39a; color-scheme: dark; }
 * { box-sizing: border-box; }
-html { scroll-behavior: smooth; }
-body {
-  margin: 0; background: var(--bg); color: var(--text);
-  font: 16px/1.6 -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, "Helvetica Neue", Arial, sans-serif;
-  -webkit-font-smoothing: antialiased;
-}
-a { color: var(--blue); text-decoration: none; }
-a:hover { text-decoration: underline; }
-.wrap { max-width: 1080px; margin: 0 auto; padding: 0 20px; }
-header.top {
-  position: sticky; top: 0; z-index: 10; backdrop-filter: blur(10px);
-  background: color-mix(in srgb, var(--bg) 82%, transparent); border-bottom: 1px solid var(--line);
-}
-header.top .wrap { display: flex; align-items: center; gap: 14px; height: 60px; }
-.brand { display: flex; align-items: center; gap: 10px; font-weight: 700; color: var(--text); letter-spacing: .2px; }
-.brand:hover { text-decoration: none; }
-nav { margin-left: auto; display: flex; gap: 22px; font-size: 14px; }
-nav a { color: var(--dim); }
-nav a:hover { color: var(--text); text-decoration: none; }
-.btn {
-  display: inline-flex; align-items: center; gap: 8px; padding: 11px 18px; border-radius: 999px;
-  font-weight: 600; font-size: 15px; border: 1px solid var(--line); color: var(--text); background: var(--card);
-}
-.btn:hover { text-decoration: none; border-color: var(--faint); }
-.btn.primary { background: linear-gradient(180deg, #5299ff, #3279ee); border-color: var(--blue); color: #fff; box-shadow: inset 0 1px 0 #ffffff40; }
-.btn.primary:hover { filter: brightness(1.08); }
-.hero { padding-top: 72px; padding-bottom: 40px; display: grid; grid-template-columns: 1.05fr .95fr; gap: 40px; align-items: center; }
-.eyebrow { color: var(--amber); font-weight: 600; font-size: 13px; letter-spacing: 1.6px; text-transform: uppercase; }
-h1 { font-size: clamp(34px, 5.4vw, 56px); line-height: 1.05; margin: 10px 0 18px; letter-spacing: -1px; }
-h1 .grad { color: var(--blue); }
-.lead { color: var(--dim); font-size: 18px; max-width: 560px; }
-.cta { display: flex; gap: 12px; flex-wrap: wrap; margin-top: 26px; }
-.badges { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 22px; }
-.badge { font-size: 12px; color: var(--dim); border: 1px solid var(--line); padding: 4px 10px; border-radius: 999px; }
-.screen {
-  background: #000; border-radius: 12px; border: 1px solid var(--line); padding: 14px;
-  box-shadow: 0 24px 70px -28px rgba(0, 0, 0, .75);
-}
-.screen .lbl { display: flex; justify-content: space-between; font-size: 11px; color: var(--faint); margin: 2px 2px 8px; letter-spacing: 1px; }
-.screen canvas { width: 100%; display: block; border-radius: 6px; background: #05050a; }
-.seg { display: inline-flex; background: var(--bg2); border: 1px solid var(--line); border-radius: 999px; padding: 3px; margin-top: 12px; }
-.seg button {
-  font: inherit; font-size: 13px; color: var(--dim); background: none; border: 0; padding: 6px 14px; border-radius: 999px; cursor: pointer;
-}
-.seg button[aria-pressed="true"] { background: var(--card); color: var(--text); box-shadow: 0 0 0 1px var(--line) inset; }
-section { padding: 64px 0; border-top: 1px solid var(--line); }
-h2 { font-size: clamp(26px, 3.4vw, 36px); margin: 0 0 10px; letter-spacing: -.5px; }
-.sub { color: var(--dim); max-width: 680px; margin: 0 0 34px; }
-.grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
-.card { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 20px; }
-.card h3 { margin: 10px 0 6px; font-size: 17px; }
-.card p { margin: 0; color: var(--dim); font-size: 14.5px; }
-.ico { width: 38px; height: 38px; border-radius: 10px; display: grid; place-items: center; background: var(--bg2); border: 1px solid var(--line); }
-.two { display: grid; grid-template-columns: 1fr 1fr; gap: 28px; align-items: start; }
-.shots { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 16px; }
-.shot { margin: 0; background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; }
-.shot img { display: block; width: 100%; height: auto; }
-.shot figcaption { padding: 10px 14px 12px; font-size: 13.5px; line-height: 1.5; color: var(--dim); }
-.shot figcaption b { color: var(--text); font-weight: 600; }
-.steps { counter-reset: s; list-style: none; padding: 0; margin: 0; }
-.steps li { counter-increment: s; position: relative; padding: 0 0 22px 48px; color: var(--dim); }
-.steps li b { color: var(--text); display: block; margin-bottom: 2px; }
-.steps li::before {
-  content: counter(s); position: absolute; left: 0; top: -2px; width: 32px; height: 32px; border-radius: 50%;
-  display: grid; place-items: center; font-weight: 700; color: var(--text); background: var(--bg2); border: 1px solid var(--line);
-}
-.safe { border-color: color-mix(in srgb, var(--green) 40%, var(--line)); }
-.safe ul { margin: 8px 0 0; padding-left: 18px; color: var(--dim); }
-.safe li { margin: 6px 0; }
-table { width: 100%; border-collapse: collapse; font-size: 14.5px; }
-th, td { text-align: left; padding: 11px 12px; border-bottom: 1px solid var(--line); vertical-align: top; }
-th { color: var(--faint); font-weight: 600; font-size: 12px; letter-spacing: .8px; text-transform: uppercase; }
-td:first-child { font-weight: 600; }
-.card { transition: transform .18s cubic-bezier(.2,.7,.3,1), border-color .18s cubic-bezier(.2,.7,.3,1); }
-@media (hover:hover) { .card:hover { transform: translateY(-2px); border-color: var(--faint); } }
-/* entrance: one small stagger on load, none if the user prefers still */
-@keyframes rise { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
-@media (prefers-reduced-motion: no-preference) {
-  .hero > div > *, .hero .screen, .seg {
-    animation: rise .5s cubic-bezier(.2,.7,.3,1) backwards;
-  }
-  .hero .eyebrow { animation-delay: .0s; } .hero h1 { animation-delay: .07s; }
-  .hero .lead { animation-delay: .14s; } .hero .cta { animation-delay: .21s; }
-  .hero .badges { animation-delay: .28s; } .hero .screen { animation-delay: .18s; }
-  .hero .seg { animation-delay: .34s; }
-}
-.tablewrap { overflow-x: auto; background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); }
-details { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 14px 18px; margin-bottom: 10px; }
-summary { cursor: pointer; font-weight: 600; }
-details p { color: var(--dim); margin: 10px 0 2px; }
-code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: .92em; background: var(--bg2); border: 1px solid var(--line); padding: 1px 6px; border-radius: 6px; }
-footer { border-top: 1px solid var(--line); padding: 36px 0 60px; color: var(--faint); font-size: 13.5px; }
-footer p { margin: 6px 0; max-width: 820px; }
-@media (max-width: 880px) {
-  .hero { grid-template-columns: 1fr; padding-top: 44px; }
-  .hero > div { min-width: 0; }
-  .grid { grid-template-columns: 1fr 1fr; }
-  .two { grid-template-columns: 1fr; }
-  nav { display: none; }
-}
-@media (max-width: 560px) {
-  .grid { grid-template-columns: 1fr; }
-  .wrap { padding: 0 16px; }
-  header.top .btn { padding: 8px 12px; font-size: 13px; }
-}
+html { scroll-behavior: smooth; scroll-padding-top: 76px; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 400 17px/1.55 Figtree, -apple-system, "Segoe UI", Roboto, sans-serif; -webkit-font-smoothing: antialiased; }
+img { display: block; max-width: 100%; height: auto; }
+a { color: var(--acc); }
+.wrap { max-width: 1120px; margin: 0 auto; padding: 0 24px; }
+header { position: sticky; top: 0; z-index: 9; background: #090a0ce6; backdrop-filter: blur(12px); border-bottom: 1px solid #ffffff0d; }
+header .wrap { display: flex; align-items: center; gap: 26px; height: 62px; }
+.brand { display: flex; align-items: center; gap: 10px; font-weight: 700; color: var(--text); text-decoration: none; margin-right: auto; }
+header nav { display: flex; gap: 24px; } header nav a { color: var(--dim); text-decoration: none; font-size: 15px; } header nav a:hover { color: var(--text); }
+.btn { display: inline-flex; align-items: center; justify-content: center; min-height: 46px; padding: 0 22px; border-radius: 12px; border: 1px solid var(--line); background: var(--card); color: var(--text); font: 600 16px Figtree, sans-serif; text-decoration: none; cursor: pointer; }
+.btn:hover { border-color: #3a3f4a; } .btn.primary { background: #3f7df0; border-color: #3f7df0; color: #fff; } .btn.primary:hover { background: #5489f2; } .btn.sm { min-height: 38px; padding: 0 16px; font-size: 15px; }
+:focus-visible { outline: 2px solid var(--acc); outline-offset: 3px; }
+h1, h2, h3 { letter-spacing: -.025em; line-height: 1.1; margin: 0; text-wrap: balance; }
+h2 { font-size: clamp(30px, 4vw, 44px); font-weight: 700; } h3 { font-size: 20px; font-weight: 650; letter-spacing: -.01em; }
+.sub { color: var(--dim); max-width: 58ch; margin: 14px 0 0; font-size: 18px; }
+section { padding: 104px 0 0; }
+.bezel { position: relative; background: #000; border: 1px solid #2a2e37; border-radius: 20px; padding: 12px; box-shadow: 0 50px 110px -50px #000; }
+.bezel img { width: 100%; aspect-ratio: 5 / 3; border-radius: 9px; background: #000; }
+.hero { padding: 84px 0 0; text-align: center; }
+.hero h1 { font-size: clamp(44px, 8vw, 92px); font-weight: 750; letter-spacing: -.04em; }
+.way { display: block; height: 1.2em; line-height: 1.2; white-space: nowrap; transition: opacity .22s, transform .22s; }
+.way.out { opacity: 0; transform: translateY(10px); }
+.hero .sub { margin: 18px auto 0; font-size: 20px; }
+.cta { display: flex; gap: 12px; justify-content: center; flex-wrap: wrap; margin-top: 30px; }
+.small { color: var(--faint); font-size: 14.5px; }
+.hero .bezel { max-width: 900px; margin: 54px auto 0; } .hero .bezel img { transition: opacity .45s; }
+.hero .bezel #h2 { position: absolute; inset: 12px; width: calc(100% - 24px); height: calc(100% - 24px); opacity: 0; }
+.lookbar { display: flex; gap: 8px; flex-wrap: wrap; margin: 34px 0 20px; align-items: center; }
+.chip { min-height: 42px; padding: 0 18px; border-radius: 99px; border: 1px solid var(--line); background: none; color: var(--dim); font: 600 15.5px Figtree, sans-serif; cursor: pointer; }
+.chip:hover { color: var(--text); } .chip[aria-pressed=true] { background: var(--text); color: #0b0c0f; border-color: var(--text); }
+.pair { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; } .pair figcaption { margin: 12px 4px 0; color: var(--faint); font-size: 15px; } figure { margin: 0; }
+.split { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 56px; align-items: center; }
+ul.plain { list-style: none; padding: 0; margin: 24px 0 0; } ul.plain li { padding: 13px 0; border-top: 1px solid var(--line); color: var(--dim); } ul.plain b { color: var(--text); font-weight: 600; }
+.feat { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1px; margin-top: 44px; background: var(--line); border: 1px solid var(--line); border-radius: 20px; overflow: hidden; }
+.feat div { background: var(--bg); padding: 28px 26px 30px; } .feat p { color: var(--dim); margin: 9px 0 0; font-size: 16px; }
+.ways { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; margin-top: 44px; }
+.card { background: var(--card); border: 1px solid var(--line); border-radius: 18px; padding: 26px; } .card p { color: var(--dim); margin: 10px 0 0; font-size: 16px; } .card dl { margin: 20px 0 0; font-size: 15px; } .card dl div { display: flex; justify-content: space-between; gap: 14px; padding: 9px 0; border-top: 1px solid var(--line); } .card dt { color: var(--faint); } .card dd { margin: 0; text-align: right; }
+.card.rec { border-color: #3f7df0; } .tag { color: var(--acc); font-size: 14px; font-weight: 600; margin-left: 8px; letter-spacing: 0; }
+ol.steps { counter-reset: s; list-style: none; padding: 0; margin: 40px 0 0; display: grid; grid-template-columns: repeat(4, 1fr); gap: 24px; } ol.steps li { counter-increment: s; color: var(--dim); font-size: 16px; } ol.steps li::before { content: counter(s); display: block; color: var(--acc); font-weight: 700; font-size: 26px; margin-bottom: 8px; } ol.steps b { display: block; color: var(--text); font-size: 18px; margin-bottom: 4px; }
+.faq { max-width: 780px; margin-top: 34px; } details { border-top: 1px solid var(--line); } details:last-child { border-bottom: 1px solid var(--line); } summary { cursor: pointer; padding: 18px 0; font-weight: 600; font-size: 18px; } details p { color: var(--dim); margin: 0 0 20px; }
+footer { margin-top: 110px; border-top: 1px solid var(--line); padding: 34px 0 56px; color: var(--faint); font-size: 14.5px; } footer p { margin: 0 0 10px; max-width: 86ch; }
+@media (max-width: 860px) { header nav { display: none; } .split, .feat, .ways, .pair { grid-template-columns: 1fr; } .split { gap: 32px; } ol.steps { grid-template-columns: 1fr 1fr; } section { padding-top: 76px; } .hero { padding-top: 52px; } .bezel { border-radius: 14px; padding: 8px; } .hero .bezel #h2 { inset: 8px; width: calc(100% - 16px); height: calc(100% - 16px); } }
+@media (max-width: 480px) { ol.steps { grid-template-columns: 1fr; } .wrap { padding: 0 18px; } .lookbar { flex-wrap: nowrap; overflow-x: auto; margin-right: -18px; padding: 3px 18px 8px 3px; } .chip { flex: none; } .cta .btn { width: 100%; } }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; scroll-behavior: auto !important; } }
 </style>
 </head>
 <body>
+<header><div class="wrap">
+  <a class="brand" href="#top"><svg width="26" height="26" viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="29" fill="none" stroke="#5b95ff" stroke-width="5"/><circle cx="32" cy="32" r="17" fill="none" stroke="#f1f2f5" stroke-opacity=".35" stroke-width="3"/><circle cx="32" cy="32" r="5" fill="#f1f2f5"/><rect x="29.5" y="1" width="5" height="13" rx="2.5" fill="#5b95ff"/></svg>XDJ Mod Studio</a>
+  <nav><a href="#looks">Looks</a><a href="#builder">Builder</a><a href="#mods">Mods</a><a href="#install">Install</a><a href="#faq">Questions</a><a href="https://github.com/inter55/xdj-mod-studio">GitHub</a></nav>
+  <a class="btn primary sm" href="https://github.com/inter55/xdj-mod-studio/releases">Download</a>
+</div></header>
 
-<header class="top">
-  <div class="wrap">
-    <a class="brand" href="#">
-      <svg width="28" height="28" viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="29" fill="none" stroke="#3d8bff" stroke-width="5"/><circle cx="32" cy="32" r="17" fill="none" stroke="#eceef2" stroke-opacity=".35" stroke-width="3"/><circle cx="32" cy="32" r="5" fill="#eceef2"/><rect x="29.5" y="1" width="5" height="13" rx="2.5" fill="#3d8bff"/></svg>
-      XDJ-700 Mods
-    </a>
-    <nav>
-      <a href="#features">Features</a>
-      <a href="#shots">Screenshots</a>
-      <a href="#safety">Safety</a>
-      <a href="#start">Get started</a>
-      <a href="patcher/">Web patcher</a>
-      <a href="#faq">FAQ</a>
-    </nav>
-    <a class="btn" href="https://github.com/inter55/xdj-mod-studio">GitHub</a>
-  </div>
-</header>
-
-<main>
+<main id="top">
 <div class="wrap hero">
-  <div>
-    <div class="eyebrow">Open source · Cable, stick or update file · XDJ-700 firmware 1.15</div>
-    <h1>Free <span class="grad">XDJ-700</span> mods: the features your deck never got.</h1>
-    <p class="lead">XDJ-700 mods that add RGB and 3-band waveforms, live key shift, stems, 8 hot cues, beat jump pads and colour themes to the deck you already own. The recommended route is the USB-stick loader: one firmware update installs it, and after that the mods travel on your stick and survive a power cycle. Cable mode installs nothing — it sends the mods into the deck's memory for the session, and a power cycle puts it back to stock.</p>
-    <div class="cta">
-      <a class="btn primary" href="https://github.com/inter55/xdj-mod-studio/releases">Download Mod Studio</a>
-      <a class="btn" href="#safety">How it stays safe</a>
-    </div>
-    <div class="badges">
-      <span class="badge">macOS app (Apple Silicon)</span>
-      <span class="badge">Windows app</span>
-      <span class="badge">Built-in deck emulator</span>
-      <span class="badge">Fully open source (MIT)</span>
-    </div>
-  </div>
-  <div>
-    <div class="screen">
-      <div class="lbl"><span>OVERVIEW WAVEFORM</span><span id="wlabel">RGB</span></div>
-      <canvas id="wave" width="960" height="150" aria-label="Illustration of the waveform styles"></canvas>
-    </div>
-    <div class="seg" role="group" aria-label="Waveform style">
-      <button data-m="blue" aria-pressed="false">Stock blue</button>
-      <button data-m="rgb" aria-pressed="true">RGB</button>
-      <button data-m="3band" aria-pressed="false">3-Band</button>
-    </div>
-    <p style="color:var(--faint);font-size:12.5px;margin:10px 2px 0">Illustration drawn in your browser from a made-up track, using the same colour rules as the mod.</p>
-  </div>
+  <h1>Your XDJ-700, <span class="way" id="way">your way.</span></h1>
+  <p class="sub">New screens, stems, key shift and effects for the deck you already own. Free and open source.</p>
+  <div class="cta"><a class="btn primary" href="https://github.com/inter55/xdj-mod-studio/releases">Download Mod Studio</a><a class="btn" href="#looks">See the looks</a></div>
+  <p class="small">For Mac and Windows. XDJ-700 with firmware 1.15.</p>
+  <div class="bezel"><img id="h1" src="looks/1500x_main.png" width="800" height="480" alt="The XDJ-700 screen in one of the new looks"><img id="h2" alt=""></div>
 </div>
 
-<section id="features">
-  <div class="wrap">
-    <h2>What you get</h2>
-    <p class="sub">Each mod is a small patch the deck runs from memory. Pick the ones you want in Mod Studio and change most of them on the deck itself, in the deck's own <b>UTILITY</b> list (hold MENU, scroll to the end).</p>
-    <div class="grid">
-      <div class="card">
-        <div class="ico"><svg width="22" height="22" viewBox="0 0 24 24"><g stroke-width="2.4" stroke-linecap="round"><path d="M4 9v6" stroke="#ff5d5d"/><path d="M8 5v14" stroke="#ffb547"/><path d="M12 8v8" stroke="#3ecf8e"/><path d="M16 4v16" stroke="#3d8bff"/><path d="M20 10v4" stroke="#ff5d5d"/></g></svg></div>
-        <h3>RGB &amp; 3-Band waveforms</h3>
-        <p>Colour waveforms in the overview strip and the big centre display, from the colour data rekordbox already exports. Switch style on the deck in UTILITY.</p>
-      </div>
-      <div class="card">
-        <div class="ico"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#3ecf8e" stroke-width="2.2" stroke-linecap="round"><path d="M12 19V5M6 11l6-6 6 6"/></svg></div>
-        <h3>Live key shift</h3>
-        <p>PERFORM › KEY SHIFT moves any track up or down in key while it plays, with MASTER TEMPO on. Tempo stays put, and the panel shows the track's real key.</p>
-      </div>
-      <div class="card">
-        <div class="ico"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#ffb547" stroke-width="2.2" stroke-linecap="round"><path d="M9 18V6l10-2v12"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="16.5" cy="16" r="2.5"/></svg></div>
-        <h3>Stems</h3>
-        <p>Split a track into vocals, drums, bass and other on your computer, then mute them live from PERFORM › STEMS. The track is replaced by its stems version <b>under its own name</b>, so its cues, waveform and playlist slots still work, and the original is kept beside it as a backup. That is how WAV and AIFF work; MP3, M4A and FLAC take the same route, with the library entry and analysis folder moved with the file. There is no separate copy to hunt for: BROWSE › <b>FOLDER</b> does open on a deck (checked on hardware 2026-11-07; the emulator said otherwise and was wrong), but it lists only folders you put at the root of the stick — not the <code>Contents</code> folder your tracks live in — and SEARCH only covers the rekordbox database, so a <code>Title (STEMS).wav</code> beside its track still cannot be reached by browsing or by name.</p>
-      </div>
-      <div class="card">
-        <div class="ico"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#3d8bff" stroke-width="2.2"><rect x="3" y="3" width="8" height="8" rx="2"/><rect x="13" y="3" width="8" height="8" rx="2"/><rect x="3" y="13" width="8" height="8" rx="2"/><rect x="13" y="13" width="8" height="8" rx="2"/></svg></div>
-        <h3>Beat jump pads</h3>
-        <p>A new PERFORM tab: tap to jump back or forward, swipe the row for sizes from 1 up to 64 beats. The same page carries <b>8 hot cues</b>, and pressing an empty pad while the track plays stores that point. The hot cue pages (A–C, D–F, G–H) change when you <b>tap</b> the HOT CUE tab; there is no swipe paging.</p>
-      </div>
-      <div class="card">
-        <div class="ico"><svg width="22" height="22" viewBox="0 0 24 24"><circle cx="8" cy="9" r="4" fill="#3d8bff"/><circle cx="16" cy="9" r="4" fill="#3ecf8e" fill-opacity=".85"/><circle cx="12" cy="15.5" r="4" fill="#ff5d5d" fill-opacity=".8"/></svg></div>
-        <h3>Live themes</h3>
-        <p>Recolour the whole interface from the deck's UTILITY list (THEME), and OFF brings back the exact stock colours.</p>
-      </div>
-      <div class="card">
-        <div class="ico"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#ecebf3" stroke-width="2"><rect x="3" y="5" width="18" height="12" rx="2"/><path d="M8 21h8M12 17v4"/></svg></div>
-        <h3>Mod Studio + emulator</h3>
-        <p>A Mac and Windows app that prepares tracks, designs themes and installs mods. It also runs your own deck firmware in an emulator, so you can try everything before touching the hardware.</p>
-      </div>
-    </div>
+<section id="looks"><div class="wrap">
+  <h2>Pick a look</h2>
+  <p class="sub">Each one changes the player and the PERFORM screen. The waveforms, numbers and buttons are live, and every button works by touch.</p>
+  <div class="lookbar" role="group" aria-label="Looks" id="bar"></div>
+  <div class="pair">
+    <figure><div class="bezel"><img id="lm" src="looks/1500x_main.png" width="800" height="480" alt="Player screen"></div><figcaption id="cm">Player</figcaption></figure>
+    <figure><div class="bezel"><img id="lp" src="looks/1500x_perform.png" width="800" height="480" alt="PERFORM screen"></div><figcaption>PERFORM</figcaption></figure>
   </div>
-</section>
+  <p class="small" style="margin-top:22px">These pictures are drawn by the same code that runs on the deck. BROWSE, TRACK FILTER, MENU and UTILITY take the look's colours and font too.</p>
+</div></section>
 
-<section id="shots">
-  <div class="wrap">
-    <h2>What it actually looks like</h2>
-    <p class="sub">Every picture below is the deck's own screen, captured from the emulator running your deck's firmware — not a mockup and not a drawing. Same pixels the XDJ-700 shows, with the mods switched on: the waveform colours, the themes, the PERFORM tabs and the extra settings all come from the same firmware you install.</p>
-    <div class="shots">
-      <figure class="shot">
-        <img src="shots/centre_rgb.png" alt="A track loaded on the XDJ-700 with a full-colour RGB centre waveform and coloured overview strip" width="800" height="480" loading="lazy">
-        <figcaption><b>RGB waveform.</b> The big centre waveform and the overview strip, both drawn in the track's own colours from the data rekordbox already exports.</figcaption>
-      </figure>
-      <figure class="shot">
-        <img src="shots/centre_3band.png" alt="A 3-band centre waveform in blue, orange and cream above a matching overview strip" width="800" height="480" loading="lazy">
-        <figcaption><b>3-band waveform.</b> The same centre waveform split into low, mid and high colours; switch styles on the deck in BROWSE › MENU › MY SETTINGS › [WAVEFORM] (or hold MENU › UTILITY › WAVEFORM COLOR).</figcaption>
-      </figure>
-      <figure class="shot">
-        <img src="shots/theme_hot_pink.png" alt="The deck in the Hot Pink theme, with the RGB centre waveform keeping its own colours" width="800" height="480" loading="lazy">
-        <figcaption><b>Hot Pink.</b> The interface follows the theme; the centre waveform keeps its own colours — the theme and the RGB waveform are separate mods.</figcaption>
-      </figure>
-      <figure class="shot">
-        <img src="shots/perform_pads_hotcue.png" alt="The PERFORM page with the mod's tabs and hot cue pads" width="800" height="480" loading="lazy">
-        <figcaption><b>PERFORM page.</b> The mod's own tabs down the left, with the pads that belong to each one.</figcaption>
-      </figure>
-      <figure class="shot">
-        <img src="shots/perform_keyshift.png" alt="PERFORM page showing KEY SHIFT with target key and MASTER TEMPO" width="800" height="480" loading="lazy">
-        <figcaption><b>Live key shift.</b> The key you are shifting to, and a reminder that it needs MASTER TEMPO on.</figcaption>
-      </figure>
-      <figure class="shot">
-        <img src="shots/perform_stems_allon.png" alt="PERFORM page showing the four stem buttons" width="800" height="480" loading="lazy">
-        <figcaption><b>Stems.</b> Vocals, drums, bass and other — tap one to drop it out while the track plays.</figcaption>
-      </figure>
-      <figure class="shot">
-        <img src="shots/mods_menu.png" alt="The deck's own MY SETTINGS list showing THEME, MODS, WAVEFORM, VINYL BRAKE and HOT CUE rows" width="800" height="480" loading="lazy">
-        <figcaption><b>The mods' own settings.</b> BROWSE › MENU › MY SETTINGS adds THEME, MODS, WAVEFORM, VINYL BRAKE and HOT CUE to the deck's own list. Hold MENU to get the same rows in UTILITY.</figcaption>
-      </figure>
-      <figure class="shot">
-        <img src="shots/utility.png" alt="The deck's UTILITY list scrolled to the end, showing MODS, WAVEFORM COLOR, PHASE METER, VINYL BRAKE LENGTH, HOT CUE GATE and THEME" width="800" height="480" loading="lazy">
-        <figcaption><b>UTILITY, on the deck.</b> Hold MENU and scroll to the end: MODS, WAVEFORM COLOR, PHASE METER, VINYL BRAKE LENGTH, HOT CUE GATE and THEME sit under the deck's stock rows. Turn the knob to change one, push to step through the values.</figcaption>
-      </figure>
-      <figure class="shot">
-        <img src="shots/app.jpg" alt="Mod Studio on the Mac: choose the mods and install" width="1280" height="720" loading="lazy">
-        <figcaption><b>Mod Studio.</b> Tick the mods, then install; the emulator is there to try them first.</figcaption>
-      </figure>
-    </div>
+<section id="builder"><div class="wrap split">
+  <div>
+    <h2>Or make your own</h2>
+    <p class="sub">Start from a finished design and change what you like. The preview is what your deck will show.</p>
+    <ul class="plain">
+      <li><b>Simple.</b> Pick colours and a font, switch parts on and off, change their order.</li>
+      <li><b>Advanced.</b> Drag every button, number and waveform where you want it.</li>
+      <li><b>Try it first.</b> The app runs your own deck's firmware on your computer, with sound.</li>
+    </ul>
   </div>
-</section>
+  <img src="shots/app.png" width="1280" height="840" loading="lazy" alt="The screen builder in Mod Studio" style="border-radius:14px;border:1px solid var(--line)">
+</div></section>
 
-<section id="safety">
-  <div class="wrap">
-    <h2>Three ways in — you choose how much gets written</h2>
-    <p class="sub" style="margin-bottom:22px">The XDJ-700 has a service connection over USB that can read and write the deck's working memory. Every route below goes through it, but they are not equally permanent: one writes nothing at all, the other two write the firmware once.</p>
-    <div class="tablewrap" style="margin-bottom:30px">
-      <table>
-        <thead><tr><th>Route</th><th>What it writes</th><th>Survives a power cycle?</th><th>Cost</th></tr></thead>
-        <tbody>
-          <tr><td>Cable</td><td>The deck's working memory only — nothing is flashed</td><td>No: off and on puts it back to stock</td><td>15–30 minutes the first time, then one click</td></tr>
-          <tr><td>Stick loader <span style="color:var(--green);font-weight:600">· recommended</span></td><td>One firmware update that teaches the deck to read the mods off your stick</td><td>Yes — and no laptop needed at the gig</td><td>One flash, then about 5 minutes per stick rewrite</td></tr>
-          <tr><td>Update file</td><td>A full Pioneer update with the mods baked in</td><td>Yes</td><td>One flash, and a rebuild whenever you change your mods</td></tr>
-        </tbody>
-      </table>
-    </div>
-    <div class="two">
-      <div>
-        <p style="color:var(--dim)"><b style="color:var(--text)">Cable</b> is where to start. The mods are copied into the deck's working memory and nothing on flash changes, so a power cycle is a complete undo — switch the deck off and on and it is stock. That is also how you remove them; the app offers to re-install whenever you plug the deck back in.</p>
-        <p style="color:var(--dim);margin-top:14px"><b style="color:var(--text)">The stick loader</b> is what we recommend for your own deck. It is a firmware update built from your own 1.15 file in which only <b style="color:var(--text)">9 bytes differ</b>: it teaches the deck's own mount routine to read <code>XDJMODS/PACK.BIN</code> from any stick. After that single flash there is no laptop in the chain — put your normal rekordbox stick in and the mods are there. Changing your mods later rewrites the stick in about 5 minutes and never touches the deck again. To try that stick file without flashing anything at all, the app can also send the 2.7 KB reader over the cable for one session.</p>
-        <p style="color:var(--dim);margin-top:14px"><b style="color:var(--text)">A firmware update file</b> is the whole firmware with the mods baked in. The app only builds it and boot-tests it in the emulator; you run the update yourself, the normal Pioneer way. This is the route that can leave a deck needing a Pioneer service centre if power is lost mid-flash. The way back is the app's <b style="color:var(--text)">Back to stock</b> build — it makes a stock file numbered higher than what your deck reports, which the deck will accept, because the official 1.15 file can be refused as older. Build it before you need it and keep it on a second stick.</p>
-      </div>
-      <div class="card safe">
-        <h3 style="margin-top:0">Safety rules in every tool</h3>
-        <ul>
-          <li>The cable route writes only inside the deck's RAM window, and the firmware-erase command appears in no tool.</li>
-          <li>Every byte is checked before it changes and read back after; anything unexpected stops the install.</li>
-          <li>A read-only survey proves the memory a mod will use is empty on <i>your</i> deck first.</li>
-          <li>Each mod runs in the emulator against the real firmware before it goes near hardware.</li>
-          <li>Themes only recolour artwork that still matches its stock fingerprint, so live data is never touched.</li>
-          <li>The two flashing routes only ever happen through Pioneer's own updater, from a complete boot-tested file — never a partial write from a mod tool.</li>
-        </ul>
-      </div>
-    </div>
+<section id="mods"><div class="wrap">
+  <h2>What your deck learns</h2>
+  <div class="feat">
+    <div><h3>Colour waveforms</h3><p>RGB or 3-band, in the big waveform and the overview.</p></div>
+    <div><h3>Stems</h3><p>Your computer splits the track. Mute vocals, drums, bass or the rest while it plays.</p></div>
+    <div><h3>Key shift</h3><p>Move a track up or down in key with the tempo unchanged.</p></div>
+    <div><h3>Touch FX</h3><p>Filter, Crush, Gate and Pitch on an X/Y pad, and Roll on the deck's own loop.</p></div>
+    <div><h3>Beat jump and 8 hot cues</h3><p>Jumps from 1 to 64 beats, and hot cues A to H from rekordbox or set on the deck.</p></div>
+    <div><h3>FLAC, phase meter, track filter</h3><p>Play FLAC files, see the other deck's beats, and filter a list by BPM, key, rating or colour.</p></div>
   </div>
-</section>
+</div></section>
 
-<section id="start">
-  <div class="wrap two">
-    <div>
-      <h2>Get started</h2>
-      <p class="sub">You need a Mac with Apple Silicon (M1 or newer) and macOS 14+, or a 64-bit Windows 10/11 PC, plus a USB cable and an XDJ-700 on firmware 1.15.</p>
-      <ol class="steps">
-        <li><b>Download Mod Studio</b>Get it from the Releases page. Mac: the first time, right-click the app and choose Open. Windows: unzip it and run <i>XDJ Mod Studio.exe</i>; if SmartScreen warns, choose More info → Run anyway.</li>
-        <li><b>Add your firmware file</b>Use the official XDJ-700 v1.15 update file from Pioneer DJ's support site. The app never ships Pioneer's firmware; it reads yours.</li>
-        <li><b>Try it in the emulator</b>Insert your rekordbox USB library, load a track and switch waveform styles. No deck needed.</li>
-        <li><b>Install over the cable first</b>Connect USB, tick the mods you want, click Install — about 15–30 minutes the first time, with a progress bar and a time estimate. Nothing is flashed and a power cycle undoes all of it, so this is the honest way to find out whether you like the mods.</li>
-        <li><b>Then make it permanent, if you want</b>Both options are on the app's stick page. <b>Stick loader:</b> one flash teaches the deck to read the mods off your own stick, and changing them later is a 5-minute stick rewrite. <b>Update file:</b> everything baked into a firmware image you flash yourself. Both need mains power and a flash you must not interrupt — and for the update file, build <b>Back to stock</b> first and keep it on a second stick, because that is the reliable way back.</li>
-      </ol>
-    </div>
-    <div class="card">
-      <h3 style="margin-top:0">Prepare tracks</h3>
-      <p style="margin-bottom:12px">Mod Studio's Track Builder can:</p>
-      <ul style="color:var(--dim);margin:0;padding-left:18px">
-        <li>add 3-band waveform data to tracks rekordbox didn't analyse that way,</li>
-        <li>split stems on your computer (Demucs) and replace a track with a version you can mute live on the deck — WAV and AIFF in place, MP3/M4A/FLAC with their library entry moved along so cues survive.</li>
-      </ul>
-      <p style="margin-top:12px">A stems file is still a normal WAV or AIFF, so it plays on any deck and in rekordbox. Where the track was replaced, the original stays beside it as <code>.pre-stems</code>, so undoing it is a rename.</p>
-    </div>
+<section id="install"><div class="wrap">
+  <h2>Three ways to install</h2>
+  <p class="sub">Start with the cable. It writes nothing permanent: switch the deck off and it is stock again.</p>
+  <div class="ways">
+    <div class="card"><h3>USB cable</h3><p>The app copies the mods into the deck's memory.</p><dl><div><dt>Changes the firmware</dt><dd>No</dd></div><div><dt>Stays after power-off</dt><dd>No</dd></div><div><dt>Time</dt><dd>15 to 30 minutes</dd></div></dl></div>
+    <div class="card rec"><h3>USB stick <span class="tag">Recommended</span></h3><p>One small update teaches the deck to read mods from your rekordbox stick. No laptop at the gig.</p><dl><div><dt>Changes the firmware</dt><dd>Once</dd></div><div><dt>Stays after power-off</dt><dd>With the stick in</dd></div><div><dt>Time</dt><dd>5 minutes per change</dd></div></dl></div>
+    <div class="card"><h3>Update file</h3><p>The mods built into a full update that you run yourself. The new looks don't fit in this one.</p><dl><div><dt>Changes the firmware</dt><dd>Yes</dd></div><div><dt>Stays after power-off</dt><dd>Yes</dd></div><div><dt>Time</dt><dd>One update per change</dd></div></dl><p><a href="patcher/">Build one in your browser</a></p></div>
   </div>
-</section>
+  <p class="small" style="margin-top:22px;max-width:80ch">Run an update like a normal Pioneer DJ one and leave the deck plugged in until it has finished. To undo it, the app builds a "back to stock" file.</p>
+  <ol class="steps">
+    <li><b>Download the app</b>Mac with Apple Silicon and macOS 14 or newer, or 64-bit Windows 10 or 11.</li>
+    <li><b>Add your firmware</b>The official XDJ-700 v1.15 file from Pioneer DJ's support page. We don't include it.</li>
+    <li><b>Try it</b>Open your rekordbox stick in the app and play a track on the deck on your screen.</li>
+    <li><b>Install</b>Connect the cable to the square USB port on the back and press Install.</li>
+  </ol>
+</div></section>
 
-
-<section id="faq">
-  <div class="wrap">
-    <h2>FAQ</h2>
-    <details><summary>Will this void my warranty or damage the deck?</summary><p>In cable mode the mods only change the deck's working memory, which is cleared every time it powers off — nothing on flash changes. The stick loader and the baked update file each write the firmware once, through Pioneer's own updater, and if power is lost mid-flash a deck can need a Pioneer service centre. That is why the cable route exists and why it is where we suggest you start. Either way this is unofficial software and you use it at your own risk.</p></details>
-    <details><summary>How do I remove the mods?</summary><p>Cable: switch the deck off and on — it starts up completely stock. Stick loader: the mods live in a file on your stick, so take that off (or leave the stick out) and the deck boots stock; the small reader stays on the deck but does nothing without the file. Update file: build <b>Back to stock</b> in the app and flash it the same way you flashed the modded one.</p></details>
-    <details><summary>Do I have to reinstall after every power-cycle?</summary><p>Cable: yes — Mod Studio remembers your choices, so it is one click when you plug the deck in. The stick loader and the update file both survive a power cycle; that is the whole reason to use them.</p></details>
-    <details><summary>Does it work on the XDJ-1000 / MK2 or CDJs?</summary><p>No. Everything is built for the XDJ-700 on firmware 1.15 only.</p></details>
-    <details><summary>Windows?</summary><p>Yes: download the Windows zip from Releases (64-bit Windows 10/11). It is built from the same source as the Mac app and every build is checked automatically on a clean Windows machine — the app starts, its pages load and the emulator engine loads — and mods have been installed on a real deck from Windows. Emulator sound on Windows came later than on the Mac, so if it is silent, set <code>XDJ_DECK_SOUND=1</code>. If something misbehaves, please open an issue with the log from the Details pane.</p></details>
-    <details><summary>Is it open source?</summary><p>Yes. Everything is on GitHub under the MIT licence: the Mac and Windows apps, the emulator, every mod and the tools that build them. The only thing not included is Pioneer DJ's firmware, which you add yourself.</p></details>
-    <details><summary>Why isn't the firmware included?</summary><p>It's Pioneer DJ's software. You download the official update file yourself, and the tools work on that.</p></details>
+<section id="faq"><div class="wrap">
+  <h2>Questions</h2>
+  <div class="faq">
+    <details><summary>Can this break my deck?</summary><p>It is very unlikely. With the cable, mods only go into memory that empties when the deck is switched off, and every byte is checked before and after it is written. If a mod misbehaves, switch the deck off and on. The stick and update-file routes use Pioneer's own updater: leave the deck plugged in until it has finished.</p></details>
+    <details><summary>How well tested is it?</summary><p>Colour waveforms, stems, key shift, Touch FX, beat jump and themes have been used on real decks. The new looks are the newest part: the CDJ-1500X player and PERFORM screens were checked on a real deck, and all of them run in the emulator on the deck's real firmware. Try a new look at home before you take it to a gig.</p></details>
+    <details><summary>How do I get rid of the mods?</summary><p>Cable: switch the deck off and on. Stick: take the XDJMODS folder off it. Update file: build "back to stock" in the app and run that update.</p></details>
+    <details><summary>Does it work on the XDJ-1000 or CDJs?</summary><p>No, only on the XDJ-700 with firmware 1.15.</p></details>
+    <details><summary>Where do stems come from?</summary><p>The deck can't split a song. The app does it on your computer and puts the stems version in place of the track on your stick, with the same name and cues. The original stays beside it.</p></details>
+    <details><summary>Windows or macOS warns me about the app</summary><p>The app isn't signed by Apple or Microsoft. Mac: right-click it and choose Open the first time. Windows: choose More info, then Run anyway.</p></details>
   </div>
-</section>
+</div></section>
 </main>
 
-<footer>
-  <div class="wrap">
-    <p><b style="color:var(--dim)">XDJ-700 Mods</b> is an independent community project. It is not affiliated with, endorsed by or supported by Pioneer DJ or AlphaTheta. “Pioneer DJ”, “XDJ”, “CDJ” and “rekordbox” are trademarks of their owners and are used here only to describe compatibility.</p>
-    <p>No firmware or firmware-derived files are distributed with this project. Use at your own risk.</p>
-    <p><a href="https://github.com/inter55/xdj-mod-studio">Source on GitHub</a></p>
-  </div>
-</footer>
+<footer><div class="wrap">
+  <p>An independent community project, not affiliated with or supported by Pioneer DJ or AlphaTheta. "Pioneer DJ", "XDJ", "CDJ" and "rekordbox" are trademarks of their owners, used here to describe compatibility. No firmware is included.</p>
+  <p><a href="https://github.com/inter55/xdj-mod-studio">Source code (MIT)</a> · <a href="patcher/">Web patcher</a> · Fonts under the SIL Open Font License</p>
+</div></footer>
 
 <script>
 (function () {
-  // A made-up track: intro, build, drop, break, drop, outro -- drawn with
-  // the mod's colour rules (stock blue; RGB = band balance; 3-band layers).
-  const N = 480;
-  let seed = 7;
-  const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
-  // per section: [start, end, loudness, bass, mids, highs]
-  const sections = [[0, .12, .35, .25, .35, 1], [.12, .3, .6, .35, 1, .7],
-                    [.3, .5, 1, 1, .55, .35], [.5, .6, .45, .1, .6, 1],
-                    [.6, .88, 1, 1, .6, .4], [.88, 1, .3, .3, .3, 1]];
-  const cols = [];
-  for (let i = 0; i < N; i++) {
-    const t = i / N;
-    let sec = sections[0];
-    for (const z of sections) if (t >= z[0] && t < z[1]) sec = z;
-    const [, , e, bb, mm, hh] = sec;
-    const ph = i % 8, j = () => .7 + .3 * rnd();
-    const kick = ph === 0 ? 1 : ph === 1 ? .75 : .35;     // kick decay
-    const hat = ph === 4 ? 1 : ph % 2 ? .75 : .5;          // off-beat hats
-    const env = .55 + .45 * Math.max(kick * bb, .6);       // loudness pulse
-    cols.push([e * env * bb * (.45 + .55 * kick) * j(), e * env * mm * j(),
-               e * env * hh * (.5 + .5 * hat) * j()]);
+  const $ = s => document.querySelector(s);
+  const looks = [
+    ['1500x', 'CDJ-1500X', 'Waveform in the middle, all the info around it', "Outfit", 650, '#5b95ff'],
+    ['club', 'Club', 'Black and loud, readable from a step back', "Lexend", 800, '#b6ff2e', 'uppercase'],
+    ['minimal', 'Minimal', 'Almost nothing but the waveform', "Jost", 300, '#f1f2f5'],
+    ['retro', '2000s Retro', 'LCD digits and real-looking keys', "ui-monospace, Menlo, Consolas, monospace", 500, '#66e3f7'],
+    ['studio', 'Studio', 'Calm tiles in purple and teal', "Figtree", 800, '#19d3c5'],
+    ['3000', 'CDJ-3000', 'Big waveform, playhead on the left', "Spartan", 650, '#ff8a1f'],
+    ['big-wave', 'Big Wave', 'Orange, and mostly waveform', "Spartan", 800, '#ffb347']];
+  const pic = (l, s) => `looks/${l}_${s}.png`;
+  function pick(l) {
+    $('#lm').src = pic(l[0], 'main'); $('#lp').src = pic(l[0], 'perform'); $('#cm').textContent = 'Player. ' + l[2] + '.';
+    $('#lm').alt = l[1] + ' player screen'; $('#lp').alt = l[1] + ' PERFORM screen';
+    document.querySelectorAll('.chip').forEach(b => b.setAttribute('aria-pressed', b.dataset.l === l[0]));
   }
-  // smooth like real analysis data (neighbouring columns overlap in time)
-  for (let pass = 0; pass < 1; pass++)
-    for (let i = 1; i < N - 1; i++)
-      for (let k = 0; k < 3; k++)
-        cols[i][k] = (cols[i - 1][k] + 2 * cols[i][k] + cols[i + 1][k]) / 4;
-  const cv = document.getElementById('wave'), g = cv.getContext('2d');
-  function draw(mode) {
-    const W = cv.width, H = cv.height, cw = W / N, mid = H * .5;
-    g.clearRect(0, 0, W, H);
-    for (let i = 0; i < N; i++) {
-      const [lo, md, hi] = cols[i], x = i * cw;
-      if (mode === 'blue') {
-        const h = Math.max(lo, md, hi) * (H * .46);
-        g.fillStyle = '#2f7fff'; g.fillRect(x, mid - h, cw + .6, 2 * h);
-        g.fillStyle = '#cfe3ff'; g.fillRect(x, mid - h * .45, cw + .6, h * .9);
-      } else if (mode === 'rgb') {
-        // colour = band balance, pushed apart so the music's character shows
-        const m = Math.max(lo, md, hi) || 1, h = m * (H * .46);
-        const c = v => Math.round(255 * Math.pow(v / m, 1.6));
-        g.fillStyle = `rgb(${c(lo)},${c(md)},${c(hi)})`;
-        g.fillRect(x, mid - h, cw + .6, 2 * h);
-      } else {
-        const a = (lo * .49 + md * .32 + hi * .25) * (H * .52);
-        const b = (lo * .49 + md * .32) * (H * .52), c = lo * .49 * (H * .52);
-        g.fillStyle = '#f2e6c8'; g.fillRect(x, mid - a, cw + .6, 2 * a);
-        g.fillStyle = '#ff9a2e'; g.fillRect(x, mid - b, cw + .6, 2 * b);
-        g.fillStyle = '#2f6bff'; g.fillRect(x, mid - c, cw + .6, 2 * c);
-      }
-    }
-    g.fillStyle = 'rgba(255,255,255,.85)'; g.fillRect(W * .37, 0, 2, H);
-  }
-  const names = { blue: 'STOCK BLUE', rgb: 'RGB', '3band': '3-BAND' };
-  document.querySelectorAll('.seg button').forEach(b => b.onclick = () => {
-    document.querySelectorAll('.seg button').forEach(x => x.setAttribute('aria-pressed', x === b));
-    document.getElementById('wlabel').textContent = names[b.dataset.m];
-    draw(b.dataset.m);
+  for (const l of looks) { const b = document.createElement('button'); b.className = 'chip'; b.dataset.l = l[0]; b.textContent = l[1]; b.onclick = () => pick(l); $('#bar').append(b); }
+  pick(looks[0]);
+  const way = l => Object.assign($('#way').style, {fontFamily: l[3], fontWeight: l[4], color: l[5], textTransform: l[6] || 'none', letterSpacing: l[4] < 400 ? '-.01em' : '-.04em'});
+  way(looks[0]);
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  let i = 0, seen = true;
+  new IntersectionObserver(e => { seen = e[0].isIntersecting; }).observe($('.hero'));
+  addEventListener('load', () => {
+    looks.forEach(l => { new Image().src = pic(l[0], 'main'); document.fonts.load(`${l[4]} 40px ${l[3]}`).catch(() => 0); });
+    setInterval(() => {
+      if (document.hidden || !seen) return;
+      i = (i + 1) % looks.length;
+      const l = looks[i], a = $('#h1'), b = $('#h2');
+      b.onload = () => { b.style.opacity = 1; setTimeout(() => { a.src = b.src; setTimeout(() => { b.style.opacity = 0; }, 70); }, 480); };
+      b.src = pic(l[0], 'main');
+      $('#way').classList.add('out'); setTimeout(() => { way(l); $('#way').classList.remove('out'); }, 230);
+    }, 2600);
   });
-  draw('rgb');
 })();
 </script>
 </body>

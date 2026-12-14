@@ -1,13 +1,13 @@
 #!/bin/sh
 # Engine tweaks module: build/tweaks/tw.bin + tw.syms at TW_BASE
-# (0x09728800, after the 1000MK2 font; part of the 96 KB at 0x09712000 that
-# read zero on the deck idle/loaded/playing).
+# (0x0976FC00, after the title-bar key module; NOT 0x09728800 as before: that
+# is the firmware's USB folder cache, cleared on every stick insert).
 set -e
 ROOT=$(cd "$(dirname "$0")/../.." && pwd)
 SH=$ROOT/work/sh-tools/bin
 OUT=$ROOT/build/tweaks
-BASE=${TW_BASE:-0x09728800}
-LIMIT=0x0972A000
+BASE=${TW_BASE:-0x0976FC00}
+LIMIT=0x09770000
 mkdir -p "$OUT"
 cd "$ROOT/tools/tweaks"
 "$SH/sh-elf-gcc" -m4-nofpu -mdiv=call-div1 -ml -O2 -Wall -ffreestanding -fno-builtin \

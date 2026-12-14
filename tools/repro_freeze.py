@@ -31,6 +31,8 @@ P7_EXT = os.path.expanduser("~/Downloads/Rekordbox stuff/PIONEER/USBANLZ/"
 
 
 def install(m, parts):
+    import artguard
+    artguard.install(m.mem)
     mem = m.mem
     import rgb_overview as RO
     import rgb_detail as RD
@@ -113,7 +115,7 @@ def install(m, parts):
         mem.w32(0x08D5FFA8, syms["sm_fread"])
         if mem.r32(0x08DDFFD4) == 0x08C61A6C:   # deck installer routes it too
             mem.w32(0x08DDFFD4, syms["sm_fread"])
-        if "sm_drblk" in syms and mem.r32(0x08C1D56C) == 0x08BF2BCC:   # instant build only
+        if "sm_poll_entry" in syms and mem.r32(0x08C1D56C) == 0x08BF2BCC:   # instant build only
             mem.w32(0x08C1D56C, syms["sm_poll_entry"])   # fast mute trigger (as the deck)
         mem.w8(PP.PMASK, 0b0101)            # some stems muted while playing
     if "flac" in parts:
@@ -125,6 +127,19 @@ def install(m, parts):
     if "touchfx" in parts:                 # TOUCH FX screen (flush + touch chain)
         import touchfx as TF
         TF.install(mem, engine=False)
+    if "titlekey" in parts:                # in front of both chains (deck 5y)
+        ts = {}
+        for ln in open("build/titlekey/tk.syms"):
+            a, _, n = ln.split()
+            ts[n.lstrip("_")] = int(a, 16)
+        for a in range(ts["tk_entry"], ts["end"], 4):
+            mem.w32(a, 0)
+        for i, b in enumerate(open("build/titlekey/tk.bin", "rb").read()):
+            mem.w8(ts["tk_entry"] + i, b)
+        for pool, prev, ent in ((0x08C92E20, "tk_prev", "tk_entry"),
+                                (0x08D5278C, "tk_prev_touch", "tk_touch_entry")):
+            mem.w32(ts[prev], mem.r32(pool))
+            mem.w32(pool, ts[ent])
     if "themes" in parts:
         (cb, code), (db, data) = TS.plan(TS.default_names())
         for a in range(cb, db, 4):
@@ -139,7 +154,7 @@ def install(m, parts):
 
 def main():
     parts = set(" ".join(sys.argv[sys.argv.index("--only") + 1:]).split()) if "--only" in sys.argv \
-        else {"core", "pads", "hc", "themes", "stems", "flac", "touchfx"}
+        else {"core", "pads", "hc", "themes", "stems", "flac", "touchfx", "titlekey"}
     m = Machine.load(os.environ.get("CKPT", "cache/emu_track_loaded.pkl"))
     install(m, parts)
     dev = m.mem.dev

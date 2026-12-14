@@ -41,7 +41,7 @@ YELLOW = (255, 214, 40)
 CONTROLS = {
     "BACK":     (P(573, 68), S(11), "BACK", "Back", "black"),
     "TAGTRACK": (P(607, 68), S(8.5), "TAG TRACK\n/REMOVE", "Tagtrack", "black"),
-    "USBSTOP":  (P(210, 125), S(11.5), "USB STOP", None, "black"),
+    "USBSTOP":  (P(213, 125), S(11.5), "USB STOP", None, "black"),
     "IN":       (P(203, 258), S(15.5), "IN / 4BEAT", "LoopIn", "yellow"),
     "OUT":      (P(252, 258), S(15.5), "OUT", "LoopOut", "yellow"),
     "RELOOP":   (P(310, 258), S(10.5), "RELOOP/EXIT", "ReloopExit", "reloop"),
@@ -193,14 +193,14 @@ def background(fonts):
     pygame.draw.rect(s, (160, 162, 168), slot, border_radius=3)
     pygame.draw.rect(s, (10, 10, 11), slot.inflate(-S(6), -S(5)))
     text(s, small, "USB", P(213, 44), DIM)
-    text(s, small, "—  USB STOP", P(212, 106), INK)
+    text(s, small, "—  USB STOP", P(213, 106), INK)
     # rekordbox badge: centred on the USB column, just under USB STOP
-    if not logo_img(s, "rekordbox_white.png", P(212, 152), S(56)):
-        rb = P(193, 152)
+    if not logo_img(s, "rekordbox_white.png", P(213, 152), S(56)):
+        rb = P(194, 152)
         pygame.draw.circle(s, (214, 40, 50), rb, S(4.5), 3)
         pygame.draw.circle(s, (214, 40, 50), rb, S(1.6))
         text(s, label, "rekordbox", (rb[0] + S(7), rb[1]), INK, anchor="l")
-    text(s, small, "MP3/AAC/WAV/AIFF", P(212, 163), DIM)
+    text(s, small, "MP3/AAC/WAV/AIFF", P(213, 163), DIM)
     # model plate
     text(s, small, "MULTI PLAYER", P(588, 182), INK)
     text(s, big, "XDJ-700", P(588, 194))

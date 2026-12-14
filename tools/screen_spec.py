@@ -1021,9 +1021,10 @@ def _w_tempo(p, r, it, t):
     if r[3] - r[1] < 54 or not it.get("label", True):
         return
     x1 = r[2] - (10 if it["tile"] else 2)
-    rng = (x1 - 44, r[1] + 6, x1, r[1] + 24)          # tempo range: the deck's own picture
-    if not p.live_shape("stock", what="range", box=rng):
-        p.pill(rng, "±10")
+    rng = (x1 - 44, r[1] + 6, x1, r[1] + 24)          # tempo range
+    p.pill(rng, "", frame_only=True)
+    p.live((rng[0] + 3, rng[1] + 2, rng[2] - 2, rng[3] - 1), ((rng[0] + rng[2]) / 2, (rng[1] + rng[3]) / 2 + 1),
+           [("range", "±10", p.F(10, 700), p.c["text"], None)], "mm")
     mt = (rng[0] - 34, r[1] + 6, rng[0] - 4, r[1] + 24)
     lx = r[0] + (12 if it["tile"] else 0) + p.d.textlength("TEMPO", font=p.F(9, 600)) + 10
     if mt[0] >= lx:
@@ -1051,22 +1052,20 @@ def _w_button(p, r, it, t):
 
 
 def _w_player(p, r, it, t):
-    """the deck's own PLAYER number picture, moved here on the deck"""
-    if p.live_shape("stock", what="player", box=tuple(r)):
-        return
+    """PLAYER + this deck's number"""
     p.box(r, p.c["panel"])
     h = r[3] - r[1]
     p.T(((r[0] + r[2]) / 2, r[1] + h * 0.22), "PLAYER", p.F(max(8, h // 6), 600), fill=p.c["dim"], anchor="mm")
-    p.T(((r[0] + r[2]) / 2, r[1] + h * 0.64), "1", p.F(max(10, int(h * 0.5)), 300), anchor="mm")
+    p.live((r[0] + 3, int(r[1] + h * 0.36), r[2] - 2, r[3] - 2), ((r[0] + r[2]) / 2, r[1] + h * 0.66),
+           [("player", "1", p.F(max(10, int(h * 0.5)), 300), p.c["text"], None)], "mm")
 
 
 def _w_track(p, r, it, t):
-    """the deck's own TRACK number, moved here on the deck"""
-    if p.live_shape("stock", what="track", box=tuple(r)):
-        return
+    """TRACK + the number of the loaded track"""
     h = r[3] - r[1]
     p.T((r[0], r[1] + h * 0.18), "TRACK", p.F(max(8, h // 6), 600), fill=p.c["dim"], anchor="lm")
-    p.T((r[0], r[3] - 4), "01", p.F(max(10, int(h * 0.55)), 300), anchor="ls")
+    p.live((r[0], int(r[1] + h * 0.34), r[2], r[3]), (r[0], r[3] - 4),
+           [("trackno", "01", p.F(max(10, int(h * 0.55)), 300), p.c["text"], None)], "ls")
 
 
 # type -> (label, drawer, min w, min h, default w, default h, options)
@@ -1082,8 +1081,8 @@ WIDGETS = {
     "artist": ("Artist", _w_artist, 60, 10, 300, 16, {"color": ("color", "dim")}),
     "cover": ("Cover art", _w_cover, 16, 16, 40, 40, {}),
     "deck": ("Deck badge", _w_deck, 20, 20, 36, 36, {}),
-    "player": ("Player number (deck's own)", _w_player, 40, 36, 82, 66, {}),
-    "track": ("Track number (deck's own)", _w_track, 40, 30, 72, 62, {}),
+    "player": ("Player number", _w_player, 40, 36, 82, 66, {}),
+    "track": ("Track number", _w_track, 40, 30, 72, 62, {}),
     "nav": ("Menu buttons", _w_nav, 200, 18, 370, 28, {}),
     "beat": ("Bar and beat", _w_beat, 60, 12, 140, 20, {}),
     "waveform": ("Waveform", _w_waveform, 120, 40, 800, 220,

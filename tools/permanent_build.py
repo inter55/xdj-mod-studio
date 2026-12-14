@@ -449,7 +449,15 @@ LD_POOL, LD_STOCK_OPEN = 0x08DE39A4, 0x08DDF53C
 LD_LINK_POOL, LD_STOCK_SETTER = 0x08D7A24C, 0x08CF4876
 
 
+def bake_artguard(mem, log):
+    """every modded image: the picture decoder must stay out of our modules"""
+    import artguard
+    artguard.install(mem)
+    log("album covers bigger than 80x80 are refused (they unpacked over the mods)")
+
+
 def bake_stickloader(mem, log):
+    bake_artguard(mem, log)
     # dev tree: never flash a loader older than its source (the app bundle
     # ships a fresh build and no source, so this check is skipped there)
     here = os.path.dirname(os.path.abspath(__file__))
@@ -606,6 +614,7 @@ def apply_mods(mem, mode="rgb", versions=True, pads=True, log=print,
     import rgb_detail as RD
     import vredirect as VR
     import mysettings as MS
+    bake_artguard(mem, log)
     for a, b in RO.plan(RO.MODES[mode])[1]:
         mem.w8(a, b)
     log(f"overview waveform: {mode} (+ snapshot routine)")
@@ -665,10 +674,29 @@ def apply_mods(mem, mode="rgb", versions=True, pads=True, log=print,
             BAKERS[e](mem, log)
 
 
+LOOK_CLOCK = 0x5AC10C4B
+
+
+def bake_look(mem, look, log):
+    """EMULATOR ONLY (no room in the flash): the new player + PERFORM
+    screens, in front of every other screen mod (= install step 5w)"""
+    sys.path.insert(0, _path("tools/viewengine"))
+    import emuinst
+    import viewengine_apply as VA
+    mem.region(VA.AREA[0], VA.PACKED, "new look: engine + player screen")
+    mem.region(VA.DATA7, VA.DATA7 + VA.ROOM7, "new look: PERFORM screen")
+    mem.region(VA.DATA8, VA.DATA8 + VA.ROOM8, "new look: menu pages")
+    emuinst.install(mem, look, d=_path("build/viewengine"), clock=False)
+    # the emulator puts the time of day here when it starts (emu/qemu_app.py);
+    # until then the value reads as "no clock"
+    mem.w32(emuinst.syms(_path("build/viewengine"))["ve_clk_s"], LOOK_CLOCK)
+    log("new look" + (f": {look}" if isinstance(look, str) else ": custom"))
+
+
 def mods_image(dec, mode="rgb", versions=False, pads=True,
                extras=tuple(e for e in EXTRAS if e != "touchfx"), log=print,
                themes=False, theme_start=None, theme_names=None,
-               boot_logo=None):
+               boot_logo=None, look=None):
     """The decoded firmware image (block 1, as the deck runs it) with the
     mods baked in exactly as a permanent update would carry them -- the
     boot copier included -- for an emulator that boots the image directly
@@ -681,6 +709,8 @@ def mods_image(dec, mode="rgb", versions=False, pads=True,
         bake_themes(mem, log, theme_names, theme_start)
     if boot_logo:
         bake_boot_logo(mem, boot_logo, log)
+    if look and look != "classic":
+        bake_look(mem, look, log)
     if mem.regions:
         tail, at, jobs = boot_tail(mem, len(dec))
         mem.w32(ENTRY_POOL, at)

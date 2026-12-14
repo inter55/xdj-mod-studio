@@ -35,11 +35,12 @@ def syms():
 
 def main():
     subprocess.run(["sh", "tools/viewengine/build.sh"], check=True, stdout=subprocess.DEVNULL)
-    if DESIGN in ("cdj-3000", "cdj-1500x"):            # the Look page's CDJ styles
-        import cdjview
-        R = cdjview.build_3000() if DESIGN == "cdj-3000" else cdjview.build_1500x()
+    import viewstyles as VS
+    v = DESIGN.replace("cdj-", "")
+    if v in ("3000", "1500x") or v in VS.STYLES:       # the built-in styles
+        R = VS.layout(v)
         have = R.have
-        blob, preview = cdjview.compile_view(DESIGN[4:])
+        blob, preview = VS.compile_view(v)
     else:
         spec = json.load(open(DESIGN)) if os.path.isfile(DESIGN) else C.S.PRESETS[DESIGN]
         blob, preview = C.compile_spec(spec)
@@ -52,7 +53,7 @@ def main():
     run = lambda n: m.cpu.run(limit=n)                  # noqa: E731
     s = syms()
     base = s["ve_head"]
-    data = base + 0x8000
+    data = base + 0xC000
     code = open("build/viewengine/ve.bin", "rb").read()
     for a in range(base, data + len(blob) + 4, 4):
         assert mem.r32(a) == 0, f"area not empty at {a:#x}"
@@ -66,7 +67,7 @@ def main():
     mem.w32(s["ve_prev"], mem.r32(FLUSH))
     mem.w32(s["ve_tprev"], mem.r32(TPOOLS[0]))
     mem.w32(s["ve_ttprev"], mem.r32(0x08D5278C))     # the hit tester (the menu icon)
-    mem.w32(0x08D5278C, s["ve_touch"])
+    mem.w32(0x08D5278C, s["ve_touch"]); mem.w32(0x08DC4A6C, s["ve_paint"]); mem.w32(0x08B801A0, s["ve_artid"])
     mem.w32(FLUSH, s["ve_entry"])
     for p in TPOOLS:
         mem.w32(p, s["ve_txt"])
@@ -158,7 +159,7 @@ def main():
         print("tap on the old VINYL BRAKE spot: light", mem.r8(0x0C0CCBA4))
         ok &= mem.r8(0x0C0CCBA4) != vb0
         tap((bx0 + bx1) // 2, (by0 + by1) // 2)     # open + tap outside = closed, nothing else
-        tap(400, 240)
+        tap(100, 240)
         print("open + tap outside: open", mem.r32(s["ve_menu"]))
         ok &= mem.r32(s["ve_menu"]) == 0
         fb_png(m, f"{OUT}/{name}_menu_closed.png")

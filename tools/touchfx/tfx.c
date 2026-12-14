@@ -112,6 +112,12 @@ typedef unsigned int u32;
 
 /* ---- state (zeroed bss; the installer writes the cave fresh) ---- */
 u32 tfx_mode;          /* 1 = panel open */
+/* the CDJ PERFORM screen (tools/viewengine) draws this panel itself and
+ * says so here; tfx_panel = the stock-style panel really is on screen (the
+ * pads' painter asks that word, tools/perform_pads.py TFXCHK) */
+#define CDJ_SCREEN (R32(0x09A0BFF8u) == 0x56453037u)
+u32 tfx_panel;
+extern u32 tfx_live;   /* bit i = effect i works in this build */
 u32 tfx_eff;           /* 0 filter 1 crush 2 gate 3 echo 4 flanger (5..7 not yet) */
 u32 tfx_x = 128, tfx_y = 128, tfx_depth = 200;
 u32 tfx_on = 1, tfx_hold;
@@ -185,6 +191,8 @@ static const char *const fx_y[8] = { "Y: RESONANCE", "Y: BITS", "Y: DEPTH", "Y: 
 #define LOOPROLL(i) ((i) == 6 && !FX_ROLL)
 #define FX_LIVE(i) ((i) < 3 || ((i) == 5 && FX_PITCH) || \
                     ((i) == 6) || ((i) == 7 && FX_REVERB))
+u32 tfx_live = (FX_LIVE(0) ? 1u : 0) | (FX_LIVE(1) ? 2u : 0) | (FX_LIVE(2) ? 4u : 0) | (FX_LIVE(3) ? 8u : 0) |
+               (FX_LIVE(4) ? 16u : 0) | (FX_LIVE(5) ? 32u : 0) | (FX_LIVE(6) ? 64u : 0) | (FX_LIVE(7) ? 128u : 0);
 #define KEYB     0x0B6C7A28u   /* key bitmap */
 #define SLIPW    0x0B6C3E4Cu   /* SLIP 1 = on */
 #define BL_X0    116           /* stock BEAT LOOP row */
@@ -665,6 +673,9 @@ void tfx_flush(u32 dev, u32 req)
     }
 #endif
     if (R32(MODEW) != 7u || R8(MSOFF) || (R8(FEATB) & FB_FX)) return;
+    tfx_panel = tfx_mode && !CDJ_SCREEN;
+    (void)*(volatile u32 *)&tfx_live;         /* read by the CDJ screen: keep it linked */
+    if (CDJ_SCREEN) { lay_ver[0] = lay_ver[1] = 0; return; }
     const u32 *w = (const u32 *)R32(req);
     int present = w && w[13] == 0x4C && w[16] == 0x58 &&
                   (w[27] >> 24) == 0x82 && w[29] == 0x032001E0u;

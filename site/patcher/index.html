@@ -49,13 +49,11 @@ pre { background: var(--bg); border: 1px solid var(--line); border-radius: 8px; 
     here in your browser. Your file is never uploaded: the builder runs on your computer.
     Same builder as the desktop app.</p>
 
-  <div class="card warnbox">
-    <h2 class="warn">Before you flash</h2>
+  <div class="card">
+    <h2>Good to know</h2>
     <ul class="small">
-      <li>Flashing changes your player's firmware. A wrong file, or losing power while it flashes, can leave the
-        player needing a repair. Keep the <b>official v1.15 update</b> on a second USB stick, and use mains power.</li>
-      <li>Every preset here was boot-tested in our emulator, and this page only hands out a file whose firmware
-        matches the tested one exactly. That is still not the same as a real player: flashing is your call.</li>
+      <li>Run the file like a normal Pioneer DJ update, and leave the player plugged in until it says it has finished.</li>
+      <li>Every preset here was boot-tested in our emulator, and this page only hands out a file that matches the tested one exactly.</li>
       <li>No flashing needed at all? The desktop app installs the mods over a USB cable into the player's
         memory instead (switch off = stock).</li>
       <li>Not affiliated with Pioneer DJ / AlphaTheta. Pioneer's firmware is never on this site.</li>
@@ -87,9 +85,6 @@ pre { background: var(--bg); border: 1px solid var(--line); border-radius: 8px; 
 
   <div class="card">
     <h2><span class="n">3</span>Build</h2>
-    <label><input type="checkbox" class="ack"> I keep the official v1.15 file on another stick to go back.</label>
-    <label><input type="checkbox" class="ack"> I will not switch the player off while it updates.</label>
-    <label><input type="checkbox" class="ack"> I understand this is unofficial and at my own risk.</label>
     <p><button id="go" disabled>Build my update file</button></p>
     <p id="status" class="small"></p>
     <p><a id="dl" download><button>Download</button></a></p>
@@ -119,9 +114,8 @@ function refresh() {
   const p = $("preset").value;
   $("modewrap").style.display = presets.modes[p] ? "" : "none";
   const tested = !!(presets.images || {})[keyFor()];
-  const acks = [...document.querySelectorAll(".ack")].every((c) => c.checked);
   const bannerOk = /^\d\.\d\d$/.test($("banner").value) && $("banner").value !== "1.15";
-  $("go").disabled = busy || !fileOk || !tested || !acks || !bannerOk;
+  $("go").disabled = busy || !fileOk || !tested || !bannerOk;
   if (!busy) $("status").textContent = !tested ? "This combination has not been boot-tested yet."
     : !bannerOk ? "Version number: like 1.16, and not 1.15." : "";
 }
@@ -156,7 +150,6 @@ $("file").onchange = async () => {
   refresh();
 };
 for (const id of ["preset", "mode", "banner", "mainonly"]) $(id).oninput = refresh;
-document.querySelectorAll(".ack").forEach((c) => (c.onchange = refresh));
 
 $("go").onclick = () => {
   busy = true; refresh();

@@ -64,6 +64,12 @@ def main():
     mem.w32(PT.MODE, 3)                          # THIS deck paused
     for a in MST:
         mem.w8(a, 0)
+
+    def st(p, off):                              # linked player p's record
+        return 0x0A8D0150 + p * 0x11C + off
+    ME = 0x0A8BE5E8
+    mem.w32(ME, 1)
+    mem.w8(st(2, 0x89), 0xE4)                    # player 2: playing + master
     c.run(limit=20_000_000)
 
     def until(ms):                               # run to a system-ms time
@@ -129,6 +135,7 @@ def main():
     t0 = mem.r32(SYS_MS)
     tap0 = mem.r32(s["pm_mtap"])
     bar, beats = mem.r8(MST[0]) % 4 + 1, 8      # start on a valid step
+    mem.w8(st(2, 0x89), 0xC4)                   # playing, no longer master
     mem.w8(MST[1], bar % 4 + 1)                 # the other player's bar
     lost = 0
     for k in range(beats):                       # 120 BPM on mirror 0 only
@@ -151,6 +158,44 @@ def main():
           f"scrolls {scroll} ({re_[:1]} -> {rf[:1]})")
     ok &= beats - 2 <= disagree <= beats and mem.r32(s["pm_msel"]) == 0 \
         and lost == 0 and scroll
+    # 2026-12-13 (Reddit, 1.3/1.4): (a) only THIS deck plays: it is the master,
+    # 0x0A8BE662 carries our own bar, the other player is stopped -> the
+    # orange row must hold still. (b) we are player 2, the master is player 1
+    # (the old build read player 2's record = ourselves).
+    def play(writes, n):
+        nonlocal t0
+        t0 = mem.r32(SYS_MS)
+        b = 1
+        for _ in range(n):
+            for a in writes:
+                mem.w8(a, b)
+            b = b % 4 + 1
+            t0 += 500
+            until(t0)
+    mem.w8(st(2, 0x89), 0x84)                    # player 2 stopped
+    mem.w8(st(1, 0x89), 0xE4)                    # us, on our own number
+    until(mem.r32(SYS_MS) + 3000)                # let the ruler settle
+    fb_png(m, SHOT.format("g"))
+    play((MST[1], st(1, 0xA6)), 9)
+    fb_png(m, SHOT.format("h"))
+    alone = row(SHOT.format("g")) == row(SHOT.format("h"))
+    print(f"only this deck playing -> orange row holds still: {alone}")
+    ok &= alone
+    mem.w32(ME, 2)
+    mem.w8(st(2, 0x89), 0xC4)                    # us, playing
+    mem.w8(st(2, 0xA6), 3)
+    tap0 = mem.r32(s["pm_mtap"])
+    play((st(1, 0xA6),), 9)                      # player 1 = the master
+    until(t0 + 60)
+    fb_png(m, SHOT.format("i"))
+    until(t0 + 200)
+    fb_png(m, SHOT.format("j"))
+    ri, rj = row(SHOT.format("i"))[0], row(SHOT.format("j"))[0]
+    other = mem.r32(s["pm_mtap"]) - tap0 >= 7 and bool(ri) and bool(rj) \
+        and rj[0] < ri[0]
+    print(f"we are player 2, player 1 plays -> row follows it: {other} "
+          f"({ri[:1]} -> {rj[:1]})")
+    ok &= other
     print("RESULT:", "PASS" if ok else "FAIL")
     return 0 if ok else 1
 

@@ -4,7 +4,7 @@
 set -e
 ROOT=$(cd "$(dirname "$0")/../.." && pwd)
 SH=$ROOT/work/sh-tools/bin
-OUT=$ROOT/build/hcpad
+OUT=${HP_OUT:-$ROOT/build/hcpad}
 BASE=${HP_BASE:-0x09793000}
 mkdir -p "$OUT"; cd "$ROOT/tools/hcpad"
 V=$(cd "$ROOT" && .venv/bin/python -c "

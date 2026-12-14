@@ -20,7 +20,7 @@ What it checks, in the order the deck applies them:
   5. the same-track gate   (1.1: the colours are only drawn when the ANLZ
                             cache really holds THIS track's PWAV -- it
                             compares the cache's PWAV with the overview the
-                            painter is drawing, 360 of 400 columns required)
+                            painter is drawing, 380 of 400 columns required)
 """
 import struct
 import sys
@@ -53,7 +53,7 @@ def agree(cache, prev):
         b = cache[i]
         hgt, wh = b & 31, b >> 5
         dh, dw = prev[2 * i], prev[2 * i + 1]
-        if dw == wh and -1 <= dh - hgt <= 1:
+        if dw == wh and -1 <= dh - hgt <= 30:
             n += 1
     return n
 

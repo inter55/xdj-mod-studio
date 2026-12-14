@@ -292,6 +292,20 @@ def _remember_zero(serial, base, n):
     json.dump(c, open(p, "w"), indent=1)
 
 
+# The firmware's USB folder cache (pointer 0x09709804 / size 0x20000 in the
+# image at 0x08B63AFC, its sibling FAT cache from 0x096F977C, the mass-storage
+# task stack up to 0x0972AA18). It reads ZERO on an idle deck and is cleared on
+# every stick insert, so a survey passes and the code dies later (v1.4 froze
+# on USB insert). No module may live here.
+FS_CACHE = (0x096F9000, 0x0972B000)
+
+
+def check_home(base, n):
+    if base < FS_CACHE[1] and base + n > FS_CACHE[0]:
+        raise SystemExit(f"REFUSED: {base:#x}..{base + n:#x} is inside the deck's "
+                         "USB folder cache (cleared on every stick insert)")
+
+
 def install_region(h, base, want, budget, allow_live=(), cur=None):
     """Bring RAM [base, base+len(want)) to `want`, one budget-sized window
     per session, reading as little as safety allows:
@@ -315,6 +329,7 @@ def install_region(h, base, want, budget, allow_live=(), cur=None):
     global LAST_WROTE
     LAST_WROTE = False
     assert RAM_LO <= base and base + len(want) <= RAM_HI
+    check_home(base, len(want))
     serial = str(getattr(h, "serial", "") or "unknown")
     have = cur if cur is not None and len(cur) == len(want) else None
     W = max(4096, budget) & ~31

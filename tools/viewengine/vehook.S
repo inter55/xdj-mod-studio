@@ -48,6 +48,7 @@ _ve_txt:
         mov.l   r6,@-r15
         mov.l   r7,@-r15
         mov     r5,r4
+        mov.l   @(20,r15),r5            /* the colour {R,G,B,A} (caller stack) */
         mov.l   .Ltxt,r0
         jsr     @r0
         nop
@@ -58,6 +59,22 @@ _ve_txt:
         lds.l   @r15+,pr
         tst     r0,r0
         bt      .Lpass
+        cmp/eq  #2,r0
+        bt      .Lrecol
+        rts
+        nop
+.Lrecol:                                /* the same pixel in our colour */
+        sts.l   pr,@-r15
+        add     #-4,r15
+        mov.l   .Ltxtcol,r0
+        mov.l   @r0,r0
+        mov.l   r0,@r15
+        mov.l   .Ltprev,r0
+        mov.l   @r0,r0
+        jsr     @r0
+        nop
+        add     #4,r15
+        lds.l   @r15+,pr
         rts
         nop
 .Lpass: mov.l   .Ltprev,r0
@@ -108,14 +125,73 @@ _ve_touch:
         lds.l   @r15+,pr
         tst     r0,r0
         bt      .Ltchain
+        cmp/eq  #2,r0
+        bt      .Ltfwd
         rts
         nop
+.Ltfwd: mov.l   .Lfwd,r1                /* on as a touch somewhere else */
+        mov.l   @r1,r4
+        mov.l   @(4,r1),r5
+        mov.l   @(8,r1),r6
 .Ltchain:
         mov.l   .Lttprev,r0
         mov.l   @r0,r0
         jmp     @r0
         nop
+/* ve_paint: centre painter pool 0x08DC4A6C: ve_paint_c says 1 = skipped */
+        .global _ve_paint
         .align 2
+_ve_paint:
+        sts.l   pr,@-r15
+        mov.l   r4,@-r15
+        mov.l   r5,@-r15
+        mov.l   r6,@-r15
+        mov.l   r7,@-r15
+        mov.l   .Lpaintc,r0
+        jsr     @r0
+        nop
+        mov.l   @r15+,r7
+        mov.l   @r15+,r6
+        mov.l   @r15+,r5
+        mov.l   @r15+,r4
+        lds.l   @r15+,pr
+        tst     r0,r0
+        bt      .Lpstock
+        rts
+        nop
+.Lpstock:
+        mov.l   .Lpainter,r0
+        jmp     @r0
+        nop
+/* ve_artid: pool 0x08B801A0, stock 0x08B96BBE(rmif, row, ?, ?, [sp] = key out):
+ * call it with the same stack argument, then ve_artid_c(row, key) */
+        .global _ve_artid
+        .align 2
+_ve_artid:
+        sts.l   pr,@-r15
+        mov.l   r5,@-r15
+        mov.l   @(8,r15),r0
+        mov.l   r0,@-r15
+        mov.l   .Lartstock,r0
+        jsr     @r0
+        nop
+        add     #4,r15
+        mov.l   @r15+,r4
+        mov.l   @(4,r15),r5
+        mov.l   r0,@-r15
+        mov.l   .Lartc,r1
+        jsr     @r1
+        nop
+        mov.l   @r15+,r0
+        lds.l   @r15+,pr
+        rts
+        nop
+        .align 2
+.Lartstock: .long 0x08B96BBE
+.Lartc: .long   _ve_artid_c
+.Lfwd:  .long   _ve_fwd
+.Lpaintc: .long _ve_paint_c
+.Lpainter: .long 0x08DC39B6
 .Ltouchc: .long _ve_touch_c
 .Lttprev: .long _ve_ttprev
 .Lneedle: .long _ve_needle_c
@@ -124,6 +200,7 @@ _ve_touch:
 .Lprev: .long   _ve_prev
 .Ltxt:  .long   _ve_txt_c
 .Ltprev: .long  _ve_tprev
+.Ltxtcol: .long _ve_txtcol
 
         .section .data
         .global _ve_prev, _ve_tprev

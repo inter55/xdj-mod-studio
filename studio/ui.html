@@ -203,7 +203,7 @@ kbd { font: 11px var(--mono); background: var(--raise2); border: 1px solid var(-
 .libhead { display: flex; align-items: baseline; gap: 12px; margin-bottom: 10px; }
 .chips { display: flex; gap: 6px; align-items: center; margin-bottom: 8px; }
 .list { flex: 1; overflow: auto; border-top: 1px solid var(--line); }
-.tr { display: grid; grid-template-columns: 24px minmax(0, 2.2fr) minmax(0, 1.4fr) 62px 52px 104px 84px; gap: 10px; align-items: center; padding: 6px 8px; border-radius: 6px; }
+.tr { display: grid; grid-template-columns: 24px minmax(0, 3fr) minmax(0, 1.3fr) 52px 44px 88px 68px; gap: 10px; align-items: center; padding: 6px 8px; border-radius: 6px; }
 .tr.h { color: var(--faint); font-size: 11.5px; position: sticky; top: 0; background: var(--panel); z-index: 1; }
 .tr:not(.h):hover { background: var(--raise); }
 .tr.sel { background: var(--raise2); box-shadow: inset 2px 0 0 var(--blue); }
@@ -365,6 +365,87 @@ details.fine[open] summary { color: var(--text); }
 .steps3 .num { width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; font-weight: 700; font-size: 13px; background: var(--raise2); border: 1px solid var(--line2); color: var(--dim) !important; }
 .steps3 .mcard:hover .num { background: var(--blue); border-color: var(--blue); color: #fff !important; }
 @media (max-width: 860px) { .steps3, .looks { grid-template-columns: 1fr; } }
+
+/* ---- 2026-12-13 v2: side bar, flat dark surfaces, big pictures of the looks */
+:root { --bg: #0a0b0d; --panel: #121418; --raise: #1a1d22; --raise2: #242830; --line: #1f2329; --line2: #323842;
+  --blue: #4b8dff; --blue-d: #2f6fe0; --r: 16px; }
+:root[data-theme=light] { --bg: #f5f6f8; --panel: #fff; --raise: #f0f2f5; --raise2: #e4e7ec; --line: #e4e7ec; --line2: #ccd1d9; --blue: #2868e8; }
+@media (prefers-color-scheme: light) { :root:not([data-theme=dark]) { --bg: #f5f6f8; --panel: #fff; --raise: #f0f2f5; --raise2: #e4e7ec; --line: #e4e7ec; --line2: #ccd1d9; --blue: #2868e8; } }
+body { display: grid; grid-template-columns: 208px minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); background: var(--bg) !important; font-size: 14px; }
+.bar { grid-column: 1; flex-direction: column; align-items: stretch; height: 100vh; padding: 18px 12px 14px; gap: 22px; border: 0; border-right: 1px solid var(--line);
+  background: var(--bg) !important; background-image: none !important; box-shadow: none !important; }
+.brand { width: auto; padding: 0 8px; font-size: 15px; gap: 10px; }
+.tabs { flex-direction: column; align-self: auto; gap: 3px; }
+.tabs button, .navb { display: flex; align-items: center; gap: 12px; width: 100%; padding: 10px 12px; border: 0; border-radius: 10px; background: none; color: var(--dim); font-weight: 560; text-align: left; cursor: pointer; }
+.tabs button svg, .navb svg { width: 18px; height: 18px; flex: none; }
+.tabs button:hover, .navb:hover { background: var(--raise); color: var(--text); }
+.tabs button[aria-selected=true], .navb[aria-selected=true] { background: var(--raise2); color: var(--text); }
+.tabs button[aria-selected=true] svg { color: var(--blue); }
+.tabs button[aria-selected=true]::after { display: none; }
+.right { margin: auto 0 0; flex-direction: column; align-items: stretch; gap: 3px; }
+.gear { display: flex; width: 100%; height: auto; border-radius: 10px; place-items: initial; }
+.status { padding: 10px 12px; border-radius: 10px; border: 1px solid var(--line); margin-bottom: 8px; font-size: 12.5px; }
+#buildstamp { margin: 6px 12px 0 !important; font-size: 10.5px; }
+main { grid-column: 2; height: 100vh; }
+.panel { background: var(--panel) !important; box-shadow: none !important; }
+.btn { border-radius: 10px; padding: 8px 15px; border-color: var(--line2); }
+.btn.sm { border-radius: 8px; padding: 5px 11px; }
+.btn.primary { background: var(--blue); border-color: transparent; box-shadow: none; }
+.btn.big { padding: 12px 22px; border-radius: 12px; }
+.seg, .seg button { border-radius: 10px; } .seg button { border-radius: 8px; }
+h1 { font-size: 28px; letter-spacing: -.03em; } h2 { font-size: 15px; }
+@font-face { font-family: 'x-outfit'; src: url('/api/font?f=outfit'); font-weight: 100 900; font-display: swap; }
+@font-face { font-family: 'x-spartan'; src: url('/api/font?f=spartan'); font-weight: 100 900; font-display: swap; }
+@font-face { font-family: 'x-lexend'; src: url('/api/font?f=lexend'); font-weight: 100 900; font-display: swap; }
+@font-face { font-family: 'x-jost'; src: url('/api/font?f=jost'); font-weight: 100 900; font-display: swap; }
+@font-face { font-family: 'x-montserrat'; src: url('/api/font?f=montserrat'); font-weight: 100 900; font-display: swap; }
+@font-face { font-family: 'x-figtree'; src: url('/api/font?f=figtree'); font-weight: 100 900; font-display: swap; }
+.hero h1 .way { display: block; height: 1.25em; white-space: nowrap; transition: opacity .22s, transform .22s; transform-origin: 0 60%; }
+.hero h1 .way.out { opacity: 0; transform: translateY(7px); }
+.hero .bezel { position: relative; } .hero .bezel img { transition: opacity .45s; } .hero .bezel #hpic2 { position: absolute; inset: 0; width: 100%; height: 100%; padding: inherit; border-radius: inherit; opacity: 0; box-sizing: border-box; }
+a { color: var(--blue); }
+:root[data-theme=light] .bezel { box-shadow: 0 10px 26px -14px #0007; } :root[data-theme=light] .eyebrow { color: #a86400; }
+@media (prefers-color-scheme: light) { :root:not([data-theme=dark]) .bezel { box-shadow: 0 10px 26px -14px #0007; } :root:not([data-theme=dark]) .eyebrow { color: #a86400; } }
+@media (max-width: 1120px) { .insp { width: 270px; } .tr { grid-template-columns: 24px minmax(90px, 2fr) minmax(0, 1.2fr) 52px 44px 86px 66px; gap: 8px; } }
+@media (max-width: 900px) { #p-builder .builder-body { display: block !important; } #p-builder .lookcol { margin-top: 12px; } #p-tracks .insp { display: none; } .selbar { flex-wrap: wrap; } .stagecol { overflow: visible !important; min-height: max-content; } .lookcol { overflow: visible !important; } }
+.lookrow { display: flex; align-items: center; gap: 12px; padding: 10px 0 12px; border-bottom: 1px solid var(--line); } .lookrow img { width: 92px; aspect-ratio: 5 / 3; border-radius: 5px; background: #000; } .lookrow .d { color: var(--dim); font-size: 12.5px; }
+.libhead h1 { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 22px; } #filters button, .selbar .btn, #fshow { white-space: nowrap; } #search { min-width: 90px; flex: 0 1 200px; }
+#wfs img:not([src]), #wfs img[src=""] { visibility: hidden; }
+.hero { padding: 0 !important; overflow: hidden; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); gap: 0; align-items: center; }
+.hero .htxt { padding: 34px 10px 34px 34px; }
+.hero h1 { font-size: 32px; line-height: 1.12; }
+.hero .hpic { padding: 26px 26px 26px 14px; }
+.bezel { border-radius: 14px; background: #000; border: 1px solid #2b3038; padding: 8px; box-shadow: 0 24px 60px -20px #000; }
+.bezel img { display: block; width: 100%; aspect-ratio: 5 / 3; border-radius: 7px; background: #000; }
+.home { width: min(1020px, 100%); gap: 14px; }
+.steps3 .mcard { transition: border-color .15s, background .15s; } .mcard:hover:not(:disabled) { transform: none; box-shadow: none; background: var(--raise) !important; }
+.cable { border: 1px solid var(--line2); background: var(--panel); border-radius: var(--r); padding: 14px 18px; margin: 0; }
+.cable svg { width: 34px; height: 34px; } .cable .cbig { font-size: 15px; font-weight: 650; } .cable .csub { font-size: 12.5px; margin-top: 2px; }
+.cable.on { border-color: #3ecf8e66; background: var(--panel); }
+#p-builder .builder-body { grid-template-columns: minmax(0, 1fr) 372px; gap: 14px; }
+#p-builder .stagecol { order: 1; } #p-builder .lookcol { order: 2; }
+.stagecol .panel { border: 0; background: none !important; padding: 4px 2px; }
+.stagehead { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; min-height: 36px; }
+.stagehead h1 { font-size: 22px; } .stagehead .seg { margin-left: auto; }
+.lookcol { scrollbar-width: thin; } #dctlmsg.bad { color: var(--red, #ff6b6b); } .dblk details.fine { margin: 2px 0 0; grid-column: 1 / -1; flex-basis: 100%; } .stagehead > div:first-child { min-width: 0; }
+.stagecol .screen { border: 0; border-radius: 8px; }
+.looks { gap: 8px; } .look { border-radius: 12px; padding: 5px; background: none; border-color: transparent; }
+.look:hover { transform: none; background: var(--raise); border-color: transparent; }
+.look[aria-pressed=true] { background: var(--raise); box-shadow: 0 0 0 2px var(--blue); border-color: transparent; }
+.look img { border-radius: 8px; border: 1px solid var(--line); }
+.look .plus { display: grid; place-items: center; width: 100%; aspect-ratio: 5 / 3; border-radius: 8px; border: 1.5px dashed var(--line2); color: var(--dim); font-size: 26px; }
+.look small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.betatag { font-size: 11px; font-weight: 600; color: var(--blue); border: 1px solid #4b8dff55; border-radius: 99px; padding: 1px 8px; }
+.pals { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+.pals button { border: 1px solid var(--line2); border-radius: 9px; padding: 0; height: 34px; overflow: hidden; display: flex; cursor: pointer; background: none; }
+.pals button i { flex: 1; height: 100%; } .pals button:hover { border-color: var(--text); }
+.actionbar { background: var(--bg); padding: 12px 18px; }
+.sw span { min-height: 0; font-size: 11.5px; }
+.pick { padding: 12px 0; }
+.mods-body { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+#act { top: 16px; }
+@media (max-width: 900px) { body { grid-template-columns: 64px minmax(0, 1fr); } .bar { padding: 14px 8px; } .brand span, .tabs button span, .navb span.l, .status span:last-child, #buildstamp { display: none; }
+  .hero { grid-template-columns: 1fr; } .hero .hpic { padding-top: 0; } #p-builder .builder-body { grid-template-columns: 1fr; overflow: auto; } .mods-body { grid-template-columns: 1fr; overflow: auto; } }
 </style>
 </head>
 <body>
@@ -374,18 +455,18 @@ details.fine[open] summary { color: var(--text); }
     <span>XDJ Mod Studio</span>
   </div>
   <nav class="tabs" role="tablist">
-    <button role="tab" data-p="home" aria-selected="true">Home</button>
-    <button role="tab" data-p="builder" aria-selected="false">Look</button>
-    <button role="tab" data-p="tracks" aria-selected="false">Tracks</button>
-    <button role="tab" data-p="mod" aria-selected="false">Install</button>
-    <button role="tab" data-p="emu" aria-selected="false">Try it</button>
+    <button role="tab" data-p="home" aria-selected="true" title="Home"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 11l8-7 8 7v9h-6v-6h-4v6H4z"/></svg><span>Home</span></button>
+    <button role="tab" data-p="builder" aria-selected="false" title="Look"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="13" rx="2"/><path d="M3 11h4l2-4 3 8 2-4h7M9 21h6"/></svg><span>Look</span></button>
+    <button role="tab" data-p="tracks" aria-selected="false" title="Tracks"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/></svg><span>Tracks</span></button>
+    <button role="tab" data-p="mod" aria-selected="false" title="Install"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m0 0l-5-5m5 5l5-5M4 20h16"/></svg><span>Install</span></button>
+    <button role="tab" data-p="emu" aria-selected="false" title="Try it"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 4l13 8-13 8z"/></svg><span>Try it</span></button>
   </nav>
   <div class="right">
     <span class="status" title="XDJ-700 connected over USB"><span class="dot" id="deckdot"></span><span id="decktxt">No deck</span></span>
     <button class="btn sm primary" id="updpill" hidden>Update available</button>
-    <span class="small faint" id="buildstamp" style="margin-left:auto;margin-right:10px"></span>
-      <button class="btn sm quiet" id="actbtn">Activity <span class="dot" id="actdot" hidden></span></button>
-      <button class="gear" role="tab" data-p="settings" aria-selected="false" title="Settings" aria-label="Settings"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M19.4 13a7.6 7.6 0 0 0 0-2l2-1.6-2-3.4-2.4 1a7.4 7.4 0 0 0-1.7-1L15 3.5h-4l-.4 2.5a7.4 7.4 0 0 0-1.7 1l-2.4-1-2 3.4L6.6 11a7.6 7.6 0 0 0 0 2l-2 1.6 2 3.4 2.4-1a7.4 7.4 0 0 0 1.7 1l.4 2.5h4l.4-2.5a7.4 7.4 0 0 0 1.7-1l2.4 1 2-3.4zM12 15.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7z"/></svg></button>
+      <button class="navb" id="actbtn" title="Activity"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12h4l3-8 4 16 3-8h4"/></svg><span class="l">Activity</span> <span class="dot" id="actdot" hidden></span></button>
+      <button class="gear navb" role="tab" data-p="settings" aria-selected="false" title="Settings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 3v3m0 12v3M3 12h3m12 0h3M5.6 5.6l2.2 2.2m8.4 8.4l2.2 2.2m0-12.8l-2.2 2.2M7.8 16.2l-2.2 2.2"/></svg><span class="l">Settings</span></button>
+      <span class="small faint" id="buildstamp"></span>
   </div>
 </header>
 
@@ -393,16 +474,11 @@ details.fine[open] summary { color: var(--text); }
 <section class="page on" id="p-home" role="tabpanel">
   <div class="home">
     <div class="panel hero" id="hero">
-      <svg class="jog" viewBox="0 0 150 150" aria-hidden="true">
-        <circle class="ring" cx="75" cy="75" r="66" fill="none" stroke-width="6"/>
-        <g class="plat"><circle cx="75" cy="75" r="57" fill="#1e2026"/>
-          <g fill="#3a3d47" id="dimples"></g><rect x="72" y="22" width="6" height="14" rx="3" fill="#eceef2"/></g>
-        <circle cx="75" cy="75" r="19" fill="#eceef2"/>
-      </svg>
-      <div><div class="eyebrow">For XDJ-700 · firmware 1.15</div>
+      <div class="htxt"><div class="eyebrow">For XDJ-700 · firmware 1.15</div>
         <h1 id="hhead">Checking your setup…</h1><p id="hsub"></p>
-        <div class="row"><button class="btn primary big" id="hgo">Mod my XDJ-700</button><button class="btn" id="hemu">Try the emulator</button></div>
+        <div class="row"><button class="btn primary big" id="hgo">Mod my XDJ-700</button><button class="btn big" id="hemu">Try the emulator</button></div>
         </div>
+      <div class="hpic"><div class="bezel"><img id="hpic" alt="The deck's screen in one of the looks"><img id="hpic2" alt=""></div></div>
     </div>
     <div class="steps3">
       <button class="panel mcard" data-go="builder"><span class="num">1</span><b>Choose your look</b><span>Screen style, colours and waveforms.</span></button>
@@ -456,6 +532,7 @@ details.fine[open] summary { color: var(--text); }
     <div class="panel pad scroll">
       <button class="btn sm quiet back" data-back>‹ Back</button>
       <h2>Pick your mods</h2>
+      <div class="lookrow"><img id="mlookpic" alt=""><div class="grow"><b id="mlook">Classic</b><div class="d">The look of the screen</div></div><button class="btn sm" id="mlookgo">Change</button></div>
       <div class="pick" id="pk-wave">
         <input type="checkbox" id="pk-wave-on" checked>
         <div class="body"><b>Colour waveforms</b><div class="d">RGB or 3-band waveforms.</div></div>
@@ -474,7 +551,7 @@ details.fine[open] summary { color: var(--text); }
       </div>
       <div class="pick" id="pk-stems">
         <input type="checkbox" id="pk-stems-on" checked>
-        <div class="body"><b>Live stems</b><div class="d">Mute vocals, drums, bass or other — <b>only on tracks you've made stems for</b> in Track Builder. The deck can't split a song by itself.</div></div>
+        <div class="body"><b>Live stems</b><div class="d">Mute vocals, drums, bass or other. Works on tracks you made stems for in Tracks.</div></div>
       </div>
       <div class="pick" id="pk-phase">
         <input type="checkbox" id="pk-phase-on" checked>
@@ -482,11 +559,11 @@ details.fine[open] summary { color: var(--text); }
       </div>
       <div class="pick" id="pk-tfilter">
         <input type="checkbox" id="pk-tfilter-on">
-        <div class="body"><b>Track filter <span class="faint">beta</span></b><div class="d">The XDJ-1000MK2's TRACK FILTER on the 700: BPM (± a range), key, rating, colour, My Tag and MASTER PLAYER. In a track list, tap the funnel at the right of the list header to switch it on or off; hold it for the filter screen. Saved on the stick.</div></div>
+        <div class="body"><b>Track filter <span class="faint">beta</span></b><div class="d">Show only tracks by BPM, key, rating, colour or My Tag. Tap the funnel in a track list; hold it for the settings.</div></div>
       </div>
       <div class="pick" id="pk-fps30">
         <input type="checkbox" id="pk-fps30-on">
-        <div class="body"><b>30 fps screen <span class="faint">beta</span></b><div class="d">A smoother screen: 30 pictures a second instead of 20. Not tried on a real deck yet; if the screen looks wrong, switch the deck off and on to go back.</div></div>
+        <div class="body"><b>30 fps screen <span class="faint">beta</span></b><div class="d">A smoother screen: about 30 pictures a second instead of 20 (measured on a deck).</div></div>
       </div>
       <div class="pick" id="pk-themes">
         <input type="checkbox" id="pk-themes-on" checked>
@@ -502,25 +579,23 @@ details.fine[open] summary { color: var(--text); }
         <div class="stack scroll" style="min-height:0">
       <div class="panel pad">
         <div class="step"><span class="n">1</span><div>
-          <b>One time: give the deck the stick reader</b>
-          <div class="small dim">Build this once, flash it once. After that the deck reads your mods off any stick by itself — no cable, ever again.</div>
+          <b>Once: teach the deck to read mods</b>
+          <div class="small dim">A small update so the deck can read mods from a stick. You flash it once.</div>
         </div></div>
         <div class="row" style="margin-top:12px"><input class="field" id="stickupd" type="text" placeholder="~/Downloads/XDJ700.UPD" spellcheck="false" autocomplete="off"><button class="btn" id="stickupdpick">Choose…</button></div>
-        <div class="row" style="margin-top:10px;flex-wrap:wrap"><span class="dim">Version number</span><input class="field" id="stickver" type="text" value="1.16" style="width:86px" spellcheck="false" autocomplete="off"><span class="small dim">Must be higher than the number UTILITY shows on your deck (e.g. 1.17 if it says 1.16).</span></div>
-        <div class="row" style="margin-top:10px;flex-wrap:wrap"><button class="btn primary" id="stickload" disabled>Build the reader-only update</button></div>
-        <div class="small dim" style="margin-top:8px">Stock 1.15 plus the reader, nothing else: <b>none of the ticks on the left go into this file</b> — your mods are written to the stick in step 2.</div>
-        <label class="row" style="margin-top:10px;align-items:flex-start"><input class="stickack" data-k="brick" type="checkbox" style="margin-top:3px"> <span class="small dim">A bad flash can brick the deck, so I'll stay on mains power and keep the official 1.15 file on a second stick to go back.</span></label>
-        <div class="small faint" style="margin-top:8px">Saved to Downloads › “XDJ700 modded update”. The app never flashes it for you.</div>
+        <div class="row" style="margin-top:10px;flex-wrap:wrap"><span class="dim">Version number</span><input class="field" id="stickver" type="text" value="1.16" style="width:86px" spellcheck="false" autocomplete="off"><span class="small dim">Higher than the one UTILITY shows on your deck.</span></div>
+        <div class="row" style="margin-top:10px;flex-wrap:wrap"><button class="btn primary" id="stickload" disabled>Build the update</button></div>
+        <details class="fine" style="margin-top:8px"><summary class="small">Good to know</summary><div class="small dim">The file is the official 1.15 plus the stick reader, nothing else: your mods go on the stick in step 2. It is saved in Downloads › “XDJ700 modded update”. Run it on the deck like a normal Pioneer DJ update, and leave the deck plugged in until it says it has finished.</div></details>
       </div>
       <div class="panel pad">
         <div class="step"><span class="n">2</span><div>
-          <b>Every time: put your mods on the stick</b>
+          <b>Put your mods on the stick</b>
           <div class="small dim" id="sticksel">…</div>
         </div></div>
         <div class="row" style="margin-top:12px;flex-wrap:wrap"><button class="btn primary" id="stickpack">Write mods to my stick</button></div>
-        <div class="small faint" style="margin-top:8px">About 5 minutes. Changed your mods? Rewrite the file — no reflashing.</div>
-        <div class="small faint" style="margin-top:6px">The deck only reads this file once step 1 is on it (UTILITY shows 1.16 or higher). A deck still showing <b>1.15</b> ignores it completely — that is not a broken file.</div>
-        <div class="small faint" style="margin-top:10px">No flash at all? <a href="#" id="stickarm">Send the loader over the cable</a> — once per power-on, nothing permanent.</div>
+        <div class="small faint" style="margin-top:8px">About 5 minutes. Changed something? Write the file again, no new update needed.</div>
+        <details class="fine" style="margin-top:8px"><summary class="small">Nothing happens on the deck?</summary><div class="small dim">Hold MENU for UTILITY and look at the version. 1.15 means step 1 is not on the deck yet, so it ignores the file. <b>Two linked decks, one stick:</b> the deck without the stick needs an update built with app version 1.4 or newer.</div></details>
+        <details class="fine"><summary class="small">Without an update</summary><div class="small dim">The stick reader can also be sent <a href="#" id="stickarm">over the cable</a>. You do that again after each time the deck was off.</div></details>
       </div>
       <div class="row" style="padding:2px 4px 0;flex-wrap:wrap;gap:8px">
         <span class="dot" id="deckdot2"></span><span class="small dim" id="deckline">Not connected</span>
@@ -535,33 +610,28 @@ details.fine[open] summary { color: var(--text); }
 
 <section class="page" id="p-builder" role="tabpanel">
   <div class="builder-body">
-    <div class="panel pad scroll">
+    <div class="panel pad scroll lookcol">
       <div id="nothemes" class="notice bad" hidden style="margin-bottom:12px"><div><b>No theme presets loaded.</b><div id="themeerr" class="small" style="user-select:text"></div><div class="small">Project folder: <code id="themeroot"></code>. Presets live in its <code>mods/themes.py</code>; point Settings at the folder that has it.</div></div></div>
-      <div class="sec first">
-        <h2>Screen</h2>
-        <div class="looks" id="looks">
-          <button class="look" data-v="classic"><img alt=""><b>Classic</b><small>The XDJ-700 screen</small></button>
-          <button class="look" data-v="3000"><img alt=""><b>CDJ-3000</b><small>Big waveform</small></button>
-          <button class="look" data-v="1500x"><img alt=""><b>CDJ-1500X</b><small>Centred waveform</small></button>
-          <button class="look" data-v="studio"><img alt=""><b>Studio</b><small>Our own design</small></button>
-          <button class="look" data-v="custom"><img alt=""><b>Your own</b><small>Start from a blank screen</small></button>
-        </div>
-        <div class="small dim" id="looknote" style="margin-top:8px" hidden>These screens are a preview for now<span class="soon">Coming to the deck</span></div>
+      <div class="sec first" id="lookpick">
+        <h2>Looks</h2>
+        <div class="looks" id="looks"></div>
       </div>
-      <div class="sec" id="designer" hidden>
-        <h2>Design your screen</h2>
-        <div class="small dim" style="margin-bottom:10px" id="dintro"></div>
-        <div class="seg" id="dmode" style="margin-bottom:10px"><button data-v="stack">Stack parts</button><button data-v="free">Place anywhere</button></div>
+      <div class="sec first" id="designer" hidden>
+        <button class="btn sm quiet back" id="dback">‹ All looks</button>
+        <div class="row" style="margin-bottom:10px"><h2 style="margin:0">Your own look</h2><span class="grow"></span><button class="btn sm quiet" id="dundo" disabled>Undo</button></div>
+        <div class="seg" id="dmode" style="margin-bottom:8px"><button data-v="stack">Simple</button><button data-v="free">Advanced</button></div>
+        <div class="small dim" style="margin-bottom:12px" id="dintro"></div>
         <div class="row" style="margin-bottom:10px;gap:8px;flex-wrap:wrap">
           <label class="small dim" for="dpreset">Start from</label><select class="field" id="dpreset"></select>
           <label class="small dim" for="dfont">Font</label><select class="field" id="dfont"></select>
         </div>
         <div class="ctl"><span>Rounded corners</span><input type="range" id="dradius" min="0" max="16" step="1"><output id="o-dradius"></output></div>
         <div class="ctl"><span>Labels in CAPITALS</span><input type="checkbox" id="dcaps"></div>
-        <h3 class="small dim" style="margin:12px 0 6px">Colours</h3>
-        <div class="dcols" id="dcols"></div>
+        <h3 class="small dim" style="margin:14px 0 6px">Colours</h3>
+        <div class="pals" id="dpals"></div>
+        <details class="fine"><summary class="small">Change single colours</summary><div class="dcols" id="dcols"></div></details>
         <div id="dstack">
-        <h3 class="small dim" style="margin:12px 0 6px">Parts of the screen (top to bottom)</h3>
+        <h3 class="small dim" style="margin:12px 0 6px">Parts, top to bottom</h3>
         <div class="dz" id="dblocks"></div>
         </div>
         <div id="dfree" hidden>
@@ -577,8 +647,9 @@ details.fine[open] summary { color: var(--text); }
           <button class="btn sm" id="dctlb" style="margin-top:6px" hidden>Add the missing ones</button>
         </div>
       </div>
-      <div class="sec">
-        <h2>Colour</h2>
+      <div class="sec" id="coloursec">
+        <h2 id="colh">Colour</h2>
+        <div class="small dim" id="colnote" style="margin:-4px 0 10px" hidden>For BROWSE, MENU and the other screens. Your look keeps its own colours.</div>
         <div class="sws" id="sws"></div>
         <div class="row" style="margin:10px 0 4px"><label class="small dim" for="tcolor">Pick your own colour</label><input type="color" id="tcolor" value="#3b5f99" title="Pick any colour: the deck's blues become this colour"></div>
         <details class="fine"><summary>Fine-tune and save</summary>
@@ -597,7 +668,7 @@ details.fine[open] summary { color: var(--text); }
         </div>
         </details>
       </div>
-      <div class="sec">
+      <div class="sec" id="wavesec">
         <h2>Waveform</h2>
         <div class="seg" id="wstyle"><button data-v="blue">Blue</button><button data-v="rgb" class="on">RGB</button><button data-v="3band">3-Band</button></div>
         <div class="row" id="wcustom" hidden style="margin-top:8px"><label class="small dim" for="customc">Custom colour</label><input type="color" id="customc" value="#6ba3f0"></div>
@@ -619,29 +690,28 @@ details.fine[open] summary { color: var(--text); }
       </div>
     </div>
 
-    <div class="stack scroll" style="min-height:0">
+    <div class="stack scroll stagecol" style="min-height:0">
       <div class="panel pad">
-        <div class="row" style="margin-bottom:10px" id="pscreenrow">
-          <div class="seg" id="pscreen"><button data-v="main">Player</button><button data-v="perform">Perform</button><button data-v="lit">Lit</button></div>
-          <span class="small faint grow" id="ptrack" style="text-align:right;overflow:hidden;text-overflow:ellipsis;white-space:nowrap"></span>
-        </div>
-        <div class="screen"><img id="pimg" alt="Theme preview of the deck screen"><div id="pmsg" class="pmsg" hidden></div><div id="dover" hidden></div></div>
+        <div class="stagehead"><div><h1 id="lname">Classic</h1><div class="small dim" id="ldesc"></div></div><span class="betatag" id="lbeta" title="Added in version 2">New</span>
+          <div class="seg" id="pscreen"><button data-v="main">Player</button><button data-v="perform">Perform</button><button data-v="menus" id="pmenus">Menus</button></div></div>
+        <div class="bezel"><div class="screen"><img id="pimg" alt="Theme preview of the deck screen"><div id="pmsg" class="pmsg" hidden></div><div id="dover" hidden></div></div></div>
         <div class="small faint" id="dhint" hidden style="margin-top:8px">Drag a piece to move it, drag its corner to resize. Click empty space to deselect.</div>
-        <div class="small faint" style="margin-top:8px">Uses the deck's own colour maths. Waveforms follow the track from Track Builder.</div>
+        <div class="small faint" id="ptrack" style="margin-top:10px"></div>
       </div>
     </div>
   </div>
   <div class="actionbar">
-    <button class="btn primary" id="testemu">Test in Emulator</button>
-    <span class="small dim">Applies this theme and waveform to the emulator, then opens it.</span>
+    <button class="btn primary" id="testemu">Try it</button>
+    <button class="btn" id="looksend">Send to my deck</button>
+    <span class="small dim" id="sendnote">Over the USB cable, about 3 minutes. Gone again when you switch the deck off.</span>
   </div>
 </section>
 
 <section class="page" id="p-tracks" role="tabpanel">
   <div class="panel lib">
     <div class="libhead"><h1 id="ltitle">Library</h1><span class="small dim" id="lstats"></span></div>
-    <div class="notice" id="stemsnote" style="margin-bottom:10px"><div><b>Stems don't happen on the deck by themselves.</b> The XDJ-700 can't split a song: pick tracks here and press <b>Make stems</b> (the Mac does the splitting). Only those tracks respond to PERFORM › STEMS; on any other track the pads do nothing.</div></div>
-    <div id="callout" class="notice" hidden style="margin-bottom:10px"><span id="ctitle"></span><button class="btn sm" id="fixall">Add to all</button></div>
+    <div class="notice" id="stemsnote" style="margin-bottom:10px"><div>For stems on the deck, pick tracks here and press <b>Make stems</b>. Your computer splits them; the deck can't.</div></div>
+    <div id="callout" class="notice" hidden style="margin-bottom:10px"><span id="calltxt"></span><button class="btn sm" id="fixall">Add to all</button></div>
     <div class="chips">
       <div class="seg" id="filters"><button data-f="all">All tracks</button><button data-f="need3">Needs 3-band</button><button data-f="vers">Stems files</button></div>
       <button class="btn sm" id="fshow">Filter playlists</button>
@@ -662,7 +732,7 @@ details.fine[open] summary { color: var(--text); }
     <div class="list" id="list"></div>
     <div class="selbar">
       <span class="dim" id="selc">Nothing selected</span><span class="grow"></span>
-      <span class="small faint" style="margin-right:10px">Stems only work on tracks made here. The track is replaced by its stems version under its own name, in its own folder: it stays in ARTIST / TRACK with its cues, and the original is kept beside it as .pre-stems. MP3/M4A/FLAC are rewritten as WAV or AIFF and their library entry moves with them. There is no sidecar to hunt for and nothing to switch on.</span>
+      <button class="btn sm quiet" id="stemshow">How stems work</button>
       <button class="btn" id="b3">Add 3-band</button><button class="btn primary" id="bstems">Make stems</button>
     </div>
   </div>
@@ -685,7 +755,7 @@ details.fine[open] summary { color: var(--text); }
       <div class="row"><button class="btn primary" id="ix7s" style="flex:1">Build deck stems file</button></div>
     </div>
     <div id="x7krow" hidden>
-      <div class="lbl" style="margin-top:8px"><span>Live key shift</span><span class="faint">shift while it plays, no file (proof of the deck feature)</span></div>
+      <div class="lbl" style="margin-top:8px"><span>Hear it in another key</span><span class="faint">in semitones</span></div>
       <div class="row"><input type="range" id="x7klive" min="-4" max="4" step="0.25" value="0" style="flex:1"><span class="num small" id="x7klivev">+0</span></div>
     </div>
     <audio id="audio" preload="none"></audio>
@@ -702,6 +772,10 @@ details.fine[open] summary { color: var(--text); }
       <div><h2>Firmware</h2><select id="fwsel" style="width:100%"></select></div>
       <div class="row"><span class="dot" id="emudot"></span><span class="small dim grow" id="emustate">Starting…</span><button class="btn sm" id="emurestart">Restart</button></div>
       <div class="small faint" id="fwnote">Your mods built into the deck's firmware. Changing a mod restarts it.</div>
+    </div>
+    <div class="panel" id="sndbeta" hidden>
+      <h2>Sound <span class="betatag">beta</span></h2>
+      <div class="small dim">Sound can stutter and the screen can lag here while a track plays. That is the emulator, not your deck.</div>
     </div>
     <div class="panel">
       <h2>USB stick</h2>
@@ -725,6 +799,7 @@ details.fine[open] summary { color: var(--text); }
     <div class="panel">
       <h2>Mods in the emulator</h2>
       <dl class="kv small" style="margin:0">
+        <dt>Look</dt><dd id="a-look">Classic</dd>
         <dt>Theme</dt><dd id="a-theme">stock</dd>
         <dt>Waveform</dt><dd id="a-wave">stock</dd>
         <dt>Audio effect</dt><dd id="a-fx">Key Shift + Touch FX</dd>
@@ -750,22 +825,13 @@ details.fine[open] summary { color: var(--text); }
 <section class="page" id="p-upd" role="tabpanel">
   <div class="settings">
     <button class="btn sm quiet back" data-back style="align-self:flex-start">‹ Back</button>
-    <div class="notice bad" style="flex-direction:column;gap:6px">
-      <b style="font-size:15px">Danger zone: this makes a FIRMWARE file you flash yourself.</b>
-      <div>Every other mod in this app lives in the deck's memory, and switching the deck off and on removes it. A permanent update does <b>not</b> go away when you switch off.</div>
-      <ul style="margin:4px 0 0 18px;padding:0;line-height:1.5">
-        <li><b>It can brick your deck.</b> A bad file, a power cut or pulling the stick mid-update can leave the XDJ-700 needing a Pioneer DJ service centre.</li>
-        <li><b>Flashed on a real deck once.</b> A tester ran a v1.16 build and reported it working. Every file is also boot-tested in the emulator before you get it, but one successful flash is not a guarantee — keep the official v1.15 file to hand.</li>
-        <li><b>No warranty.</b> Pioneer DJ / AlphaTheta do not support modified firmware.</li>
-        <li><b>The way back</b> is the <b>Back to stock</b> button below: it builds a stock file numbered higher than what your deck reports, which the deck will accept. The official v1.15 file can be refused as an older version, so keep it only as a spare.</li>
-      </ul>
-    </div>
+    <div><h1 style="font-size:24px">Build an update file</h1><div class="dim" style="margin-top:6px">The mods built into a firmware file you run on the deck yourself. They stay when you switch it off. To undo it, build <b>Back to stock</b> below and run that the same way.</div></div>
     <div class="panel stack" style="gap:10px">
       <div><h2>1. Your official update file</h2><div class="small dim">The <code>XDJ700.UPD</code> for firmware 1.15 from Pioneer DJ's XDJ-700 support page. Anything else is refused.</div></div>
       <div class="row"><input class="field" id="updpath" type="text" placeholder="~/Downloads/XDJ700.UPD" spellcheck="false" autocomplete="off"><button class="btn" id="updpick">Choose…</button></div>
     </div>
     <div class="panel stack" style="gap:10px">
-      <div><h2>2. What to bake in</h2><div class="small dim">Baked-in mods stay on the deck after power-off.</div>
+      <div><h2>2. What to bake in</h2><div class="small dim">Baked-in mods stay on the deck after power-off. The new looks don't fit in this file: use the USB stick or the cable for those.</div>
         <div class="row" style="margin-top:6px;flex-wrap:wrap;gap:6px"><span class="small dim" style="align-self:center">Presets:</span>
           <button class="btn sm" id="updpre-all">Everything</button>
           <button class="btn sm" id="updpre-pm">Phase meter only</button>
@@ -796,12 +862,9 @@ details.fine[open] summary { color: var(--text); }
       </div>
     </div>
     <div class="panel stack" style="gap:8px">
-      <h2>3. I understand</h2>
-      <label class="row"><input type="checkbox" class="updack" data-k="brick"> Flashing this can brick my deck, and I am doing it at my own risk.</label>
-      <label class="row"><input type="checkbox" class="updack" data-k="recovery"> I know how to get back to stock: the Back to stock build above gives the deck a stock file it will accept.</label>
-      <label class="row"><input type="checkbox" class="updack" data-k="power"> I will keep the deck on mains power and not touch it or the stick until the update says it is complete.</label>
+      <h2>3. Build</h2>
       <div class="row"><button class="btn primary" id="updbtn" disabled>Build update file</button><span class="small dim" id="updmsg">Takes about 5 minutes. The file goes to Downloads / “XDJ700 modded update”, with a READ ME FIRST.</span></div>
-      <div class="small faint">The app only builds the file and boot-tests it in the emulator. It never flashes your deck. You run the update yourself, the normal Pioneer way.</div>
+      <div class="small faint">Run it on the deck like a normal Pioneer DJ update. Leave the deck plugged in and the stick in until it says it has finished.</div>
     </div>
   </div>
 </section>
@@ -926,6 +989,7 @@ async function pickFile(prompt) {
 
 let ST = {}, LIB = {tracks: [], versions: []}, CUR = null, SEL = new Set(), FILTER = 'all', TAB = 'home';
 const LOOK = {view: 'classic', set: false}, CM = {loaded: false, items: []};
+const nice = n => String(n || '').split(/[-_ ]+/).filter(Boolean).map(w => w[0].toUpperCase() + w.slice(1)).join(' ');   // ice-cyan -> Ice Cyan
 const segSet = (id, v) => $$(`#${id} button`).forEach(b => b.setAttribute('aria-pressed', (b.dataset.v ?? b.dataset.f) === v));
 
 function showTab(t) {
@@ -980,7 +1044,8 @@ async function state() {
   $('#nothemes').hidden = s.themes_ok; $('#themeerr').textContent = s.themes_err || ''; $('#themeroot').textContent = s.project || '';
   swatches();
   if (!LOOK.set) { LOOK.view = (s.look && s.look.view) || 'classic'; LOOK.screen = (s.look && s.look.screen) || null;
-                   LOOK.set = true; lookSeg(); if (typeof dsShow === 'function') dsShow(); }
+                   LOOK.set = true; if (typeof dsShow === 'function') dsShow(); }
+  lookGallery(); renderHome();
   const cm = $('#community'); cm.hidden = !s.community;
   if (s.community && !CM.loaded) loadCommunity();
   const f = s.lib_formats || {};
@@ -1001,8 +1066,37 @@ const HOME_MODS = () => [
   {n: 'Vinyl brake length', ok: true, d: 'UTILITY › VINYL BRAKE LENGTH', go: 'mods'},
   {n: 'Hot cue gate', ok: true, d: 'UTILITY › HOT CUE GATE: a hot cue plays while you hold the pad and pauses when you let go', go: 'mods'},
 ];
-$('#dimples').innerHTML = Array.from({length: 36}, (_, k) => { const a = k / 36 * Math.PI * 2; return `<circle cx="${75 + 46 * Math.cos(a)}" cy="${75 + 46 * Math.sin(a)}" r="1.8"/>`; }).join('');
 $('#hgo').onclick = () => showTab('mod'); $('#hemu').onclick = () => showTab('emu');
+/* home: the real looks one after the other, "your way." in each one's own font and colour */
+const HERO = [
+  {v: '1500x', f: 'x-outfit', w: 600, c: '#5b95ff', cl: '#2462d8'},
+  {v: 'club', f: 'x-lexend', w: 800, c: '#b6ff2e', cl: '#4c8a00', u: true},
+  {v: 'minimal', f: 'x-jost', w: 300, c: '#f2f2f5', cl: '#16171a'},
+  {v: 'retro', f: 'ui-monospace, Menlo, Consolas, monospace', w: 500, c: '#66e3f7', cl: '#0a7f95', g: true},
+  {v: 'studio', f: 'x-figtree', w: 800, c: '#19d3c5', cl: '#0b8c82'},
+  {v: '3000', f: 'x-spartan', w: 600, c: '#ff8a1f', cl: '#c25a00'}];
+let heroT = null, heroI = 0;
+function wayStyle(h) {
+  const w = $('#hhead .way'); if (!w) return;
+  const light = getComputedStyle(document.documentElement).colorScheme.startsWith('light') || document.documentElement.dataset.theme === 'light'
+    || (!document.documentElement.dataset.theme && matchMedia('(prefers-color-scheme: light)').matches);
+  Object.assign(w.style, {fontFamily: h.f, fontWeight: h.w, color: light ? h.cl : h.c, letterSpacing: h.g ? '-.05em' : h.w < 400 ? '0' : '-.02em',
+    textTransform: h.u ? 'uppercase' : 'none', textShadow: h.g && !light ? '0 0 14px #66e3f766' : 'none'});
+}
+function heroStart() {
+  $('#hpic').src = lookPic(HERO[0].v); wayStyle(HERO[0]);
+  heroT = 1;
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  HERO.forEach(h => { new Image().src = lookPic(h.v); if (h.f.startsWith('x-')) document.fonts.load(`${h.w} 32px ${h.f}`).catch(() => 0); });
+  heroT = setInterval(() => {
+    if (document.hidden || !$('#p-home').classList.contains('on')) return;
+    heroI = (heroI + 1) % HERO.length;
+    const h = HERO[heroI], a = $('#hpic'), b = $('#hpic2'), w = $('#hhead .way');
+    b.onload = () => { b.style.opacity = 1; setTimeout(() => { a.src = b.src; setTimeout(() => { b.style.opacity = 0; }, 60); }, 480); };
+    b.src = lookPic(h.v);
+    if (w) { w.classList.add('out'); setTimeout(() => { wayStyle(h); w.classList.remove('out'); }, 230); }
+  }, 2800);
+}
 function renderHome() {
   if (!ST.project) return;
   // the mod list: what this app gives the deck
@@ -1025,9 +1119,14 @@ function renderHome() {
   $$('[data-fix]').forEach(b => b.onclick = () => b.dataset.fix === 'firmware' ? addFirmware() : showTab(b.dataset.fix));
   $('#checks').hidden = !todo.length;
   const ready = ST.project_ok && ST.fw_ready && ST.themes_ok;
+  if (!heroT) heroStart();
   $('#hero').classList.toggle('ready', !!ready);
-  $('#hhead').textContent = ready ? 'Ready to mod your XDJ-700?' : 'Almost ready';
-  $('#hsub').textContent = ready ? 'Pick your mods, then put them on your USB stick or install them over the cable.' : 'A couple of things need fixing first.';
+  if ($('#hhead').dataset.r !== String(ready)) {
+    $('#hhead').dataset.r = ready;
+    $('#hhead').innerHTML = ready ? 'Your XDJ-700, <span class="way">your way.</span>' : 'Almost ready';
+    if (ready) wayStyle(HERO[heroI]);
+  }
+  $('#hsub').textContent = ready ? 'New screens, stems, key shift and effects. Pick a look, then put it on your USB stick or send it over the cable.' : 'A couple of things need fixing first.';
 }
 
 async function addFirmware() {
@@ -1041,11 +1140,9 @@ async function addFirmware() {
 /* ---- Permanent (UPD) */
 const UPD = {wave: 'rgb'};
 function updReady() {
-  const acks = $$('.updack').every(c => c.checked);
-  $('#updbtn').disabled = !(acks && $('#updpath').value.trim());
+  $('#updbtn').disabled = !$('#updpath').value.trim();
 }
 $$('#updwave button').forEach(b => b.onclick = () => { UPD.wave = b.dataset.v; segSet('updwave', UPD.wave); warn3(UPD.wave); });
-$$('.updack').forEach(c => c.onchange = updReady);
 function updPads() {             /* stems + 8 hot cues live on the PERFORM pads */
   const pads = $('#updpads').checked;
   $$('.updx[data-pads]').forEach(c => { c.disabled = !pads; if (!pads) c.checked = false; });
@@ -1112,12 +1209,11 @@ $('#updlogopick').onclick = async () => {
 };
 $('#updbtn').onclick = async () => {
   const ok = await ask('Build a permanent update file?',
-    'This builds a modified firmware file and boot-tests it in the emulator. Flashing it to the deck is your decision, made later, at your own risk: it can brick the deck. Nothing is flashed by the app.',
+    'This builds a modified firmware file and boot-tests it in the emulator. You run it on the deck yourself afterwards.',
     'Build the file');
   if (!ok) return;
-  const ack = {}; $$('.updack').forEach(c => ack[c.dataset.k] = c.checked);
   const r = await api('/api/upd/build', {path: $('#updpath').value.trim(), mode: UPD.wave,
-    pads: $('#updpads').checked, versions: false, ack,
+    pads: $('#updpads').checked, versions: false,
     banner: ($('#updver').value || '1.16').trim(),
     logo: $('#updlogo').value.trim(),
     extras: $$('.updx').filter(c => c.checked && !c.disabled).map(c => c.dataset.x)});
@@ -1189,17 +1285,21 @@ function modSel() {               /* the Mods page choices (cable + stick file) 
   if (tfilter) parts.push('track filter');
   if (fps30) parts.push('30 fps screen (beta)');
   if (flac) parts.push(opus ? 'FLAC & Opus playback' : 'FLAC playback');
+  if (LOOK.view !== 'classic') parts.unshift(lookName(LOOK.view)[0] + ' look');
   return {mode: wave, pads, themes, liveks, touchfx, stems, phase, flac, opus, tfilter, fps30, label: parts.join(' · ')};
 }
+$('#mlookgo').onclick = () => showTab('builder');
+$('#stemshow').onclick = () => ask('How stems work', 'Your computer splits the track into vocals, drums, bass and the rest. The stems version takes the place of the track on your stick: same name, same cues, same spot in ARTIST and TRACK. The original is kept beside it, ending in .pre-stems. MP3, M4A and FLAC become WAV or AIFF. On the deck, play the track and open PERFORM, STEMS.', 'Got it');
+function mlook() { const v = LOOK.view; $('#mlook').textContent = lookName(v)[0]; const u = lookPic(v); if (u && $('#mlookpic').dataset.u !== u) { $('#mlookpic').dataset.u = u; $('#mlookpic').src = u; } }
 function stickInit() {
+  mlook();
   $('#sticksel').textContent = modSel().label;
   if (!$('#stickupd').value && ST.upd) $('#stickupd').value = ST.upd;
   stickReady();
 }
 function stickReady() {
-  $('#stickload').disabled = !($$('.stickack').every(c => c.checked) && $('#stickupd').value.trim());
+  $('#stickload').disabled = !$('#stickupd').value.trim();
 }
-$$('.stickack').forEach(c => c.onchange = stickReady);
 $('#stickupd').oninput = stickReady;
 $('#stickupdpick').onclick = async () => {
   const p = await pickFile('Choose the OFFICIAL XDJ-700 v1.15 update file (XDJ700.UPD)');
@@ -1210,9 +1310,9 @@ if (scpick) scpick.onclick = e => { e.preventDefault(); showTab('mods'); };
 $('#stickpack').onclick = async () => {
   if (!ST.stick_ok) return toast('Choose your USB stick in Settings first.', true);
   const m = modSel();
-  if (await ask('Write the mods file to your stick?', `${m.label}. The app records the install on the emulated deck (about 5 minutes) and writes XDJMODS/PACK.BIN to ${ST.stick}. Your music and rekordbox files are not touched.`, 'Write file')) {
+  if (await ask('Write the mods file to your stick?', `${m.label}. Takes about 5 minutes and adds one file (XDJMODS/PACK.BIN) to ${ST.stick}. Your music and rekordbox files are not touched.`, 'Write file')) {
     const {label, ...body} = m;
-    api('/api/stick/pack', body).then(r => r && (toast('Making the mods file — about 5 minutes.'), watch()));
+    api('/api/stick/pack', body).then(r => r && (toast('Making the mods file, about 5 minutes.'), watch()));
   }
 };
 $('#stickarm').onclick = async e => {
@@ -1224,30 +1324,18 @@ $('#stickarm').onclick = async e => {
 };
 $('#stickload').onclick = async () => {
   const ok = await ask('Build the loader update?',
-    'This builds the official 1.15 firmware plus the stick loader, and boot-tests it in the emulator, numbered ' + ($('#stickver').value || '1.16').trim() + '. The deck only takes a file numbered higher than what UTILITY shows, so build with 1.17 if it already reports 1.16. Flashing it is your decision, at your own risk: it can brick the deck. Nothing is flashed by the app.',
+    'This builds the official 1.15 firmware plus the stick loader, and boot-tests it in the emulator, numbered ' + ($('#stickver').value || '1.16').trim() + '. The deck only takes a file numbered higher than what UTILITY shows, so build with 1.17 if it already reports 1.16. You run it on the deck yourself afterwards.',
     'Build the file');
   if (!ok) return;
-  const on = $$('.stickack').every(c => c.checked);
-  const ack = {brick: on, recovery: on, power: on};
-  api('/api/stick/loader', {path: $('#stickupd').value.trim(), ack,
-    banner: ($('#stickver').value || '1.16').trim()}).then(r => r && (toast('Building + boot-testing — about 6 minutes.'), watch()));
+  api('/api/stick/loader', {path: $('#stickupd').value.trim(),
+    banner: ($('#stickver').value || '1.16').trim()}).then(r => r && (toast('Building and testing the update, about 6 minutes.'), watch()));
 };
 $('#deckgo').onclick = async () => {
-  const {mode: wave, pads, themes, liveks, touchfx, stems, phase, flac, opus, tfilter, fps30} = modSel();
-  const parts = [wave === 'rgb' ? 'colour waveforms' : 'stock waveforms'];
-  if (pads) parts.push('PERFORM pads');
-  if (themes) parts.push('themes');
-  if (liveks) parts.push('live key shift');
-  if (touchfx) parts.push('Touch FX');
-  if (stems) parts.push('live stems');
-  if (phase) parts.push('phase meter');
-  if (tfilter) parts.push('track filter');
-  if (fps30) parts.push('30 fps screen (beta)');
-  if (flac) parts.push(opus ? 'FLAC & Opus playback' : 'FLAC playback');
+  const {mode: wave, pads, themes, liveks, touchfx, stems, phase, flac, opus, tfilter, fps30, label} = modSel();
   // same session plan as the server (studio/app.py INSTALL_STEPS, ~50 s each)
-  const mins = Math.round(((ST.surveyed ? 1 : 5) + 3 + 1 + 1 + 1 + 1 + 1 + 2 + (pads ? (stems ? 3 : 2) : 0) + (themes ? 4 : 0) + (liveks ? 2 : 0) + (touchfx ? 4 : 0) + (phase ? 3 : 0) + (tfilter ? 2 : 0) + (fps30 ? 1 : 0) + (flac ? (opus ? 5 : 2) : 0)) * 70 / 60);
+  const mins = Math.round(((ST.surveyed ? 1 : 5) + 3 + 1 + 1 + 1 + 1 + 1 + 2 + (pads ? (stems ? 3 : 2) : 0) + (themes ? 4 : 0) + (liveks ? 2 : 0) + (touchfx ? 4 : 0) + (phase ? 3 : 0) + (tfilter ? 2 : 0) + (fps30 ? 1 : 0) + (LOOK.view !== 'classic' ? 5 : 0) + (flac ? (opus ? 5 : 2) : 0)) * 70 / 60);
   if (await ask('Install mods on the deck?',
-    `${parts.join(' · ')}. It takes about ${mins} minutes, plus the moment you eject the stick when asked. Keep the USB stick out of the deck until the log asks for it. Nothing is written to the deck, so when it finishes the mods are in its memory: LEAVE THE DECK SWITCHED ON — switching it off returns it to stock.`, 'Install'))
+    `${label}. It takes about ${mins} minutes, plus the moment you eject the stick when asked. Keep the USB stick out of the deck until the log asks for it. Nothing is written to the deck, so when it finishes the mods are in its memory: LEAVE THE DECK SWITCHED ON — switching it off returns it to stock.`, 'Install'))
     api('/api/deck/install', {mode: wave, pads, themes, liveks, touchfx, stems, phase, flac, opus, tfilter, fps30}).then(r => r && watch());
 };
 
@@ -1264,8 +1352,8 @@ const spec = () => {
 
 function swatches() {
   const th = Object.assign({stock: {spec: null, swatch: ['#29487a', '#3b5f99']}}, ST.themes || {});
-  $('#sws').innerHTML = Object.entries(th).map(([n, t]) => `<button class="sw" aria-pressed="${n === MOD.theme}" data-n="${esc(n)}" title="${esc(n)}">
-    <i style="background:linear-gradient(135deg, ${t.swatch[0]} 50%, ${t.swatch[1]} 50%)"></i><span>${esc(n)}</span></button>`).join('');
+  $('#sws').innerHTML = Object.entries(th).map(([n, t]) => `<button class="sw" aria-pressed="${n === MOD.theme}" data-n="${esc(n)}" title="${esc(nice(n))}">
+    <i style="background:linear-gradient(135deg, ${t.swatch[0]} 50%, ${t.swatch[1]} 50%)"></i><span>${esc(nice(n))}</span></button>`).join('');
   $$('.sw').forEach(b => b.onclick = () => { MOD.theme = b.dataset.n; MOD.touched = true; usePreset(); swatches(); markDirty(); });
 }
 function usePreset() {
@@ -1320,30 +1408,23 @@ function preview() {
   $('#wnote').textContent = {blue: 'Stock XDJ-700 blue waveform.', rgb: 'Each track shows its own rekordbox colours.', '3band': 'Lows in the core, mids, then highs on the outside -- on both the overview and the centre waveform. ' + need3txt(),
     custom: 'Your colour, stock waveform shape.'}[MOD.wave];
   clearTimeout(pt);
-  const styled = LOOK.view !== 'classic';
-  $('#pscreenrow').hidden = styled;
-  $('#looknote').hidden = !styled;
   pt = setTimeout(() => {
-    const p = MOD.theme === 'stock' ? {hue: 'stock'} : spec();
-    if (styled && (LOOK.view === 'custom' || LOOK.view === 'studio')) {
-      const sc = LOOK.view === 'studio' ? STUDIO_SPEC : LOOK.screen;
-      if (!sc) return;
-      previewImg('/api/screenpreview?' + new URLSearchParams({spec: JSON.stringify(sc), track: CUR || ''}));
-      const t = CUR && track(CUR);
-      $('#ptrack').textContent = t ? t.title : 'Demo track -- pick one in Tracks to see yours';
+    const p = MOD.theme === 'stock' ? {hue: 'stock'} : spec(), t = CUR && track(CUR);
+    if (LOOK.view === 'custom') {
+      if (!LOOK.screen) return;
+      previewImg('/api/screenpreview?' + new URLSearchParams({spec: JSON.stringify(LOOK.screen), track: CUR || '', screen: pscreen}));
+      $('#ptrack').textContent = pscreen !== 'main' ? 'Made for you from your colours and font. Design the Player screen; this one follows.' : t ? t.title : 'Example track. Pick one in Tracks to see yours.';
       return;
     }
-    if (styled) {
-      previewImg('/api/viewpreview?' + new URLSearchParams({...p, ...wopts(), view: LOOK.view, track: CUR || ''}));
-      const t = CUR && track(CUR);
-      $('#ptrack').textContent = t ? t.title : 'Demo track -- pick one in Tracks to see yours';
+    if (LOOK.view !== 'classic') {
+      previewImg(lookPic(LOOK.view, pscreen));
+      $('#ptrack').textContent = pscreen === 'menus' ? 'BROWSE, TAG LIST, INFO, MENU, UTILITY and TRACK FILTER look like this.' : 'A real picture of this look, drawn by the same code the deck runs.';
       return;
     }
     const q = {...p, ...wopts(), screen: pscreen, wave: 0, track: CUR || ''};
     if (MOD.lit) q.lit = MOD.lit;
     previewImg('/api/preview?' + new URLSearchParams(q));
-    const t = CUR && track(CUR);
-    $('#ptrack').textContent = t ? t.title : 'Pick a track in Track Builder to preview its waveforms';
+    $('#ptrack').textContent = t ? t.title : 'Example track. Pick one in Tracks to see yours.';
   }, 90);
 }
 SL.forEach(k => $('#' + k).oninput = () => { MOD.theme = 'custom'; MOD.touched = true; swatches(); preview(); markDirty(); });
@@ -1366,21 +1447,21 @@ $('#tcolor').oninput = e => {
 };
 $$('#wstyle button').forEach(b => b.onclick = () => { MOD.wave = b.dataset.v; MOD.touched = true; segSet('wstyle', MOD.wave); preview(); markDirty(); warn3(MOD.wave); });
 $('#customc').oninput = e => { MOD.custom = e.target.value; try { localStorage.setItem('wave_custom', MOD.custom); } catch (_) {} MOD.touched = true; preview(); markDirty(); };
-$$('#pscreen button').forEach(b => b.onclick = () => { pscreen = b.dataset.v; segSet('pscreen', pscreen); preview(); });
+$$('#pscreen button').forEach(b => b.onclick = () => { pscreen = b.dataset.v; segSet('pscreen', pscreen); preview(); dOver(); });
 
 $('#tsave').onclick = async () => {
   const name = $('#tname').value.trim().toLowerCase();
   if (!/^[a-z0-9][a-z0-9-]*$/.test(name)) return toast('Name the theme with lowercase letters, numbers and dashes.', true);
   if (!ST.themes_ok) return toast('Theme engine not found. Choose the project folder in Settings.', true);
   const r = await api('/api/theme/save', {name, spec: spec()}); if (!r) return;
-  watch(); toast(`Saving “${name}”…`);
+  watch(); toast(`Saving “${nice(name)}”…`);
   setTimeout(async () => { await state(); MOD.theme = name; swatches(); }, 2500);
 };
 
 /* Theme Builder -> emulator hand-off */
 function draftMods() {
   const t = MOD.theme === 'stock' ? null : {name: MOD.theme, spec: spec()};
-  return {theme: t, wave: MOD.wave, fx: $('#pk-fx-on').checked ? PICK.fx : null};
+  return {look: LOOK.view, screen: LOOK.view === 'custom' ? LOOK.screen : null, theme: t, wave: MOD.wave, fx: $('#pk-fx-on').checked ? PICK.fx : null};
 }
 async function applyMods() {
   const d = draftMods();
@@ -1440,12 +1521,13 @@ async function emuPoll() {
   const bad = s.error || (s.state === 'error' && s.status);
   const bn = $('#emubanner'); bn.hidden = !bad;
   if (bad) { bn.innerHTML = esc(s.error || s.status) + ' <button class="btn sm" id="togo">Settings</button>'; $('#togo').onclick = () => showTab('settings'); }
-  $('#a-theme').textContent = s.theme || 'stock';
+  $('#a-theme').textContent = nice(s.theme || 'stock');
   const WN = {blue: 'Blue', rgb: 'RGB', '3band': '3-Band'};
   $('#a-wave').textContent = s.stock ? 'stock' : (WN[s.wave] || s.wave || 'RGB');
+  $('#a-look').textContent = s.stock ? '—' : lookName(s.look || 'classic')[0];
   $('#a-fx').textContent = s.stock ? '—' : (s.fx === 'touchfx' ? 'Key Shift + Touch FX' : 'Key Shift');
   $('#sndpanel').hidden = s.engine === 'qemu';     // QEMU plays its own sound
-  $('#fwnote').hidden = s.engine !== 'qemu';
+  $('#fwnote').hidden = $('#sndbeta').hidden = s.engine !== 'qemu';
   const nm = p => (p || '').split('/').filter(Boolean).pop();
   $('#usbline').textContent = s.usb ? `Inserted: ${nm(s.usb)}` : (ST.stick_ok ? `Library: ${nm(ST.stick)}` : 'No library folder chosen yet.');
   $('#usbbtn').textContent = s.usb ? 'Eject' : 'Insert library'; $('#usbbtn').dataset.in = s.usb ? '1' : '';
@@ -1535,7 +1617,7 @@ async function load() {
   const need = LIB.tracks.filter(t => !t.three_band).length, gb = x => (x / 1e9).toFixed(0);
   $('#ltitle').textContent = LIB.name || 'Library';
   $('#lstats').textContent = LIB.tracks.length ? `${LIB.tracks.length} tracks · ${LIB.tracks.length - need} with 3-band · ${(LIB.stems_files?.length || 0) + LIB.versions.length} stems files` + (LIB.stems_mb ? ` · stems +${LIB.stems_mb} MB` : '') + (LIB.disk ? ` · ${gb(LIB.disk.free)} GB free` : '') : '';
-  $('#callout').hidden = !need; $('#ctitle').textContent = `${need} track${need === 1 ? '' : 's'} can get 3-band waveforms.`;
+  $('#callout').hidden = !need; $('#stemsnote').hidden = !!(ST.stems_seen || (LIB && (LIB.stems_files || []).length)); $('#calltxt').textContent = `${need} track${need === 1 ? '' : 's'} can get 3-band waveforms.`;
   render();
 }
 function rows() {
@@ -1843,25 +1925,48 @@ upCheck(false); setInterval(() => upCheck(false), 3600 * 1000);
 (() => { const b = document.getElementById("buildstamp");
   if (b) b.textContent = "build " + new Date(document.lastModified)
     .toLocaleString([], {dateStyle: "short", timeStyle: "short"}); })();
-/* ---- Look page: screen style (Classic / CDJ-3000 / CDJ-1500X) */
+/* ---- Look page */
 // LOOK / CM are declared next to ST (state() can run first)
-let STUDIO_SPEC = null;
-function lookSeg() { $$('#looks .look').forEach(b => b.setAttribute('aria-pressed', b.dataset.v === LOOK.view)); }
-$$('#looks .look').forEach(b => {
-  if (b.dataset.v === 'studio')
-    fetch('/api/screenspec').then(r => r.json()).then(m => { STUDIO_SPEC = m.presets.studio;
-      b.querySelector('img').src = '/api/screenpreview?' + new URLSearchParams({spec: JSON.stringify(STUDIO_SPEC)}); });
-  else if (b.dataset.v !== 'custom')
-    b.querySelector('img').src = b.dataset.v === 'classic' ? '/api/preview?hue=stock&screen=main'
-                                                           : '/api/viewpreview?hue=stock&view=' + b.dataset.v;
-  b.querySelector('img').onerror = e => { e.target.style.visibility = 'hidden'; };
-  b.onclick = async () => {
-    LOOK.view = b.dataset.v; lookSeg(); dsShow(); preview();
-    await api('/api/look', LOOK.view === 'custom' && LOOK.screen ? {view: 'custom', screen: LOOK.screen} : {view: LOOK.view});
-  };
-});
-lookSeg();
-
+const lookName = v => v === 'custom' ? ['Your own', 'Made by you'] : (ST.looks || {})[v] || [nice(v), ''];
+const lookPic = (v, scr) => v === 'classic' ? '/api/preview?hue=stock&style=rgb&screen=main'
+  : v === 'custom' ? (LOOK.screen ? '/api/screenpreview?' + new URLSearchParams({spec: JSON.stringify(LOOK.screen)}) : '')
+  : `/api/lookimg?view=${v}` + (scr && scr !== 'main' ? '&screen=' + scr : '');
+function lookGallery() {
+  const ids = [...(ST.look_order || ['classic']), 'custom'], key = ids.join() + !!LOOK.screen;
+  if ($('#looks').dataset.k !== key) {
+    $('#looks').dataset.k = key;
+    $('#looks').innerHTML = ids.map(v => `<button class="look" data-v="${v}">${v === 'custom' && !LOOK.screen ? '<span class="plus">+</span>' : `<img alt="" src="${esc(lookPic(v))}">`}
+      <b>${esc(v === 'custom' ? (LOOK.screen ? 'Your own' : 'Make your own') : lookName(v)[0])}</b><small title="${esc(lookName(v)[1])}">${esc(v === 'custom' && !LOOK.screen ? 'Parts, fonts, colours' : lookName(v)[1])}</small></button>`).join('');
+    $$('#looks .look').forEach(b => {
+      const im = b.querySelector('img'); if (im) im.onerror = () => { im.style.visibility = 'hidden'; };
+      b.onclick = async () => {
+        LOOK.view = b.dataset.v; lookSeg(); dsShow(); preview(); markDirty();
+        await api('/api/look', LOOK.view === 'custom' && LOOK.screen ? {view: 'custom', screen: LOOK.screen} : {view: LOOK.view});
+      };
+    });
+  }
+  lookSeg();
+}
+function lookSeg() {
+  $$('#looks .look').forEach(b => b.setAttribute('aria-pressed', b.dataset.v === LOOK.view));
+  const c = LOOK.view === 'classic';
+  $('#lname').textContent = lookName(LOOK.view)[0]; $('#ldesc').textContent = lookName(LOOK.view)[1];
+  $('#lbeta').hidden = c; $('#wavesec').hidden = !c; $('#colnote').hidden = c;
+  $('#colh').textContent = c ? 'Colour' : 'Colour of the other screens';
+  $('#pmenus').hidden = c;                          // (Classic keeps the deck's own pages)
+  if (c && pscreen === 'menus') { pscreen = 'main'; segSet('pscreen', pscreen); }
+  $('#sendnote').textContent = c ? 'Takes a new look off the deck again: its own screen comes back.'
+    : 'Over the USB cable, about 3 minutes. Gone again when you switch the deck off.';
+}
+$('#looksend').onclick = async () => {
+  if (!ST.deck) return toast('Connect the deck with a USB cable first (the square port on its back).', true);
+  if (LOOK.view === 'custom' && DS.big) return toast(DS.big, true);
+  if (LOOK.view === 'custom' && LOOK.screen) await api('/api/look', {view: 'custom', screen: LOOK.screen});
+  const c = LOOK.view === 'classic', n = lookName(LOOK.view)[0];
+  if (!await ask(c ? "Bring back the deck's own screen?" : `Send “${n}” to the deck?`,
+    c ? 'Takes a few seconds.' : 'This changes the player, PERFORM and menu screens. Nothing is written to the deck permanently: switch it off and on and its own screen is back. The looks are new: try yours at home before a gig. Stop playback first.', c ? 'Bring it back' : 'Send it')) return;
+  api('/api/look/send', {}).then(r => r && watch());
+};
 
 /* ---- Your own screen: a small designer over tools/screen_spec.py specs */
 const DS = {meta: null, rows: [], font: 'outfit', radius: 10, caps: true, colors: {}, name: 'my-screen',
@@ -1870,7 +1975,7 @@ const DS_NAMES = {header: 'Track title', beatbar: 'Bar and beat counter', wavefo
                   tiles: 'Big numbers', overview: 'Whole-track overview', buttons: 'Touch buttons'};
 const DS_COLS = {bg: 'Background', panel: 'Panels', text: 'Text', dim: 'Labels', accent: 'Highlight',
                  warn: 'Warning', low: 'Lows', mid: 'Mids', high: 'Highs'};
-const DS_TILES = {time: 'Time left', tempo: 'Tempo', key: 'Key', bpm: 'BPM'};
+const DS_TILES = {track: 'Track number', time: 'Time left', tempo: 'Tempo', key: 'Key', bpm: 'BPM'};
 function dsLoad(spec) {
   DS.font = spec.font; DS.radius = spec.radius; DS.caps = spec.caps; DS.name = spec.name || 'my-screen';
   DS.colors = {...spec.colors};
@@ -1908,12 +2013,15 @@ async function dsCheck() {
   catch (_) { return; }
   const m = $('#dctlmsg'), b = $('#dctlb');
   if (!r || r.error) { m.textContent = ''; b.hidden = true; return; }
+  m.classList.toggle('bad', !!r.big); DS.big = r.big || '';
+  if (r.big) { m.textContent = r.big; b.hidden = true; return; }
   if (!r.missing.length) { m.textContent = 'Every deck button and display is on your screen.'; b.hidden = true; return; }
   m.textContent = `Not on your screen yet: ${r.missing.map(k => (CTL_NAMES[k] || k).toUpperCase()).join(', ')}. `
     + 'Nothing disappears: on the deck these stay where they normally are, drawn over your design.';
   b.hidden = false;
 }
 function dsChanged() {
+  dsRemember();
   clearTimeout(DS.ct); DS.ct = setTimeout(dsCheck, 300);
   if (DS.mode === 'free') {
     $('#dmsg').textContent = `${DS.items.length} of 40 pieces.`;
@@ -1942,8 +2050,8 @@ function dsDraw() {
   $$('#dmode button').forEach(b => b.setAttribute('aria-pressed', b.dataset.v === DS.mode));
   $('#dstack').hidden = DS.mode !== 'stack'; $('#dfree').hidden = DS.mode !== 'free';
   $('#dintro').textContent = DS.mode === 'free'
-    ? 'You start with just the waveform. Pick a piece from the list below, press Add, then drag it on the preview. "Add the missing ones" puts every deck button on for you.'
-    : 'Pick the parts you want, put them in order, choose a font and colours. The waveform fills whatever space is left.';
+    ? 'Every piece on its own: drag it on the picture, pull its corner to resize.'
+    : 'Start from a design, then change colours, font and parts. The waveform fills the space that is left.';
   if (DS.mode === 'free') dFree();
   $('#dfont').value = DS.font; $('#dradius').value = DS.radius; $('#o-dradius').textContent = DS.radius;
   $('#dcaps').checked = DS.caps;
@@ -1990,7 +2098,8 @@ function dsDraw() {
       opts.append(el('label', {}, c, ' ' + DS_TILES[k]));
     }
     const row = el('div', {className: 'dblk' + (r.on ? '' : ' off')}, on, el('span', {className: 'nm', textContent: DS_NAMES[r.type]}), mv);
-    if (r.on) row.append(opts);
+    if (r.on) { const d = el('details', {className: 'fine', open: DS.open === r.type}, el('summary', {className: 'small', textContent: 'Adjust'}), opts);
+      d.ontoggle = () => { if (d.open) DS.open = r.type; else if (DS.open === r.type) DS.open = null; }; row.append(d); }
     box.append(row);
   });
 }
@@ -2046,7 +2155,7 @@ function dClamp(it) {
 function dOver() {
   const O = $('#dover');
   const on = TAB === 'builder' && LOOK.view === 'custom' && DS.mode === 'free' && DS.meta;
-  O.hidden = !on; $('#dhint').hidden = !on;
+  O.hidden = !on || pscreen !== 'main'; $('#dhint').hidden = !on || pscreen !== 'main';
   if (!on) return;
   O.innerHTML = '';
   const k = O.clientWidth / 800 || 1;
@@ -2075,12 +2184,40 @@ function dOver() {
 }
 window.addEventListener('resize', () => { if (DS.mode === 'free') dOver(); });
 
+const PALETTES = {
+  'Studio': ['#0b0b10', '#15161d', '#ffffff', '#8b8f9c', '#19d3c5', '#ff5d5d', '#7a3cff', '#19d3c5', '#ffffff'],
+  'Amber': ['#000000', '#16130e', '#fff4e0', '#a08f76', '#ff9a1f', '#ff4d3d', '#ff8800', '#ffcf66', '#ffffff'],
+  'Ice': ['#05090d', '#0f1820', '#eaf6ff', '#7f97a8', '#38b6ff', '#ff5d5d', '#0f6fd8', '#58c8ff', '#ffffff'],
+  'Acid': ['#000000', '#121410', '#ffffff', '#90968a', '#b6ff2e', '#ff3d6e', '#ff1f7a', '#ff9a1f', '#ffffff'],
+  'Rose': ['#0e090c', '#1b1218', '#fff0f5', '#a48a96', '#ff5c9a', '#ffb020', '#c2185b', '#ff8fb8', '#ffffff'],
+  'Forest': ['#070b08', '#111a13', '#eefbe9', '#83967f', '#4fd37a', '#ff7a4d', '#1f9d55', '#a6e86a', '#ffffff'],
+  'Paper': ['#f3f1ea', '#e4e1d6', '#15161a', '#6b6a64', '#d8431f', '#b3151b', '#15161a', '#8d8b83', '#d8431f'],
+  'Mono': ['#000000', '#141414', '#ffffff', '#8c8c8c', '#ffffff', '#ff4d4d', '#5a5a5a', '#a8a8a8', '#ffffff']};
+function dPals() {
+  const ks = ['bg', 'panel', 'text', 'dim', 'accent', 'warn', 'low', 'mid', 'high'], B = $('#dpals'); B.innerHTML = '';
+  for (const [n, c] of Object.entries(PALETTES)) {
+    const b = el('button', {title: n}, ...[0, 6, 7, 4, 2].map(i => { const x = el('i'); x.style.background = c[i]; return x; }));
+    b.setAttribute('aria-label', n + ' colours');
+    b.onclick = () => { ks.forEach((k, i) => { if (k in DS.colors) DS.colors[k] = c[i]; }); dsDraw(); dsChanged(); };
+    B.append(b);
+  }
+}
+/* undo: the designs before each change */
+function dsRemember() {
+  const now = JSON.stringify(dsSpec());
+  if (DS.last && DS.last !== now) DS.hist = [...(DS.hist || []), DS.last].slice(-40);
+  DS.last = now; $('#dundo').disabled = !(DS.hist || []).length;
+}
+$('#dundo').onclick = () => {
+  const p = (DS.hist || []).pop(); if (!p) return;
+  DS.last = null; DS.sel = -1; dsLoad(JSON.parse(p)); dsDraw(); dsChanged();
+};
 async function dsInit() {
   if (DS.meta) return;
   try { DS.meta = await (await fetch('/api/screenspec')).json(); } catch (_) { return; }
   const ps = $('#dpreset'); ps.innerHTML = '';
-  for (const k of Object.keys(DS.meta.presets)) ps.append(el('option', {value: k, textContent: k.replace('-', ' ').replace(/^./, c => c.toUpperCase())}));
-  ps.append(el('option', {value: '__blank', textContent: 'Blank screen (from scratch)'}));
+  for (const k of Object.keys(DS.meta.presets)) ps.append(el('option', {value: k, textContent: nice(k)}));
+  ps.append(el('option', {value: '__blank', textContent: 'Empty (Advanced)'}));
   const ad = $('#dadd'); ad.innerHTML = '';
   for (const [k, w] of Object.entries(DS.meta.widgets)) ad.append(el('option', {value: k, textContent: w.label}));
   $('#daddb').onclick = () => {
@@ -2129,14 +2266,15 @@ async function dsInit() {
   };
   $('#dradius').oninput = e => { DS.radius = +e.target.value; $('#o-dradius').textContent = DS.radius; dsChanged(); };
   $('#dcaps').onchange = e => { DS.caps = e.target.checked; dsChanged(); };
-  if (!LOOK.screen) ps.value = '__blank';
-  dsLoad(LOOK.screen || DS.meta.blank);
+  dPals();
+  const old = LOOK.screen;               // an empty design is no start: show a finished one
+  dsLoad(old && !(old.items && old.items.length < 2) ? old : DS.meta.presets.studio);
+  if (DS.meta.presets[DS.name]) ps.value = DS.name;
   LOOK.screen = dsSpec();
-  dsDraw(); dsCheck();
-  const card = $('#looks .look[data-v=custom] img');
-  if (card) card.src = '/api/screenpreview?' + new URLSearchParams({spec: JSON.stringify(LOOK.screen)});
+  dsRemember(); dsDraw(); dsCheck(); lookGallery();
 }
-function dsShow() { $('#designer').hidden = LOOK.view !== 'custom'; if (LOOK.view === 'custom') dsInit().then(() => { preview(); dOver(); }); else dOver(); }
+$('#dback').onclick = () => { $('#lookpick').hidden = false; $('#designer').hidden = true; };
+function dsShow() { $('#designer').hidden = LOOK.view !== 'custom'; $('#lookpick').hidden = LOOK.view === 'custom'; if (LOOK.view === 'custom') dsInit().then(() => { preview(); dOver(); }); else dOver(); }
 
 /* ---- Community (not released: the server only answers when switched on) */
 
@@ -2182,7 +2320,8 @@ $('#cexport').onclick = async () => {
   if (th) { if (MOD.lit) th.lit = MOD.lit; if (['blue', 'rgb', '3band'].includes(MOD.wave)) th.wave = MOD.wave; }
   const share = {format: 'xdj-share', version: 1, name: shareSlug(title), title,
                  author: $('#cauthor').value.trim(), description: $('#cdesc').value.trim()};
-  if (LOOK.view === 'custom' || LOOK.view === 'studio') { share.kind = 'screen'; share.screen = {...(LOOK.view === 'studio' ? STUDIO_SPEC : LOOK.screen), name: shareSlug(title)}; }
+  if (LOOK.view === 'custom') { share.kind = 'screen'; share.screen = {...LOOK.screen, name: shareSlug(title)}; }
+  else if (!['classic', '1500x', '3000'].includes(LOOK.view)) return toast('This look is already in the app. Share one you made yourself.', true);
   else if (LOOK.view !== 'classic') { share.kind = 'view'; share.view = {base: LOOK.view, waveform: 'left', theme: th}; }
   else { if (!th) return toast('Pick a colour or a screen style to share.', true); share.kind = 'theme'; share.theme = th; }
   const r = await api('/api/community/export', {share}); if (!r) return;
@@ -2190,6 +2329,8 @@ $('#cexport').onclick = async () => {
   $('#csubmit').hidden = false;
 };
 $('#csubmit').onclick = () => api('/api/community/submit', {});
+// http://.../#builder opens that page
+if (/^#[a-z]+$/.test(location.hash) && $('#p-' + location.hash.slice(1))) setTimeout(() => showTab(location.hash.slice(1)), 600);
 </script>
 </body>
 </html>

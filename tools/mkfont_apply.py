@@ -46,6 +46,9 @@ def main():
     arg = sys.argv[1] if len(sys.argv) > 1 else ""
     s = MF.syms()
     base, want = region(s)
+    import fastload
+    if arg != "--revert":                 # 2026-12-13: its home IS that cache
+        fastload.check_home(base, len(want))
     import hid
     from xdj700_usb_shell import PIONEER_VID, open_deck, drain
     from rgb_overview_apply import br, read_block, send

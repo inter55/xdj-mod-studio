@@ -1085,6 +1085,7 @@ void hc_hook(u32 dev, u32 req)
     u16 *lay = (u16 *)UNCACHED(w[14]);
     int stride = (int)w[17];
     if (stride < 800 || stride > 1024) return;
+    if (R32(0x09A0BFF8u) == 0x56453037u) return;   /* CDJ PERFORM screen: draws its own pads */
 #ifdef HC_GRID
     if (!page) {                               /* 8-pad view (page 1 only) */
         fill(lay, stride, R8_X0 - 2, R8_Y, 8 * R8_P, R8_H, R8_CLR);

@@ -91,11 +91,12 @@ if FROZEN:                    # tools' screenshots (play test, UPD boot test)
     os.makedirs(os.environ["XDJ_SHOTS"], exist_ok=True)
 HERE = os.path.dirname(os.path.abspath(__file__))
 BUNDLE = getattr(sys, "_MEIPASS", os.path.dirname(HERE)) if FROZEN else os.path.dirname(HERE)
+LOOKPICS = os.path.join(BUNDLE, "studio", "assets", "looks")     # (HERE is another folder in the packaged app)
 UIHTML = os.path.join(BUNDLE, "studio", "ui.html") if FROZEN else os.path.join(HERE, "ui.html")
 
 APP_SUPPORT = app_support_dir()
 # the app's own release number (GitHub release tag v<APP_VERSION>)
-APP_VERSION = "1.4"
+APP_VERSION = "2.0"
 RELEASES_API = "https://api.github.com/repos/inter55/xdj-mod-studio/releases/latest"
 RELEASES_PAGE = "https://github.com/inter55/xdj-mod-studio/releases/latest"
 SETTINGS = os.path.join(APP_SUPPORT, "studio.json")
@@ -1138,70 +1139,6 @@ def wave_png(stick, d, style, w):
     return bio.getvalue()
 
 
-def demo_track(stick):
-    """A track with complete waveform data for previews: overview (PWAV in
-    DAT) + RGB overview/centre (PWV5 in EXT) + stock centre (PWV3 in EXT) +
-    3-band (PWV6 in EXT or .2EX). Most complete wins; ties go to the
-    longest audio file. Deterministic. Falls back to any usable track."""
-    import make_3band as M3
-    tracks = scan(stick)["tracks"]
-    # Reading every track's ANLZ .DAT + .EXT (a few MB each) over USB took
-    # minutes on a 1100-track stick, on EVERY preview. Remember the pick per
-    # library (track count is the cheap "has it changed" key: in memory and
-    # on disk) and stop looking once enough complete tracks have been seen.
-    ck = f"{stick}|{len(tracks)}"
-    hit = _DEMO_CACHE.get(ck)
-    if hit is not None:
-        return hit or None
-    disk = _read_json(DEMO_CACHE_FILE, {})
-    if disk.get("key") == ck and (not disk.get("dir") or os.path.isdir(
-            os.path.join(stick, disk["dir"]))):
-        _DEMO_CACHE[ck] = disk.get("dir") or ""
-        return disk.get("dir") or None
-    best = None
-    complete = 0
-    for r in tracks:
-        if not r["exists"]:
-            continue
-        dd = os.path.join(stick, r["dir"])
-        try:
-            dat = open(os.path.join(dd, "ANLZ0000.DAT"), "rb").read()
-            ext = open(os.path.join(dd, "ANLZ0000.EXT"), "rb").read()
-        except OSError:
-            continue
-        has = lambda b, t: M3.section_entries(b, t) is not None
-        score = (has(dat, b"PWAV") + has(ext, b"PWV5") + has(ext, b"PWV3")
-                 + (has(ext, b"PWV6")
-                    or os.path.exists(os.path.join(dd, "ANLZ0000.2EX"))))
-        if score < 3:
-            continue
-        try:
-            size = os.path.getsize(r["audio"])
-        except OSError:
-            size = 0
-        key = (score, size)
-        if best is None or key > best[0]:
-            best = (key, r["dir"])
-        if score == 4:
-            complete += 1
-            if complete >= DEMO_CANDIDATES:
-                break
-    out = best[1] if best else next((r["dir"] for r in tracks if r["exists"]), None)
-    _DEMO_CACHE[ck] = out or ""
-    try:
-        os.makedirs(os.path.dirname(DEMO_CACHE_FILE), exist_ok=True)
-        with open(DEMO_CACHE_FILE, "w") as f:
-            json.dump({"key": ck, "dir": out or ""}, f)
-    except OSError:
-        pass
-    return out
-
-
-_DEMO_CACHE = {}
-DEMO_CANDIDATES = 24        # complete tracks to compare before picking
-DEMO_CACHE_FILE = os.path.join(APP_SUPPORT, "cache", "demo_track.json")
-
-
 STOCK_DETAIL = (0x09F1, 0x0AF7, 0x037F, 0x0D5E, 0x55BE, 0x757F, 0x757F, 0xCF3F)
 CENTRE = {"main": dict(x0=116, cx=366, cy=240, rmax=55),      # playhead x 366
           "perform": dict(x0=116, cx=366, cy=100, rmax=34)}
@@ -1360,8 +1297,23 @@ def draw_track_text(rgb, screen, t, bar_rgb):
         wf, ws = fb_.getlength(whole), fs.getlength("." + frac)
         dr.text((x1 - 3 - wf - ws, y0 + 28), whole, font=fb_, fill=(255, 255, 255), anchor="ls")
         dr.text((x1 - 3 - ws, y0 + 28), "." + frac, font=fs, fill=(255, 255, 255), anchor="ls")
+    if t.get("remain"):                       # example track: a player that is playing
+        th = lambda n: _digits(n)                                    # noqa: E731
+        for box, s, f, xy, a in (((108, 356, 170, 396), t["no"], th(43), (114, 392), "ls"),
+                                 ((288, 356, 470, 396), t["remain"][0], th(43), (402, 392), "rs"),
+                                 (None, t["remain"][1], th(34), (403, 392), "ls")):
+            if box:
+                dr.rectangle(box, fill=(0, 0, 0))
+            dr.text(xy, s, font=f, fill=(255, 255, 255), anchor=a)
     return np.array(im)
 
+
+def _digits(size):
+    """thin digits next to the deck's own (a free font, the same on every computer)"""
+    from PIL import ImageFont
+    f = ImageFont.truetype(os.path.join(ROOT, "tools", "fonts", "Figtree-VF.ttf"), size)
+    f.set_variation_by_axes([300])
+    return f
 
 
 # --------------------------------------------------------------- themes ---
@@ -1497,6 +1449,25 @@ def screen_png(spec, track=None):
     return b
 
 
+def page_png(view, screen):
+    """the PERFORM screen or the menu pages of a look / of a design (dict)"""
+    from studio import community as CM
+    if isinstance(view, dict):
+        view = CM.clean_screen(view)
+    key = json.dumps(["page", view, screen], sort_keys=True)
+    if key not in _VIEWPV:
+        for p in (os.path.join(ROOT, "tools"), os.path.join(ROOT, "tools", "viewengine")):
+            if p not in sys.path:
+                sys.path.append(p)
+        import pagepic
+        w7, w6, _ = CM._demo_track()
+        b = CM.png(pagepic.picture(view, screen, w7, w6))
+        if len(_VIEWPV) > 40:
+            _VIEWPV.clear()
+        _VIEWPV[key] = b
+    return _VIEWPV[key]
+
+
 def theme_from_query(q):
     if q.get("hue") in (None, "", "stock"):
         return None
@@ -1505,6 +1476,25 @@ def theme_from_query(q):
         if q.get(k) not in (None, "", "0"):
             t[k] = float(q[k])
     return t
+
+
+LOOK_ROOM = 0x20000                        # room for one screen in the deck (viewengine_apply)
+
+
+def look_size(spec):
+    """how much of its place in the deck's memory a design takes, as if all
+    of it were the player screen (LOOK_ROOM); the fullest screen counts"""
+    p = os.path.join(ROOT, "tools", "viewengine")
+    if p not in sys.path:
+        sys.path.append(p)
+    import viewstyles as VS
+    with RENDER:
+        import listview
+        return max(len(VS.compile_view(spec)[0]), len(listview.compile_list(spec)[0]),
+                   len(VS.compile_view(spec, True)[0]) // 3)         # (its place is 3 x as big)
+
+
+DEMO_LABEL = {"title": "Midnight Drive", "bpm": 128.0, "no": "01", "remain": ("07:30", ".902")}
 
 
 def preview_png(spec, screen, wave=False, wopts=None, track=None, lit=None):
@@ -1542,7 +1532,9 @@ def preview_png(spec, screen, wave=False, wopts=None, track=None, lit=None):
         except (ValueError, IndexError):
             pass                                  # bad colour: theme only
     stick = stick_path()
-    d = track or demo_track(stick)
+    d = track
+    if not track:                                 # the same made-up track as the other looks
+        stick, d, track = LOOKPICS, "demo", DEMO_LABEL
     # `track` may be a dir (lookup) or a ready label dict from the caller
     t = track if isinstance(track, dict) else (track_label(stick, d) if d else None)
     if wopts and wopts.get("style") and d:
@@ -1787,6 +1779,7 @@ def deck_err():
 # the tool's own time), so progress = sessions done / sessions expected and
 # the time left = sessions left x the measured time per session.
 INSTALL_STEPS = [          # sessions per step (mock-deck measured 2026-10-12)
+    ("0c", "Keeping album covers out of the mods' memory", 1),
     ("1/5", "Safety check of the deck's memory", 5),   # 1 once remembered
     ("2/5", "Overview waveform", 3),
     ("2b", "Safety check of the mod area", 1),
@@ -1807,6 +1800,7 @@ INSTALL_STEPS = [          # sessions per step (mock-deck measured 2026-10-12)
     ("5x", "TOUCH FX (no audio-chip restart)", 4),   # engine probe + install, screen survey + install
     ("5y", "Title-bar key + double-tap MASTER TEMPO", 2),   # survey + install
     ("5r", "30 fps screen (beta)", 1),
+    ("5w", "Your screen look", 5),
 ]
 SESSION_S = 55.0            # per session incl. 30 s cool-down (mock-deck model)
 
@@ -1846,9 +1840,63 @@ def j_filter_playlists(log, prog, opts):
         "new playlist. export.pdb was backed up next to it before the write.")
 
 
+# the screen looks (tools/viewengine): id -> name, one line
+LOOKS = {
+    "classic": ("Classic", "The deck's own screen"),
+    "1500x": ("CDJ-1500X", "Waveform in the middle, all the info"),
+    "3000": ("CDJ-3000", "Big waveform, big numbers"),
+    "club": ("Club", "Black, loud, readable from a metre away"),
+    "retro": ("2000s Retro", "LCD digits and real-looking keys"),
+    "minimal": ("Minimal", "Almost nothing but the music"),
+    "studio": ("Studio", "Calm tiles, purple and teal"),
+    "big-wave": ("Big Wave", "Orange, mostly waveform"),
+}
+
+
+def look_arg():
+    """the chosen look as tools/viewengine_apply.py --screen wants it: "" =
+    the deck's own screen, a name, or the path of the design file"""
+    lk = settings().get("look") or {}
+    v = lk.get("view") or "classic"
+    if v == "custom":
+        if not lk.get("screen"):
+            return ""
+        p = os.path.join(APP_SUPPORT, "my_screen.json")
+        with open(p, "w") as f:
+            json.dump(lk["screen"], f)
+        return p
+    return v if v in LOOKS and v != "classic" else ""
+
+
+def j_look_send(log, prog):
+    """only the screens: about 3 minutes, on a stock or an already modded deck"""
+    if deck_ready():
+        raise RuntimeError(deck_ready())
+    look = look_arg()
+    if not look:
+        prog(0.1, "Switching back to the deck's own screen", eta=40)
+        rc, txt = run_tool(log, ["tools/viewengine_apply.py", "--revert"])
+        if rc:
+            raise RuntimeError("that did not work -- switch the deck off and on: "
+                               "its own screen is back then")
+        return prog(1.0, "The deck's own screen is back")
+    prog(0.05, "Checking the deck", eta=180)
+    rc, txt = run_tool(log, ["tools/artguard.py"])
+    if rc or "RESULT: PASS" not in txt:
+        raise RuntimeError("the deck could not be prepared -- switch it off and on, then try again")
+    prog(0.15, "Sending the look", eta=150)
+    rc, txt = run_tool(log, ["tools/viewengine_apply.py", "--screen", look])
+    if rc or "RESULT: PASS" not in txt:
+        why = [l.strip() for l in txt.splitlines() if l.strip().startswith(("FAIL", "REFUSED"))]
+        raise RuntimeError(why[-1] if why else "the look was not installed -- switch the "
+                           "deck off and on, then try again")
+    log("It stays until the deck is switched off.")
+    prog(1.0, "Your look is on the deck")
+
+
 def install_args(mode, pads=True, themes=True, liveks=False, stems=True,
                  phase=False, brake=0.0, flac=True, opus=False, touchfx=False,
-                 tfilter=False, fps30=False):
+                 tfilter=False, fps30=False, look=""):
     """tools/deck_session.py options for a Mods-page selection (the cable
     install and the USB-stick pack record the very same install)."""
     args = ["--mode", mode]
@@ -1868,6 +1916,8 @@ def install_args(mode, pads=True, themes=True, liveks=False, stems=True,
         args.append("--trackfilter")         # BROWSE track filter (UTILITY rows)
     if fps30:
         args.append("--fps30")               # 30 fps screen (beta: not deck-tested)
+    if look:
+        args += ["--look", look]             # new player + PERFORM screens (step 5w)
     if not flac:
         args.append("--no-flac")
     elif not opus:
@@ -2013,10 +2063,10 @@ USB stick goes in, the deck looks for XDJMODS/PACK.BIN on it (made by XDJ
 Mod Studio > Mod > File on your USB stick) and loads those mods. A stick
 without that file = a completely stock deck.
 
-FLASHING CAN BRICK A DECK. Mains power, do not touch the deck or the stick
-until the update says it is complete. The way back to stock is the app's
-Back to stock build (a stock file numbered higher than this one): the
-official v1.15 file may be refused as an older version. Keep both to hand.
+Leave the deck plugged in and the stick in until it says the update is
+complete. To go back to stock, use the app's Back to stock build (a stock file
+numbered higher than this one: the deck refuses the official v1.15 file as
+older).
 
 If a stick ever makes the deck misbehave, power it off, take the stick out
 and start it again: it comes up stock.
@@ -2049,7 +2099,11 @@ def j_deck_install(log, prog, mode, pads=True,
         pass
     args = ["tools/deck_session.py"] + install_args(mode, pads, themes, liveks, stems,
                                                     phase, brake, flac, opus, touchfx,
-                                                    tfilter, fps30)
+                                                    tfilter, fps30, look_arg())
+    if not look_arg():
+        plan_look = 0
+    else:
+        plan_look = 5
     if touchfx and pads:
         liveks = False
     plan = {pre: n for pre, _, n in INSTALL_STEPS}
@@ -2073,6 +2127,7 @@ def j_deck_install(log, prog, mode, pads=True,
         plan["5t"] = 0
     if not fps30:
         plan["5r"] = 0
+    plan["5w"] = plan_look
     if not (pads and (liveks or touchfx)):
         plan["5y"] = 0
     if not flac:
@@ -2162,7 +2217,6 @@ def j_deck_install(log, prog, mode, pads=True,
     prog(1.0, "Installed -- leave the deck switched on")
 
 
-UPD_ACKS = ("brick", "recovery", "power")
 BANNER_ERR = ("the version number must look like 1.16 (one digit, a dot, two "
               "digits) and differ from 1.15 -- it has to be higher than the "
               "version already on the deck")
@@ -2291,27 +2345,16 @@ UPD_EXTRA_NAMES = {"centre": "coloured centre waveform",
                    "touchfx": "Touch FX + live key shift (X/Y pad: Filter, Crush, Gate, Pitch)",
                    "utility": "mod settings in UTILITY (hold MENU)"}
 
-UPD_README = """XDJ-700 MODDED UPDATE FILE (firmware {banner}) -- READ BEFORE FLASHING
+UPD_README = """XDJ-700 MODDED UPDATE FILE (firmware {banner})
 
 This file was built by XDJ Mod Studio from YOUR official v1.15 update and
-boot-tested in the emulator. It has NEVER been confirmed on a real deck.
+boot-tested in the emulator.
 
-RISKS
-- Flashing firmware is the one thing in this project that can leave a deck
-  needing a Pioneer DJ service centre (a "brick"). Everything else we do is
-  in RAM and a power-cycle always undoes it; this does NOT undo by
-  power-cycling.
-- Losing power or pulling the USB stick while the deck updates can brick it.
-- Warranty: modified firmware is not supported by Pioneer DJ / AlphaTheta.
-
-BEFORE YOU FLASH
-1. Keep the OFFICIAL v1.15 file (XDJ700.UPD from Pioneer DJ's support
-   page) somewhere safe. Do not count on it as a downgrade -- see GOING
-   BACK TO STOCK at the end of this file.
-2. Use mains power, no extension leads you might kick; no pets/kids near.
-3. Copy THIS XDJ700.UPD to the root of an empty FAT32 stick.
-4. Follow Pioneer DJ's own XDJ-700 update instructions. Do not touch the
-   deck until it says the update is complete.
+HOW TO UPDATE
+1. Copy THIS XDJ700.UPD to the root of an empty FAT32 stick.
+2. Follow Pioneer DJ's own XDJ-700 update instructions.
+3. Leave the deck plugged in and the stick in until it says the update is
+   complete.
 
 WHAT IS BAKED IN ({mode} waveform)
 - overview waveform colours, key/stem version switching, the mod settings
@@ -2403,6 +2446,9 @@ def emu_cmd(b):
             m["theme"] = {"name": th.get("name") or "custom", "spec": th["spec"]}
         else:
             m["theme_stock"] = True
+        lk = settings().get("look") or {}
+        m["look"] = lk.get("view") or "classic"
+        m["look_spec"] = lk.get("screen")
         h.apply_mods(m)
     elif c == "usb_insert":
         path = b.get("path") or stick_path()
@@ -2577,6 +2623,8 @@ class H(BaseHTTPRequestHandler):
                                   "lib_formats": fmts,
                                   "upd": s.get("upd", ""),
                                   "look": s.get("look") or {"view": "classic"},
+                                  "looks": {k: list(v) for k, v in LOOKS.items()},
+                                  "look_order": list(LOOKS),
                                   "community": community_on()})
             if u.path == "/api/tracks":
                 return self.send(scan(stick_path()))
@@ -2612,9 +2660,26 @@ class H(BaseHTTPRequestHandler):
                 try:
                     spec = json.loads(q.get("spec") or "null")
                     with RENDER:
+                        if q.get("screen") in ("perform", "menus"):
+                            return self.send(page_png(spec, q["screen"]), "image/png")
                         return self.send(screen_png(spec, q.get("track") or None), "image/png")
                 except (ValueError, CM.ShareError) as e:
                     return self.send({"error": str(e)}, code=400)
+            if u.path == "/api/lookimg":            # real pictures of the looks, drawn by the deck code
+                v, k = q.get("view", ""), "perform" if q.get("screen") == "perform" else "main"
+                if q.get("screen") == "menus" and v in LOOKS and v != "classic":
+                    with RENDER:
+                        return self.send(page_png(v, "menus"), "image/png")
+                f = os.path.join(LOOKPICS, f"{v}_{k}.png")
+                if v not in LOOKS or not os.path.exists(f):
+                    return self.send({"error": "no picture"}, code=404)
+                return self.send(open(f, "rb").read(), "image/png")
+            if u.path == "/api/font":               # the looks' own (free, OFL) fonts, for the home page
+                import screen_spec as SS
+                f = SS.FONTS.get(q.get("f", ""))
+                if not f:
+                    return self.send({"error": "no such font"}, code=404)
+                return self.send(open(os.path.join(ROOT, "tools", "fonts", f[0]), "rb").read(), "font/ttf")
             if u.path == "/api/screenfree":         # a stacked design as free pieces
                 import screen_spec as SS
                 try:
@@ -2624,7 +2689,12 @@ class H(BaseHTTPRequestHandler):
             if u.path == "/api/screencheck":        # deck controls the design leaves out
                 import screen_spec as SS
                 try:
-                    return self.send({"missing": SS.missing_controls(json.loads(q.get("spec") or "null"))})
+                    sp = json.loads(q.get("spec") or "null")
+                    out = {"missing": SS.missing_controls(sp)}
+                    n = look_size(sp)
+                    if n > LOOK_ROOM:
+                        out["big"] = f"Too much for the deck: {n * 100 // LOOK_ROOM} % of its room. Take some pieces away."
+                    return self.send(out)
                 except (ValueError, SS.SpecError) as e:
                     return self.send({"error": str(e)}, code=400)
             if u.path == "/api/screenspec":         # starting points for the editor
@@ -2919,7 +2989,7 @@ class H(BaseHTTPRequestHandler):
         try:
             if p == "/api/look":
                 v = b.get("view")
-                if v not in ("classic", "3000", "1500x", "studio", "custom"):
+                if v not in LOOKS and v != "custom":
                     return self.send({"error": "unknown screen style"}, code=400)
                 s = settings()
                 s["look"] = {**(s.get("look") or {}), "view": v}
@@ -3012,8 +3082,6 @@ class H(BaseHTTPRequestHandler):
                 return self.send({"job": job(f"Install theme {b['name']} on deck",
                                              j_theme_deck, b["name"])})
             if p == "/api/upd/build":
-                if not all(b.get("ack", {}).get(k) is True for k in UPD_ACKS):
-                    return self.send({"error": "tick all three warnings first"}, code=400)
                 upd = os.path.expanduser((b.get("path") or "").strip())
                 if not os.path.isfile(upd):
                     return self.send({"error": "pick your official XDJ700.UPD (v1.15) file"},
@@ -3042,11 +3110,10 @@ class H(BaseHTTPRequestHandler):
                                          "phase", "brake", "flac", "opus", "touchfx",
                                          "tfilter", "fps30")
                        if k in b}
+                sel["look"] = look_arg()
                 return self.send({"job": job("Write mods file to the USB stick",
                                              j_stick_pack, sel)})
             if p == "/api/stick/loader":
-                if not all(b.get("ack", {}).get(k) is True for k in UPD_ACKS):
-                    return self.send({"error": "tick all three warnings first"}, code=400)
                 upd = os.path.expanduser((b.get("path") or "").strip())
                 if not os.path.isfile(upd):
                     return self.send({"error": "pick your official XDJ700.UPD (v1.15) file"},
@@ -3059,6 +3126,8 @@ class H(BaseHTTPRequestHandler):
             if p == "/api/stick/arm":
                 return self.send({"job": job("Send the stick loader to the deck "
                                              "(no flash)", j_stick_arm)})
+            if p == "/api/look/send":
+                return self.send({"job": job("Send the look to the deck", j_look_send)})
             if p == "/api/deck/install":
                 return self.send({"job": job("Install mods on deck", j_deck_install,
                                              b.get("mode", "rgb"),

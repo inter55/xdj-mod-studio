@@ -29,7 +29,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)
 OUT = os.path.join(ROOT, "build", "webpatch", "bundle")
 SITE = os.path.join(ROOT, "site", "patcher")
 STOCK = os.path.join(ROOT, "FIRMWARE", "XDJ700_stock_v1.15.UPD")
-PY = ["tools/permanent_build.py", "tools/fwtool.py", "tools/lzss_boot.py", "tools/shbuild.py",
+PY = ["tools/permanent_build.py", "tools/artguard.py", "tools/fwtool.py", "tools/lzss_boot.py", "tools/shbuild.py",
       "tools/aafont.py", "tools/perform_pads.py", "tools/shasm.py", "tools/mysettings.py",
       "tools/rgb_detail.py", "tools/rgb_overview.py", "tools/theme_fixed.py",
       "tools/theme_rev.py", "tools/theme_switch.py", "tools/utility.py",

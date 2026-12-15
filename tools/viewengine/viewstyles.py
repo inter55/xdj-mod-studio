@@ -227,12 +227,12 @@ class Style(J.Skin):
         z = 15
         R.text((62, 28, 116, T), (62, 30), [("len", z, 400, self.LAB, None)], "la")
         R.text((122, 28, 178, T), (122, 30), [("bpm", z, 400, self.LAB, None), ("bpm2", z, 400, self.LAB, None)], "la")
-        R.text((182, 28, 240, T), (182, 30), [("key", z, 400, self.LAB, None)], "la")
+        R.text((182, 28, xf - 8, T), (182, 30), [("key", z, 400, self.LAB, None), ("keyfrom", 13, 400, self.LAB, None)], "la")
         self.burger(764, 18)
         if perf:
             names = [n for n in names if n not in ("memory", "call <", "call >")]
         rh = 32
-        x0, y0, w = 588, T, 210
+        x0, y0, w = 580, T, 210
         items = [(k, (x0 + 1, y0 + 1 + i * rh, x0 + w - 1, y0 + (i + 1) * rh)) for i, k in enumerate(names)]
         R.menu((752, 0, 799, T), (x0, y0, x0 + w, y0 + 1 + len(names) * rh), items, self.MENU, self.menurow)
 
@@ -320,9 +320,9 @@ class Style(J.Skin):
         self.wave(T + 46, 226)
         J._panel(self.R, self, 234, 262, 268, 332)
         self.info(338)
-        self.over(424, 478, 78, 792)
-        self.key("quantize", (6, 420, 70, 446), "QUANT", 12, self.WARN)
-        self.key("slip", (6, 450, 70, 476), None, 12)
+        self.over(420, 467, 82, 790)
+        self.key("quantize", (10, 412, 74, 437), "QUANT", 12, self.WARN)
+        self.key("slip", (10, 441, 74, 466), None, 12)
         return self.R
 
     def phase(self, y, small=False):
@@ -389,20 +389,20 @@ class Club(Style):
         self.blocks(246, 262)
         self.label((10, 270), "REMAIN", 13)
         self.num((78, 268, 140, 286), (80, 270), [("loop", 13, 600, self.ACC, None)], "la")
-        self.num((6, 286, 470, 374), (8, 360), [("time", 104, 600, self.WHITE, self.WARN),
+        self.num((6, 286, 470, 371), (8, 360), [("time", 104, 600, self.WHITE, self.WARN),
                                                 ("ms3", 40, 500, self.LAB, self.WARN)])
         self.R.control("time", (6, 268, 440, 380))
         self.label((784, 270), "BPM", 13, None, "ra")
-        self.num((480, 286, 798, 374), (718, 360), [("bpm", 104, 600, self.ACC, None),
+        self.num((480, 286, 798, 371), (718, 360), [("bpm", 104, 600, self.ACC, None),
                                                     ("bpm2", 48, 500, self.ACC, None)], "ps")
-        y = 376
+        y = 372
         self.small(10, y, False)
         self.label((146, y), "KEY")
         self.num((146, y + 14, 216, y + 46), (146, y + 40), [("key", 26, 500, self.ACC, None)])
         self.tempo(228, y)
         for i, k in enumerate(("sync", "master", "quantize", "slip")):
             self.key(k, (436 + i * 90, y + 6, 436 + i * 90 + 84, y + 40), None, 13, self.WARN if k == "quantize" else None)
-        self.over(426, 476)
+        self.over(421, 467)
         return self.R
 
 
@@ -427,10 +427,10 @@ class Minimal(Style):
                      "memory", "call <", "call >", "rekordbox", "link"), False, ("browse", "perform"))
         self.wave(64, 330)
         self.num((20, 334, 80, 350), (22, 336), [("loop", 13, 600, self.WARN, None)], "la")
-        self.num((18, 346, 330, 424), (20, 412), [("time", 72, 300, self.WHITE, self.WARN),
+        self.num((18, 344, 330, 418), (20, 406), [("time", 72, 300, self.WHITE, self.WARN),
                                                   ("ms3", 28, 300, self.LAB, self.WARN)])
-        self.R.control("time", (18, 340, 330, 424))
-        self.num((540, 346, 796, 424), (736, 412), [("bpm", 72, 300, self.WHITE, None),
+        self.R.control("time", (18, 340, 330, 418))
+        self.num((540, 344, 796, 418), (736, 406), [("bpm", 72, 300, self.WHITE, None),
                                                     ("bpm2", 36, 300, self.LAB, None)], "ps")
         cx = 428
         self.num((cx - 70, 352, cx + 70, 384), (cx, 378), [("key", 26, 400, self.WHITE, None)], "ms")
@@ -444,7 +444,7 @@ class Minimal(Style):
         self.R.have["player"] = (8, 52, 28, 70)
         self.num((34, 52, 70, 70), (36, 54), [("trackno", 14, 500, self.LAB, None)], "la")
         self.R.have["track"] = (34, 52, 70, 70)
-        self.over(427, 472, 20, 780)
+        self.over(422, 467, 20, 780)
         return self.R
 
 
@@ -543,7 +543,7 @@ class Retro(Style):
         R.text((72, 9, 366, T - 10), (74, 17), [("title", 16, 1, self.WHITE, None)], "la")
         if perf:
             names = [n for n in names if n not in ("memory", "call <", "call >")]
-        rh, x0, w = 32, 588, 210
+        rh, x0, w = 32, 580, 210
         items = [(k, (x0 + 1, T + 1 + i * rh, x0 + w - 1, T + (i + 1) * rh)) for i, k in enumerate(names)]
         R.menu((752, 0, 799, T), (x0, T, x0 + w, T + 1 + len(names) * rh), items, self.MENU, self.menurow)
 
@@ -593,13 +593,14 @@ class Retro(Style):
         R.have["track"] = (70, 350, 124, 396)
         self.label((134, 352), "KEY")
         self.num((130, 366, 186, 396), (134, 392), [("key", 24, 1, self.WHITE, None)])
+        self.num((112, 399, 199, 414), (114, 410), [("keyfrom", 11, 500, self.LAB, None)])
         c = {"bg": self.GL, "panel": self.GL, "low": self.MID, "mid": self.MID, "high": self.MID,
              "dim": self.LAB, "head": self.ACC}
         R.rec.append({"kind": "overview", "box": (200, 352, 782, 416), "tile": False, "c": c, "style": 1,
                       "pcols": [self.LOW] * 3})
         R.control("needle", (200, 352, 782, 416))
         for i, k in enumerate(("sync", "master", "quantize", "slip")):
-            self.key(k, (12 + i * 196, 430, 12 + i * 196 + 188, 474), None, 12, self.WARN if k == "quantize" else None)
+            self.key(k, (12 + i * 196, 426, 12 + i * 196 + 188, 466), None, 12, self.WARN if k == "quantize" else None)
         return R
 
     def phase(self, y, small=False):
@@ -624,7 +625,7 @@ class Retro(Style):
         self.WHITE, self.LAB = self.PLASTIC, (205, 208, 214)
         J._panel(R, self, 234, 262, 268, 332)
         self.BG, self.WHITE, self.LAB = keep
-        self.glass((4, 340, 795, 476))
+        self.glass((4, 340, 795, 469))
         y = 344
         self.label((14, y), "PLAYER")
         self.lcd((10, y + 12, 60, y + 40), (18, y + 38), "player", 24, "8")
@@ -650,13 +651,13 @@ class Retro(Style):
         self.num((573, y + 26, 618, y + 58), (574, y + 54), [("bpm2", 26, 7, self.WHITE, None)])
         self.key("sync", (626, y + 2, 704, y + 60))
         self.key("master", (710, y + 2, 788, y + 60))
-        self.key("quantize", (10, 410, 72, 440), "QUANT", 11, self.WARN)
-        self.key("slip", (10, 442, 72, 472), None, 11)
+        self.key("quantize", (10, 408, 72, 434), "QUANT", 11, self.WARN)
+        self.key("slip", (10, 438, 72, 464), None, 11)
         c = {"bg": self.GL, "panel": self.GL, "low": self.MID, "mid": self.MID, "high": self.MID,
              "dim": self.LAB, "head": self.ACC}
-        R.rec.append({"kind": "overview", "box": (82, 416, 786, 472), "tile": False, "c": c, "style": 1,
+        R.rec.append({"kind": "overview", "box": (82, 416, 786, 466), "tile": False, "c": c, "style": 1,
                       "pcols": [self.LOW] * 3})
-        R.control("needle", (82, 416, 786, 472))
+        R.control("needle", (82, 416, 786, 466))
         return R
 
 

@@ -30,7 +30,7 @@ tw = {l.split()[2].lstrip('_'): int(l.split()[0], 16)
 d.update(TW_HEAD=tw['tw_head'], TW_QV=tw['tw_qv'])
 print(' '.join(f'-D{k}={v:#x}u' for k, v in d.items()))")
 "$SH/sh-elf-gcc" -m4-nofpu -mdiv=call-div1 -ml -O2 -Wall -ffreestanding -fno-builtin \
-  $DEFS -ffunction-sections -fdata-sections -nostdlib -Wl,--gc-sections -Wl,-e,_ut_head \
+  $DEFS -DUT_LINK=${UT_LINK:-0} -ffunction-sections -fdata-sections -nostdlib -Wl,--gc-sections -Wl,-e,_ut_head \
   -Wl,--section-start=.entry=$BASE -Wl,-Ttext=$(printf '0x%X' $((BASE + 0x10))) \
   -o "$OUT/ut.elf" utentry.S ut.c -lgcc
 "$SH/sh-elf-objcopy" -O binary -j .entry -j .text -j .rodata -j .data "$OUT/ut.elf" "$OUT/ut.bin"

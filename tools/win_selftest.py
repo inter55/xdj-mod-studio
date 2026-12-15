@@ -50,6 +50,32 @@ def _():
     return f"{len(res)} insns via {os.path.basename(decode.OBJDUMP)}"
 
 
+@check("emulator starts (QEMU + its libraries)")
+def _():
+    # 2026-12-15 (Reddit): QEMU said "failed loading SDL3 library" and quit
+    # on every Windows PC -- its SDL2.dll is a shim that loads SDL3.dll at
+    # run time and the build never shipped that. Start it for real: still
+    # running after a few seconds = every library it needs is there.
+    import subprocess
+    import time
+    from emu import qemu_app
+    exe = qemu_app.qemu_bin()
+    assert exe and os.path.isfile(exe), "no QEMU in the app"
+    q = os.path.dirname(exe)
+    if os.path.isfile(os.path.join(q, "SDL2.dll")) and b"SDL3" in open(os.path.join(q, "SDL2.dll"), "rb").read():
+        assert os.path.isfile(os.path.join(q, "SDL3.dll")), "SDL2.dll needs SDL3.dll, which is missing"
+    p = subprocess.Popen([exe, "-M", "none", "-display", "none", "-S", "-nodefaults", "-monitor", "none"],
+                         stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+    t0 = time.time()
+    while time.time() - t0 < 4 and p.poll() is None:
+        time.sleep(0.2)
+    if p.poll() is None:
+        p.kill(); p.wait()
+        return os.path.basename(exe) + " runs"
+    out = p.stdout.read().decode("utf-8", "replace").strip()
+    raise AssertionError(f"QEMU quit at once (code {p.returncode}): {out[-300:]}")
+
+
 @check("deck USB library (hidapi)")
 def _():
     import hid

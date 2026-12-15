@@ -30,7 +30,12 @@ typedef unsigned int u32;
 #endif
 
 #define NSTOCK 16
-#define NOURS  14
+/* UT_LINK (build.sh UT_LINK=1): LINKED DECKS = two linked decks share their
+ * mod settings. Not proven on two real decks yet -> off in release builds. */
+#ifndef UT_LINK
+#define UT_LINK 0
+#endif
+#define NOURS  (16 + UT_LINK)
 #define CB_NOP   0x08DD0C6Au
 #define CB_DRAW  0x08DD0C6Eu       /* PLAY MODE draw: label + values[idx] */
 #define CB_BEGIN 0x08DD198Cu
@@ -41,7 +46,10 @@ typedef unsigned int u32;
 /* the TRACK FILTER rows come first so the mod rows keep their places
  * at the end of the list (tests count them from the end) */
 enum { K_TF, K_TBPM, K_TRNG, K_TKEY, K_TCOL, K_TRAT,
-       K_MODS, K_WAVE, K_PHASE, K_BRAKE, K_GATE, K_HCCOL, K_QBV, K_THEME };
+#if UT_LINK
+       K_LINK,
+#endif
+       K_KEYS, K_LOOK, K_MODS, K_WAVE, K_PHASE, K_BRAKE, K_GATE, K_HCCOL, K_QBV, K_THEME };
 #define K_TF_LAST K_TRAT
 
 static const u16 L_MODS[] = u"MODS";
@@ -52,6 +60,15 @@ static const u16 L_GATE[] = u"HOT CUE GATE";
 static const u16 L_HCCOL[] = u"HOT CUE COLORS";
 static const u16 L_QBV[] = u"QUANTIZE BEAT VALUE";
 static const u16 L_THEME[] = u"THEME";
+static const u16 L_LOOK[] = u"SCREEN LOOK";
+#if UT_LINK
+static const u16 L_LINK[] = u"LINKED DECKS";
+static const u16 LD0[] = u"SAME SETTINGS", LD1[] = u"OWN SETTINGS";
+static const u16 *const V_LINK[] = {LD0, LD1};
+#endif
+static const u16 L_KEYS[] = u"KEY DISPLAY";
+static const u16 KD0[] = u"NOTES (F#m)", KD1[] = u"CAMELOT (11A)";
+static const u16 *const V_KEYS[] = {KD0, KD1};
 static const u16 L_TF[] = u"TRACK FILTER";
 static const u16 L_TBPM[] = u"FILTER BPM";
 static const u16 L_TRNG[] = u"FILTER BPM RANGE";
@@ -165,6 +182,11 @@ u32 ut_tab[NSTOCK + NOURS][13] = {
     [NSTOCK + K_TKEY]  = REC(L_TKEY, V_TNONE, 1),
     [NSTOCK + K_TCOL]  = REC(L_TCOL, V_TNONE, 1),
     [NSTOCK + K_TRAT]  = REC(L_TRAT, V_TNONE, 1),
+#if UT_LINK
+    [NSTOCK + K_LINK]  = REC(L_LINK, V_LINK, 2),
+#endif
+    [NSTOCK + K_KEYS]  = REC(L_KEYS, V_TNONE, 1),
+    [NSTOCK + K_LOOK]  = REC(L_LOOK, V_TNONE, 1),
     [NSTOCK + K_MODS]  = REC(L_MODS, V_MODS, 2),
     [NSTOCK + K_WAVE]  = REC(L_WAVE, V_WAVE, 3),
     [NSTOCK + K_PHASE] = REC(L_PHASE, V_PHASE, 2),
@@ -190,6 +212,190 @@ static struct ts_hdr *themes(void)
     return h;
 }
 
+/* SCREEN LOOK (2026-12-14): the looks of tools/viewengine, changed on the
+ * deck. They live in <stick>:/XDJMODS/LOOKS.BIN (tools/looks_file.py):
+ * 16-B head {"XDJL", 1, n, 0}, n x 32 B {name[16], at, length, sum, 0}; each
+ * look = its 24-word ve_lz table + the packed screens for PACKED. The file is
+ * read into the engine's waveform buffer (free while the engine is off) and
+ * checked; only then the engine is told to unpack it. Anything wrong before
+ * that = the old look simply comes back. */
+#define VE_HEAD  0x09A00000u
+#define VE_IN    (R32(VE_HEAD) == 0x31304556u && R32(VE_HEAD + 28) != 0)
+#define VE_ON    (*(volatile u32 *)R32(VE_HEAD + 20))
+#define VE_LZ    ((volatile u32 *)R32(VE_HEAD + 28))
+#define VE_BAD   (*(volatile u32 *)R32(VE_HEAD + 32))
+#define ut_look  ((char *)R32(VE_HEAD + 36))     /* name of the look in the engine's memory */
+#define VE_CAM   R32(VE_HEAD + 40)                /* -> 1 = keys as Camelot numbers (the looks only) */
+#define PACKED   0x09A40000u
+#define PACKMAX  0xA0000u
+#define LSTACK   0x09A40000u           /* grows down to ~0x09A3E000: engine area, unused */
+#define MNT      0xA8BE6A8u            /* own stick in the mount table: player 0, USB */
+#define SYSMS    (*(volatile u32 *)0xAB704A80u)
+#define POSL     (*(volatile u32 *)0xAC0E6D18u)
+#define MAXL 24
+typedef struct { char name[16]; u32 at, len, sum, rsv; } look_t;
+static look_t lk[MAXL];
+static u16 lkn[MAXL + 2][17];
+static const u16 *lkv[MAXL + 3], *lkm[MAXL + 3];
+static u32 lk_n, lk_try, lk_msgt, lk_want, lk_err;
+static const u16 *lk_msg;
+u32 ut_lst[4];                          /* diagnostics: reads, switches, last error, r15 */
+static const u16 S_CLASSIC[] = u"CLASSIC", S_STOP[] = u"PAUSE TRACK FIRST",
+    S_STICK[] = u"NOT ON STICK", S_READ[] = u"READ ERROR";
+
+/* own stick first, then a linked player's (LINK: the file comes over the
+ * network, device type 5; read and seek with the deck's generic media calls) */
+static int lk_net;
+static void *lk_open(void)
+{
+    static const u16 P[] = u"C:/XDJMODS/LOOKS.BIN";
+    static const u32 MODE_R = 'r';
+    u16 p[sizeof P / 2];
+    for (u32 pl = 0; pl <= 4; pl++) {
+        u32 i, a = MNT + pl * 0x3FCu + 3u * 0xA4u, f, k, l = R8(a + 4u), t = 0;
+        void *h;
+        if (R32(a + 8u) != 2u || l < 'A' || l > 'Z') continue;
+        for (i = 0; i < sizeof P / 2; i++) p[i] = P[i];
+        p[0] = (u16)l;
+        h = ((void *(*)(const u16 *, const void *, void *))0x08DDF53Cu)(p, &MODE_R, 0);
+        if (!h) continue;
+        f = (u32)h & 3 ? 0 : R32((u32)h);
+        if (f && !(f & 3)) {
+            k = (R8(f + 17) | 0x20) & 0xFF;
+            t = *(volatile u16 *)(0x0C8D8028u + k * 12);
+        }
+        lk_net = t == 5;
+        if (t == 3 || t == 5) return h;
+        ((int (*)(void *, void *))0x08DDF992u)(h, 0);
+    }
+    return 0;
+}
+static int lk_read(void *h, u32 to, u32 n)
+{
+    while (n) {
+        u32 cap = lk_net ? 2048u : 16384u;
+        int want = n > cap ? (int)cap : (int)n, got;
+        if (lk_net) got = ((int (*)(void *, int, int, void *, u32))0x08DDFC96u)((void *)to, 1, want, h, 0xA80B84A0u);
+        else got = ((int (*)(void *, int, int, void *))0x08C61A6Cu)((void *)to, 1, want, h);
+        if (got != want) return 0;
+        to += (u32)got; n -= (u32)got;
+    }
+    return 1;
+}
+static int lk_seek(void *h, u32 at)
+{
+    if (lk_net) return ((int (*)(void *, int, int))0x08DE00D6u)(h, (int)at, 0);
+    return ((int (*)(void *, int, int))0x08C62E1Cu)(h, (int)at, 0);
+}
+static u32 lk_sum(const u8 *b, u32 n) { u32 s = 5381u; while (n--) s = s * 33u + *b++; return s; }
+
+static void lk_index(void)                  /* on the private stack */
+{
+    u32 hd[4], i;
+    void *h = lk_open();
+    lk_n = 0;
+    if (!h) return;
+    ut_lst[0]++;
+    if (lk_read(h, (u32)hd, 16) && hd[0] == 0x4C4A4458u && hd[1] == 1 && hd[2] && hd[2] <= MAXL
+        && lk_read(h, (u32)lk, hd[2] * 32u)) {
+        for (i = 0; i < hd[2]; i++)
+            if (lk[i].len < 96u || lk[i].len > PACKMAX || lk[i].name[15]) break;
+        if (i == hd[2]) lk_n = i;
+    }
+    ((int (*)(void *, void *))0x08DDF992u)(h, 0);
+}
+static void lk_load(void)                   /* on the private stack; the engine is off */
+{
+    look_t *e = &lk[lk_want];
+    u32 z[24], n = e->len - 96u, i;
+    void *h = lk_open();
+    lk_err = 1;
+    if (!h) return;
+    lk_err = 2;
+    if (lk_seek(h, e->at) == 0 && lk_read(h, (u32)z, 96u) && lk_read(h, PACKED, n)) {
+        lk_err = 3;
+        if ((lk_sum((const u8 *)z, 96u) ^ lk_sum((const u8 *)PACKED, n)) == e->sum) {
+            lk_err = 4;
+            for (i = 0; i < 4; i++)         /* only into the engine's own places */
+                if (z[6 * i] < PACKED || z[6 * i + 1] > n || z[6 * i] + z[6 * i + 1] > PACKED + n
+                    || z[6 * i + 2] < VE_HEAD + 0xD000u || z[6 * i + 2] + z[6 * i + 3] > 0x09B60000u
+                    || z[6 * i + 4] > z[6 * i + 3]) break;
+            if (i == 4) {
+                for (i = 0; i < 24; i++) if (i % 6) VE_LZ[i] = z[i];
+                for (i = 0; i < 4; i++) VE_LZ[18 - 6 * i] = z[18 - 6 * i];
+                lk_err = 0;
+            }
+        }
+    }
+    ((int (*)(void *, void *))0x08DDF992u)(h, 0);
+}
+extern void look_call(void (*fn)(void), u32 top);
+
+static int same(const char *a, const char *b)
+{
+    for (int i = 0; i < 16; i++) { if (a[i] != b[i]) return 0; if (!a[i]) return 1; }
+    return 1;
+}
+static void wide(u16 *d, const char *s)     /* "big-wave" -> "BIG WAVE" */
+{
+    int i;
+    for (i = 0; i < 16 && s[i]; i++) d[i] = s[i] == '-' ? ' ' : s[i] >= 'a' && s[i] <= 'z' ? (u16)(s[i] - 32) : (u8)s[i];
+    d[i] = 0;
+}
+static void nap(void) { u32 t = SYSMS; while (SYSMS - t < 80u) ((void (*)(int))0x08E0335Cu)(5); }
+static int moving(void) { u32 p = POSL; nap(); return POSL != p; }     /* is the track running? */
+/* the list: CLASSIC, the looks on the stick, then the one in memory if the
+ * stick has not got it. -> the current one */
+static u32 look_list(u32 *r, int editing)
+{
+    u32 i, cur = 0, n = 1;
+    if (!VE_IN) { r[1] = (u32)V_TNONE; r[2] = 1; return 0; }
+    if (!editing && !lk_n && (!lk_try || SYSMS - lk_try > 3000u)) {
+        look_call(lk_index, LSTACK);
+        lk_try = SYSMS | 1u;
+    }
+    lkv[0] = S_CLASSIC;
+    for (i = 0; i < lk_n; i++) {
+        wide(lkn[i], lk[i].name);
+        lkv[n++] = lkn[i];
+        if (same(lk[i].name, ut_look)) cur = i + 1;
+    }
+    if (!cur && ut_look[0]) { wide(lkn[MAXL], ut_look); cur = n; lkv[n++] = lkn[MAXL]; }
+    if (!VE_ON) cur = 0;
+    r[1] = (u32)lkv; r[2] = n;
+    if (lk_msg && !editing) {
+        if (SYSMS - lk_msgt < 4000u) { for (i = 0; i < n; i++) lkm[i] = lk_msg; r[1] = (u32)lkm; }
+        else lk_msg = 0;
+    }
+    return cur;
+}
+static int look_say(const u16 *s) { lk_msg = s; lk_msgt = SYSMS; return 1; }
+static int look_set(u32 *r, u32 v)
+{
+    u32 was;
+    if (!VE_IN || (VE_ON & 2u)) return 0;
+    if (v == 0) { VE_ON = 0; return 1; }
+    if (v > lk_n || same(lk[v - 1].name, ut_look)) { VE_ON = 1; return 1; }   /* still in memory */
+    if (moving()) return look_say(S_STOP);
+    lk_want = v - 1; was = VE_ON;
+    VE_ON = 0;
+    nap();                                  /* a screen being drawn right now is finished */
+    look_call(lk_load, LSTACK);
+    ut_lst[2] = lk_err;
+    if (lk_err) {                           /* nothing was unpacked: the old look is whole */
+        VE_ON = was;
+        lk_n = 0; lk_try = 0;               /* another stick? read its list again */
+        return look_say(lk_err == 1 ? S_STICK : S_READ);
+    }
+    for (int i = 0; i < 16; i++) ut_look[i] = lk[lk_want].name[i];
+    VE_ON = 2u | VE_BAD << 2;               /* the engine goes on once all is unpacked */
+    ut_lst[1]++;
+    return 1;
+}
+
+#if UT_LINK
+static u32 ls_own;
+#endif                          /* LINKED DECKS: 1 = this deck keeps its own settings */
 static int kind_of(u32 *r)
 {
     return (int)((r - ut_tab[NSTOCK]) / 13);
@@ -212,6 +418,14 @@ static u32 current(int k, u32 *r)
         return v < n ? v : 0;
     }
     switch (k) {
+#if UT_LINK
+    case K_LINK:  return ls_own;
+#endif
+    case K_KEYS:
+        if (!VE_IN || !VE_CAM) { r[1] = (u32)V_TNONE; r[2] = 1; return 0; }
+        r[1] = (u32)V_KEYS; r[2] = 2;
+        return R32(VE_CAM) == 1u;
+    case K_LOOK:  return look_list(r, 0);
     case K_MODS:  return R8(MSOFF) ? 1 : 0;
     case K_WAVE:  { u32 v = R8(MODEB); return v < 3 ? v : 0; }
     case K_BRAKE: { u32 v = R8(MSBRAKE); return v < 6 ? v : 0; }
@@ -261,8 +475,10 @@ int ut_draw(u32 *r, u32 ui)
 {
     int k = kind_of(r), ret;
     ut_draws++;
-    if (r[4] != 0xFFFFFFFFu)                 /* editing: show the choice */
+    if (r[4] != 0xFFFFFFFFu) {               /* editing: show the choice */
+        if (k == K_LOOK) look_list(r, 1);
         return ((draw_t)CB_DRAW)(r, ui);
+    }
     r[3] = current(k, r);
     r[4] = r[3];                             /* stock draw skips its own */
     ret = ((draw_t)CB_DRAW)(r, ui);          /* (PLAY MODE) value fetch */
@@ -309,6 +525,11 @@ int ut_commit(u32 *r)
         return 1;
     }
     switch (k) {
+#if UT_LINK
+    case K_LINK:  ls_own = v; break;
+#endif
+    case K_KEYS:  if (!VE_IN || !VE_CAM) return 0; R32(VE_CAM) = v; break;
+    case K_LOOK:  if (!look_set(r, v)) return 0; v = r[3]; break;
     case K_MODS:  mods(v); break;
     case K_WAVE:  R8(MODEB) = (u8)v; break;
     case K_BRAKE: R8(MSBRAKE) = (u8)v; R32(BRAKE_LIT) = BK[v]; break;
@@ -336,3 +557,115 @@ int ut_commit(u32 *r)
     r[3] = v;
     return 1;
 }
+
+#if UT_LINK
+/* ------------------------------------------------ LINKED DECKS (2026-12-14)
+ * Two linked decks keep the same mod settings: a change on one shows up on
+ * the other. Every deck already sends a status message to the others about 5
+ * times a second, built from its own record (0x0A8D0150 + player * 0x11C,
+ * sender FUN_08DA32EE), and stores the others' at the same offsets (receiver
+ * FUN_08CF66A6). The last 8 bytes (+0x114, +0x118) are always 0 on a 700:
+ *   +0x114  'X' 'M' seq16        +0x118  the settings, 26 bits + a 6-bit check
+ * seq goes up with every change made on a deck; the higher one wins (a deck
+ * that was just switched on starts at 0 and takes over the other's). Only
+ * while every linked player is an XDJ-700. */
+#define REC_AT(p)  (0x0A8D0150u + (p) * 0x11Cu)
+#define OWN_PL     0x0A8BE5E8u
+u32 ls_prev = 0x08DB5E6Au;              /* the deck's function behind our pool */
+u32 ut_ls[4];                           /* diagnostics: seq, settings, taken over, wanted look */
+static u32 ls_last, ls_seq, ls_up, ls_wlook, ls_wt, ls_tries, ls_was, ls_took;
+
+static u32 look_id(const char *s)       /* 1..254 */
+{
+    u32 h = 7;
+    for (int i = 0; i < 16 && s[i]; i++) h = h * 31u + (u8)s[i];
+    return h % 254u + 1u;
+}
+static u32 ls_check(u32 v) { v &= 0x03FFFFFFu; return (v ^ v >> 6 ^ v >> 12 ^ v >> 18 ^ v >> 24 ^ 0x2Au) & 63u; }
+static u32 ls_now(void)
+{
+    struct ts_hdr *h = themes();
+    u32 v = VE_IN && VE_ON ? look_id(ut_look) : 0;
+    v |= (h ? h->cur & 31u : 0) << 8 | (u32)(R8(MODEB) & 3u) << 13;
+    v |= (u32)(PM_IN && R32(PM_MODE) == 1u) << 15 | (R8(MSBRAKE) & 7u) << 16 | (u32)(R8(MSGATE) != 0) << 19;
+    v |= (R8(MSHCCOL) & 3u) << 20 | (u32)(VE_IN && VE_CAM && R32(VE_CAM) == 1u) << 22;
+    v |= (u32)(R8(MSOFF) != 0) << 23 | (TW_IN ? R32(TW_QV) & 3u : 0) << 24;
+    return v;
+}
+static void ls_take(u32 v)              /* everything but the look */
+{
+    struct ts_hdr *h = themes();
+    u32 b = v >> 16 & 7u;
+    mods(v >> 23 & 1u);
+    if ((v >> 13 & 3u) < 3u) R8(MODEB) = (u8)(v >> 13 & 3u);
+    if (PM_IN) R32(PM_MODE) = v >> 15 & 1u;
+    if (b < 6) { R8(MSBRAKE) = (u8)b; if (!R8(MSOFF)) R32(BRAKE_LIT) = BK[b]; }
+    R8(MSGATE) = (u8)(v >> 19 & 1u);
+    if ((v >> 20 & 3u) < 3u) R8(MSHCCOL) = (u8)(v >> 20 & 3u);
+    if (VE_IN && VE_CAM) R32(VE_CAM) = v >> 22 & 1u;
+    if (TW_IN) R32(TW_QV) = v >> 24 & 3u;
+    b = v >> 8 & 31u;
+    if (h && !h->busy && h->cur != b && b <= h->nt) { h->target = (u8)b; ((fn_t)R32(TS_BASE + 4))(); }
+}
+static void ls_look(void)               /* the other deck's look, once no track runs */
+{
+    u32 r[13], i;
+    if (SYSMS - ls_wt < 1000u || (VE_ON & 2u)) return;
+    ls_wt = SYSMS;
+    if (ls_wlook == 1) { VE_ON = 0; ls_wlook = 0; return; }
+    if (ut_look[0] && look_id(ut_look) + 1u == ls_wlook) { VE_ON = 1; ls_wlook = 0; return; }
+    if (moving()) return;
+    if (!lk_n) look_call(lk_index, LSTACK);
+    for (i = 0; i < lk_n; i++) if (look_id(lk[i].name) + 1u == ls_wlook) break;
+    if (i < lk_n) look_set(r, i + 1);
+    if (++ls_tries >= 5u) { ls_wlook = 0; ls_last = ls_now(); }       /* not on the stick: keep ours */
+    else ls_wt = SYSMS + 4000u;
+}
+void ls_tick(void)
+{
+    static const char NM[8] = "XDJ-700";
+    u32 me = R32(OWN_PL), cur, p, best = 0, i, others = 0;
+    if (++ls_up & 3u) return;
+    if (ls_up <= 60u || (VE_IN && (VE_ON & 2u) && !ls_wlook)) { ls_last = ls_now(); return; }     /* just loaded: that is no change */
+    if (me < 1u || me > 4u) return;
+    for (p = 1; p <= 4; p++) {
+        u32 a = REC_AT(p), v = R32(a + 0x118u), w = R32(a + 0x114u);
+        if (p == me || !R8(a + 0x0Bu)) continue;
+        for (i = 0; i < 8; i++) if (R8(a + 0x0Bu + i) != (u8)NM[i]) break;
+        if (i < 8) { others = 2; break; }       /* other gear: say nothing */
+        others |= 1u;
+        if (w >> 16 == 0x584Du && v >> 26 == ls_check(v) && (!best || (short)(w - R32(REC_AT(best) + 0x114u)) > 0)) best = p;
+    }
+    if (ls_own || others != 1u) {
+        if (R32(REC_AT(me) + 0x114u) >> 16 == 0x584Du) R32(REC_AT(me) + 0x114u) = R32(REC_AT(me) + 0x118u) = 0;
+        if (ls_own) { ls_seq = 0; ls_wlook = 0; ls_last = ls_now(); }
+        return;
+    }
+    cur = ls_now();
+    if (ls_wlook) {                             /* still our old look: not a change */
+        if ((cur & 255u) == ls_was) cur = (cur & ~255u) | (ls_wlook - 1u);
+        else ls_wlook = 0;                      /* picked here meanwhile, or it is there now */
+    }
+    if (cur != ls_last) {                       /* changed on this deck */
+        ls_seq = (ls_seq + 1u) & 0xFFFFu;
+        if (best && (short)(R32(REC_AT(best) + 0x114u) - ls_seq) >= 0) ls_seq = (R32(REC_AT(best) + 0x114u) + 1u) & 0xFFFFu;
+        ls_last = cur;
+    } else if (best) {
+        u32 w = R32(REC_AT(best) + 0x114u) & 0xFFFFu, v = R32(REC_AT(best) + 0x118u) & 0x03FFFFFFu;
+        int d = (short)(w - ls_seq);
+        if (d > 0 || (d == 0 && v != cur && v != ls_took && best < me)) {
+            ls_was = ls_now() & 255u;
+            ls_take(v); ls_took = v;
+            ls_seq = w;
+            ls_wlook = ls_was == (v & 255u) ? 0 : (v & 255u) + 1u;
+            ls_wt = SYSMS - 2000u; ls_tries = 0;
+            ls_last = (ls_now() & ~255u) | (v & 255u);
+            ut_ls[2]++;
+        }
+    }
+    if (ls_wlook) ls_look();
+    R32(REC_AT(me) + 0x118u) = ls_last | ls_check(ls_last) << 26;
+    R32(REC_AT(me) + 0x114u) = 0x584D0000u | ls_seq;
+    ut_ls[0] = ls_seq; ut_ls[1] = ls_last; ut_ls[3] = ls_wlook;
+}
+#endif /* UT_LINK */

@@ -6,7 +6,7 @@ import viewstyles
 
 FLUSH, TPOOLS, TOUCH = 0x08C92E20, (0x08C2F8FC, 0x08C31FC4), 0x08D5278C
 PAINT, ARTS = 0x08DC4A6C, (0x08B801A0, 0x08B8F1C4, 0x08B8F370)
-DATA, DATA7, DATA8 = 0xC000, 0x09AE0000, 0x09B40000   # player (engine + DATA), PERFORM, menu pages
+DATA, DATA7, DATA8 = 0xD000, 0x09AE0000, 0x09B40000   # player (engine + DATA), PERFORM, menu pages
 
 
 def syms(d="build/viewengine"):
@@ -16,7 +16,7 @@ def syms(d="build/viewengine"):
 def install(mem, view, perform=True, d="build/viewengine", clock=True):
     s = syms(d)
     base = s["ve_head"]
-    assert s["end"] <= base + 0xBFF0, "the engine runs into the design"
+    assert s["end"] <= base + 0xCFC0, "the engine runs into the design"
     for a, b in ((lookfont.BASE, open(os.path.join(d, "..", "lookfont", "lf.bin"), "rb").read()), (lookfont.DATA, lookfont.build(view))):
         for i, x in enumerate(b):
             mem.w8(a + i, x)

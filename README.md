@@ -18,8 +18,8 @@ There are three ways to get the mods onto the deck:
 deck's working memory over USB through the deck's own service connection.
 Switch the deck off and on and it is completely stock again.
 - **USB stick.** Flash a small loader once, after which your normal rekordbox
-stick carries the mods and no laptop is needed at the gig. See
-[docs/USBLOADER.md](docs/USBLOADER.md).
+stick carries the mods and no laptop is needed at the gig. The app walks you
+through it (Mod > USB stick).
 - **Firmware update file.** A real Pioneer update with the mods baked in, so
 they survive a power cycle. Run it like a normal Pioneer DJ
 update and leave the deck plugged in until it has finished. Once a modded file is installed the deck reports a
@@ -35,31 +35,25 @@ deck will accept. Keep both to hand.
 
 ## What works
 
-**Tested on a real deck**
+**Everything below has been tested on a real XDJ-700.**
 
 | Mod | Notes |
 | --- | --- |
-| RGB and 3-band waveforms | overview strip and centre display |
+| New screens | CDJ-1500X, CDJ-3000, Club, 2000s Retro, Minimal, Studio, Big Wave and your own design, on every page (player, PERFORM, BROWSE, UTILITY, track filter, messages). Change the look on the deck: UTILITY › SCREEN LOOK |
+| RGB and 3-band waveforms | overview strip and centre display; UTILITY › WAVEFORM COLOR switches them, the knob zooms |
+| Waveforms follow the theme | the blue waveforms and the 3-band colours take the deck theme's colours; colour waveforms never show another track's colours |
 | Live key shift | PERFORM › KEY SHIFT, MASTER TEMPO on, tempo stays put |
-| Live themes | pick on the deck: UTILITY › THEME; OFF restores the stock colours exactly |
-| Live stems | PERFORM › STEMS mutes vocals / drums / bass / other, heard after ~30 s |
+| Touch FX | PERFORM › TOUCH FX, an X/Y pad with Filter, Crush, Gate, Pitch and Roll; opening it turns MASTER TEMPO on; works together with key shift. Echo, Flanger and Reverb are shown but not built yet |
+| Live stems | PERFORM › STEMS mutes vocals / drums / bass / other, almost at once |
 | Beat jump pads | PERFORM › BEAT JUMP, tap and swipe (1–64 beats) |
-| Mod settings in UTILITY | hold MENU, end of the list: mods on/off, waveform style, vinyl brake, hot cue gate, theme (hardware-tested) |
-| Vinyl brake length | UTILITY › VINYL BRAKE LENGTH, 0.5×–15×; the stop changes to the length you pick |
-| FLAC playback | the deck's own decoder; a normal FLAC file lists, loads and plays |
-| Ogg Opus playback | same layer as FLAC; an Opus file lists, loads and plays (deck-checked 2026-11-07) |
-| Phase meter | this deck's beats, following the playing track; with two decks linked the master row shows too |
-
-**Working in the emulator, not yet tested on a deck.** These run against the
-deck's real firmware in the emulator, so they should work on a real deck,
-but parts of them have not been tried on one yet:
-
-| Mod | Notes |
-| --- | --- |
-| New screens | CDJ-1500X, CDJ-3000, Club, 2000s Retro, Minimal, Studio, Big Wave and your own design. The CDJ-1500X player and PERFORM screens are deck-checked; the menu pages and the other looks are emulator-checked with every mod on |
-| Touch FX (beta) | PERFORM › TOUCH FX, an X/Y pad with Filter, Crush, Gate, Pitch and Roll; opening it turns MASTER TEMPO on. Works together with live key shift (one engine since 1.4). Echo, Flanger and Reverb are drawn but not implemented. The panel and tabs are deck-checked; Pitch and Roll have not been heard on a deck yet |
-| 8 hot cues | pages A–C / D–F / G–H: tap the HOT CUE tab or swipe across the pads. D–H play D–H, a tap on an empty pad or REC records one cue, set pads light up, and the overview markers read D E F / G H. Recording and the marker labels are deck-checked; the lit pads are emulator-only |
-| Waveforms follow the theme | the blue waveforms and the 3-band colours take the deck theme's colours (deck-checked); colour waveforms never show another track's colours (emulator-only) |
+| 8 hot cues | pages A–C / D–F / G–H: tap the HOT CUE tab or swipe across the pads; REC records one cue; the overview markers read D E F / G H |
+| Live themes | pick on the deck: UTILITY › THEME; OFF restores the stock colours exactly |
+| Mod settings in UTILITY | hold MENU, end of the list: mods on/off, waveform style, screen look, key display, vinyl brake, hot cue gate and colours, theme |
+| Vinyl brake length | UTILITY › VINYL BRAKE LENGTH, 0.5×–15× |
+| Track filter | BPM range, key, colour, rating, my tag, like the XDJ-1000MK2 |
+| FLAC and Ogg Opus playback | files list, load and play like any other track |
+| Phase meter | this deck's beats; with decks linked the master's row too |
+| Mods over LINK | with the stick-reader update on both decks, a deck without a stick gets its mods from the other deck's stick |
 
 ## For DJs: Mod Studio
 
@@ -201,7 +195,6 @@ that must pass before it touches hardware, for example:
 | `studio/` | Mod Studio (local web UI + server) |
 | `mods/themes.py` | theme presets |
 | `site/` | project website (GitHub Pages) |
-| `docs/`, `*.md` | reverse-engineering notes (formats, protocols, addresses) |
 
 ### Safety rules (enforced by every deck tool)
 

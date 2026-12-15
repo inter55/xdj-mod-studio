@@ -20,7 +20,7 @@ m = Machine.load("cache/user_stick_mounted.pkl"); mem, dev = m.mem, m.mem.dev
 run = lambda n: m.cpu.run(limit=int(n))      # noqa: E731
 s = VT.syms(); R = viewstyles.layout(DES.replace("cdj-", ""))
 blob, _ = viewstyles.compile_view(DES.replace("cdj-", ""))
-base, data = s["ve_head"], s["ve_head"] + 0xC000
+base, data = s["ve_head"], s["ve_head"] + 0xD000
 for i, x in enumerate(open("build/viewengine/ve.bin", "rb").read()): mem.w8(base + i, x)
 for i, x in enumerate(blob): mem.w8(data + i, x)
 mem.w32(s["ve_blob"], data)

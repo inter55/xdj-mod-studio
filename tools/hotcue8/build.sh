@@ -17,7 +17,7 @@ TFXM=$(awk '$3=="_tfx_mode"{print $1}' "$ROOT/build/touchfx/tfx.syms" 2>/dev/nul
 TFXD=""; [ -n "$TFXM" ] && [ -z "${HC_NO_TFX:-}" ] && TFXD="-DTFX_MODE=0x${TFXM}u"
 "$SH/sh-elf-gcc" -m4-nofpu -mdiv=call-div1 -ml -O2 -Wall -ffreestanding -fno-builtin \
   -DHCPAGE=${HCPAGE:?}u -DPMODE=${PMODE:?}u -DMSOFF=${MSOFF:?}u -DMSHCCOL=$HCCOL $TFXD \
-  -ffunction-sections -fdata-sections -nostdlib -Wl,--gc-sections -Wl,-e,_hc_entry \
+  -ffunction-sections -fdata-sections -nostdlib -Wl,--gc-sections -Wl,-u,_hc_markers -Wl,-u,_hc_mkt -Wl,-e,_hc_entry \
   -Wl,--section-start=.entry=$BASE -Wl,-Ttext=$(printf '0x%X' $((BASE + 0x80))) \
   -o "$OUT/hc.elf" hchook.S hc.c -lgcc
 "$SH/sh-elf-objcopy" -O binary -j .entry -j .text -j .rodata -j .data "$OUT/hc.elf" "$OUT/hc.bin"

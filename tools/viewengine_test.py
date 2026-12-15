@@ -53,7 +53,7 @@ def main():
     run = lambda n: m.cpu.run(limit=n)                  # noqa: E731
     s = syms()
     base = s["ve_head"]
-    data = base + 0xC000
+    data = base + 0xD000
     code = open("build/viewengine/ve.bin", "rb").read()
     for a in range(base, data + len(blob) + 4, 4):
         assert mem.r32(a) == 0, f"area not empty at {a:#x}"

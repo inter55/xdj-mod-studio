@@ -125,6 +125,10 @@ def main():
     mem.w32(POOL_LINK, s["ld_link"])                 # LINK trigger only
     fin = {} if nofile else expected()
     rt = runtime_words()
+    for _l in open("build/viewengine/ve.syms"):      # packed screens: the engine clears each request
+        _q = _l.split()
+        if len(_q) == 3 and _q[2] == "_ve_lz":
+            rt = set(rt) | set(range(int(_q[0], 16), int(_q[0], 16) + 96))
 
     stick = tempfile.mkdtemp(prefix="link_")
     os.makedirs(os.path.join(stick, "PIONEER"))

@@ -585,6 +585,7 @@ a { color: var(--blue); }
         <div class="row" style="margin-top:12px"><input class="field" id="stickupd" type="text" placeholder="~/Downloads/XDJ700.UPD" spellcheck="false" autocomplete="off"><button class="btn" id="stickupdpick">Choose…</button></div>
         <div class="row" style="margin-top:10px;flex-wrap:wrap"><span class="dim">Version number</span><input class="field" id="stickver" type="text" value="1.16" style="width:86px" spellcheck="false" autocomplete="off"><span class="small dim">Higher than the one UTILITY shows on your deck.</span></div>
         <div class="row" style="margin-top:10px;flex-wrap:wrap"><button class="btn primary" id="stickload" disabled>Build the update</button></div>
+        <div class="notice" id="linknote" style="margin-top:12px;display:block"><b>Two decks on LINK, one stick?</b><div class="small" style="margin-top:4px">Flash <b>both</b> decks with this update. The deck without a stick then takes the mods from the other deck. If you flashed one made with an app older than 1.4, flash again: a new mods file is not enough. Not tested on two real decks yet.</div></div>
         <details class="fine" style="margin-top:8px"><summary class="small">Good to know</summary><div class="small dim">The file is the official 1.15 plus the stick reader, nothing else: your mods go on the stick in step 2. It is saved in Downloads › “XDJ700 modded update”. Run it on the deck like a normal Pioneer DJ update, and leave the deck plugged in until it says it has finished.</div></details>
       </div>
       <div class="panel pad">
@@ -594,7 +595,7 @@ a { color: var(--blue); }
         </div></div>
         <div class="row" style="margin-top:12px;flex-wrap:wrap"><button class="btn primary" id="stickpack">Write mods to my stick</button></div>
         <div class="small faint" style="margin-top:8px">About 5 minutes. Changed something? Write the file again, no new update needed.</div>
-        <details class="fine" style="margin-top:8px"><summary class="small">Nothing happens on the deck?</summary><div class="small dim">Hold MENU for UTILITY and look at the version. 1.15 means step 1 is not on the deck yet, so it ignores the file. <b>Two linked decks, one stick:</b> the deck without the stick needs an update built with app version 1.4 or newer.</div></details>
+        <details class="fine" style="margin-top:8px"><summary class="small">Nothing happens on the deck?</summary><div class="small dim">Hold MENU for UTILITY and look at the version. 1.15 means step 1 is not on the deck yet, so it ignores the file.</div></details>
         <details class="fine"><summary class="small">Without an update</summary><div class="small dim">The stick reader can also be sent <a href="#" id="stickarm">over the cable</a>. You do that again after each time the deck was off.</div></details>
       </div>
       <div class="row" style="padding:2px 4px 0;flex-wrap:wrap;gap:8px">
@@ -1265,7 +1266,9 @@ $$('#p-mods .pick > input[type=checkbox]').forEach(cb => cb.onchange = () => {
 });
 syncFx();
 function modSel() {               /* the Mods page choices (cable + stick file) */
-  const wave = $('#pk-wave-on').checked ? 'rgb' : 'blue';
+  // a new look is drawn in its own 3-band colours (a track without them shows RGB);
+  // UTILITY > WAVEFORM COLOR on the deck switches
+  const wave = $('#pk-wave-on').checked ? LOOK.view !== 'classic' ? '3band' : 'rgb' : 'blue';
   const pads = $('#pk-pads-on').checked;
   const themes = $('#pk-themes-on').checked;
   const touchfx = pads && $('#pk-touchfx-on').checked;
@@ -1275,7 +1278,7 @@ function modSel() {               /* the Mods page choices (cable + stick file) 
   const flac = $('#pk-flac-on').checked, opus = flac && !!(ST.lib_formats || {}).opus;
   const tfilter = $('#pk-tfilter-on').checked;
   const fps30 = $('#pk-fps30-on').checked;
-  const parts = [wave === 'rgb' ? 'colour waveforms' : 'stock waveforms'];
+  const parts = [wave !== 'blue' ? 'colour waveforms' : 'stock waveforms'];
   if (pads) parts.push('PERFORM pads');
   if (themes) parts.push('themes');
   if (liveks) parts.push('live key shift');

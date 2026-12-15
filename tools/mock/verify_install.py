@@ -140,6 +140,8 @@ def main():
     for p_ in UT.POOLS:
         hook("UTILITY table", p_, us["ut_tab"])
     hook("UTILITY count", UT.COUNT, UT.STOCK_N + UT.NOURS)
+    if "ut_tick" in us:
+        hook("linked decks tick", UT.TICK, us["ut_tick"])
     ub = UT.image(bytes(mem.r8(us["ut_tab"] + i) for i in range(UT.STOCK_N * UT.REC)))[1]
     region("UTILITY module", us["ut_head"], ub,
            skip=range(us["ut_tab"], us["ut_tab"] + (UT.STOCK_N + UT.NOURS) * UT.REC))

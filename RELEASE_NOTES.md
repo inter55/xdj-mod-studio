@@ -1,3 +1,46 @@
+# XDJ Mod Studio v2.0.2
+
+Fixes for the new screens, and the Windows emulator. Thanks to everyone who
+wrote in from GitHub and Reddit.
+
+## Fixed
+
+- **Windows: the emulator starts again.** It stopped with "failed loading SDL3
+  library" on every PC: a part it needs was missing from the download. The
+  Windows build now checks that the emulator really starts before it is
+  released.
+- **The knob zooms the waveform in every look**, not only in RGB.
+- **UTILITY > WAVEFORM COLOR works in every look**: BLUE, RGB and 3-BAND change
+  both waveforms.
+- **Tracks from another deck over LINK** no longer show an RGB waveform on top
+  and an orange one at the bottom. A track without 3-band data shows RGB on both.
+- **Hot cue markers on the overview** show all eight cues in the looks, in their
+  own colours.
+- **The track's key stays on the screen**, also after browsing. With key shift
+  on it shows the key you hear and where it started from, e.g. "G#m (+2 from F#m)".
+- **Pressing MENU twice** no longer leaves two pop-ups on top of each other.
+- **Message windows** (errors, "Not Loaded") no longer show blue stripes, and the
+  red line no longer flickers.
+- **Nothing is hidden under the deck's front edge**: the lowest rows of every
+  look moved up a little.
+
+## New
+
+- **Change the look on the deck.** UTILITY > SCREEN LOOK, while no track is
+  playing. The looks come from XDJMODS/LOOKS.BIN, which the app now writes to
+  your stick together with the mods file (and after a cable install, when a
+  stick is chosen in Settings).
+- **UTILITY > KEY DISPLAY**: keys as notes (F#m) or Camelot (11A) in the looks.
+- **PHASE METER TYPE 2** shows as four beat boxes in the looks.
+
+## How to update
+
+- **Cable:** switch the deck off and on, then install again.
+- **USB stick:** make a new mods file with 2.0.2 (Mod > USB stick, step 2); it
+  also writes the looks file. Switch the deck off and on. No new flash needed.
+
+---
+
 # XDJ Mod Studio v2.0.1
 
 Fixes for the new screens in 2.0. Thanks to the first person who tried the

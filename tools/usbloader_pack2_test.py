@@ -31,7 +31,7 @@ sys.path[:0] = [".", "tools"]
 from emu.machine import Machine  # noqa: E402
 import stick_pack as SP  # noqa: E402
 
-OUT = "build/usbloader"
+OUT = os.environ.get("LD_DIR", "build/usbloader")
 POOL, STOCK_OPEN = 0x08DE39A4, 0x08DDF53C
 ST = ["IDLE", "NOFILE", "BADDEV", "HEADER", "DONE"]
 PACK = os.environ.get("PACK", "/tmp/PACK.BIN")

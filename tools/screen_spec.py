@@ -664,7 +664,7 @@ DRAW = {"header": b_header, "beatbar": b_beatbar, "waveform": b_waveform,
 def layout(spec):
     """[(block, y0, y1)] -- fixed blocks keep their height, waveform the rest"""
     fixed = sum(b["h"] for b in spec["blocks"] if b["type"] != "waveform")
-    wave_h = H - fixed
+    wave_h = H - 9 - fixed                       # the deck's front covers the last lines
     y, out = 0, []
     for b in spec["blocks"]:
         h = wave_h if b["type"] == "waveform" else b["h"]
@@ -998,6 +998,10 @@ def _readout(p, r, it, label, main, small, col, chip=None, src=None, warn=False,
                      numcol if it["accent"] else c["dim"], wcol))
     band = (r[0], base - fb.size, r[2], min(r[3], base + max(4, fb.size // 4)))
     p.live(band, (x0, base), segs, "ls", warn=warn)
+    if src == "key" and band[1] - y0 >= 35 and p.rec is not None:    # shifted: "(+2 from F#m)" over it
+        p.live((x0 - 4, y0 + 22, r[2], y0 + 35), (x0 - 3, y0 + 32), [("keyfrom", "", p.F(11, 500), c["dim"], None)], "ls")
+    elif src == "key" and top and x1 - x0 >= 80 and p.rec is not None:          # no room under the label: beside it
+        p.live((x0 + 22, y0 + 7, r[2], y0 + 20), (x0 + 20, y0 + 16), [("keyfrom", "", p.F(10, 500), c["dim"], None)], "ls")
 
 
 def _w_time(p, r, it, t):
@@ -1064,7 +1068,7 @@ def _w_track(p, r, it, t):
     """TRACK + the number of the loaded track"""
     h = r[3] - r[1]
     p.T((r[0], r[1] + h * 0.18), "TRACK", p.F(max(8, h // 6), 600), fill=p.c["dim"], anchor="lm")
-    p.live((r[0], int(r[1] + h * 0.34), r[2], r[3]), (r[0], r[3] - 4),
+    p.live((r[0], int(r[1] + h * 0.34), r[2], r[3]), (r[0], r[3] - max(8, int(h * 0.14))),
            [("trackno", "01", p.F(max(10, int(h * 0.55)), 300), p.c["text"], None)], "ls")
 
 

@@ -17,6 +17,10 @@ _ve_head:
         .long   _ve_tprev
         .long   _ve_on
         .long   _ve_blob
+        .long   _ve_lz                  /* +28: UTILITY > SCREEN LOOK (tools/utility) */
+        .long   _ve_lz_bad
+        .long   _ve_name                /* +36: the look in memory, 16 letters */
+        .long   _ve_camelot             /* +40: 1 = keys as 8A / 11B */
 
         .global _ve_entry
         .align 2

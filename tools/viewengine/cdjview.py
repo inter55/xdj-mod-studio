@@ -436,7 +436,7 @@ def build_3000(perf=False):
     R.text((int(x) - 2, 32, int(x + f17.getlength("128.0    ")) - 2, 56), (x, 34), [("bpm", 17, 400, WHITE, None),
                                                            ("bpm2", 17, 400, WHITE, None)], "la")
     x += f17.getlength("128.0    ")
-    R.text((int(x) - 2, 32, 430, 56), (x, 34), [("key", 17, 400, WHITE, None)], "la")
+    R.text((int(x) - 2, 32, 398, 56), (x, 34), [("key", 17, 400, WHITE, None), ("keyfrom", 14, 400, LAB, None)], "la")
     tw, gap, right = 66, 5, 792
     xf = right - 5 * tw - 4 * gap
     for i, k in enumerate(("browse", "tag list", "info", "menu", "perform")):
@@ -535,7 +535,7 @@ def build_3000(perf=False):
         V.text(dd, ((r[0] + r[2]) / 2, r[1] + 32), "ON" if lit else "OFF", B(17),
                fill=RED if lit else LAB, anchor="mm")
     R.clear((0, 386, 71, 479), BG)
-    R.button("quantize", (4, 396, 70, 442), quant)
+    R.button("quantize", (9, 396, 70, 442), quant)
     R.clear((70, 386, 711, 472), BG)
     # same maths as view_mockup.draw: x 80..700, bottom y 444, height 40
     oc = {"bg": BG, "panel": BG, "low": V.LOW, "mid": V.MID, "high": V.HIGH, "dim": DIM, "head": WHITE}
@@ -570,14 +570,17 @@ def build_1500x(perf=False):
     R.text((176, 28, 226, 48), (178, 29), [("bpm", 16, 400, WHITE, None),
                                            ("bpm2", 16, 400, WHITE, None)], "la")
     V.text(d, (232, 29), "|", V.tfont(16), fill=DIM)
-    R.text((244, 28, 330, 48), (246, 29), [("key", 16, 400, WHITE, None)], "la")
+    R.text((244, 28, 380, 48), (246, 29), [("key", 16, 400, WHITE, None), ("keyfrom", 13, 400, LAB, None)], "la")
     tw, gap, right = 60, 4, 700
     xf = right - 5 * tw - 4 * gap
     for i, k in enumerate(("browse", "tag list", "info", "menu", "perform")):
         R.control(k, (xf + i * (tw + gap), 6, xf + i * (tw + gap) + tw, 44))
     R.control("usb", (0, 0, 53, 50))
-    R.clear((704, 6, 768, 44), BAR)          # clock digits -> the live clock (Mac time at install)
-    R.text((704, 14, 766, 40), (764, 32), [("clock", 18, 400, WHITE, None)], "rs")
+    R.clear((702, 2, 799, 48), BAR)
+    for y in (17, 25, 33):                   # the menu icon, clear of the edge
+        d.rectangle((767, y - 1, 785, y), fill=WHITE)
+    R.clear((702, 6, 754, 44), BAR)          # clock digits -> the live clock (Mac time at install)
+    R.text((706, 14, 755, 40), (753, 31), [("clock", 16, 400, WHITE, None)], "rs")
     # phase rows: orange = the linked deck (number + tempo), blue = this deck
     # (bars.beat to the next hot cue, like the CDJ; --.- with none ahead)
     R.clear((0, 52, 799, 104), BG)           # (the 1500X's on-screen BACK key: the 700 has a real one)
@@ -592,8 +595,8 @@ def build_1500x(perf=False):
     row = ("vinyl brake", "memory", "call <", "call >", "rekordbox", "link")
     if perf:
         row = ("vinyl brake", "rekordbox", "link")
-    items, panel = _menu_list(586, 50, 210, 34, row)
-    R.menu((766, 6, 798, 44), panel, items, (28, 30, 34), _menu_row)
+    items, panel = _menu_list(580, 50, 210, 34, row)
+    R.menu((757, 4, 797, 48), panel, items, (28, 30, 34), _menu_row)
 
     def gbtn(label, lines_=False, litcol=ORANGE, font=None):
         def f(dd, r, lit):
@@ -633,51 +636,51 @@ def build_1500x(perf=False):
                   "size": 48 / 89, "exact": True})
     # info row
     # (GATE CUE / SMART CUE / AUTO CUE are CDJ things the 700 can't do)
-    R.clear((0, 340, 410, 399), BG)
-    V.rbox(d, (3, 342, 64, 396), outline=EDGE, rad=4)
-    V.text(d, (34, 346), "PLAYER", B(MIN), fill=LAB, anchor="ma")
-    R.text((6, 361, 62, 394), (34, 390), [("player", 32, 400, WHITE, None)], "ms")
-    R.have["player"] = (3, 342, 64, 396)
+    R.clear((0, 340, 404, 399), BG)
+    V.rbox(d, (10, 342, 71, 396), outline=EDGE, rad=4)
+    V.text(d, (41, 346), "PLAYER", B(MIN), fill=LAB, anchor="ma")
+    R.text((13, 361, 69, 394), (41, 390), [("player", 32, 400, WHITE, None)], "ms")
+    R.have["player"] = (10, 342, 71, 396)
     V.text(d, (110, 346), "TRACK", B(MIN), fill=LAB, anchor="ma")
     R.text((74, 361, 146, 394), (110, 390), [("trackno", 32, 400, WHITE, None)], "ms")
     R.have["track"] = (74, 342, 146, 396)
     V.text(d, (250, 344), "REMAIN", B(MIN + 1), fill=LAB)
     R.text((312, 341, 372, 358), (314, 344), [("loop", MIN + 1, 500, ORANGE, None)], "la")
-    R.text((246, 360, 410, 399), (248, 396), [("time", 42, 300, WHITE, RED),
+    R.text((246, 360, 402, 399), (248, 396), [("time", 42, 300, WHITE, RED),
                                               ("ms3", 20, 300, WHITE, RED)], "ls")
     R.control("time", (246, 348, 362, 398))
-    R.clear((408, 342, 799, 398), BG)
-    V.rbox(d, (411, 345, 603, 396), outline=EDGE, rad=4)
-    V.text(d, (459, 348), "TEMPO", B(MIN + 1), fill=LAB, anchor="ma")
-    V.text(d, (482, 389), "%", B(MIN), fill=WHITE, anchor="ls")
-    R.text((413, 365, 481, 394), (481, 389), [("tempo", 22, 400, WHITE, None)], "rs")
-    V.rbox(d, (506, 354, 551, 388), outline=WHITE, rad=4)
-    R.text((508, 356, 550, 387), (529, 373), [("range", 17, 500, WHITE, None)], "mm")
-    R.control("range", (506, 354, 551, 388))
-    V.rbox(d, (555, 354, 599, 388), outline=(120, 122, 128), rad=4)
-    R.text((557, 356, 598, 387), (577, 373), [("mt", 17, 500, ORANGE, (120, 122, 128))], "mm")
-    V.rbox(d, (608, 345, 796, 396), outline=EDGE, rad=4)
-    V.text(d, (646, 348), "BPM", B(MIN + 1), fill=LAB, anchor="ma")
-    R.text((610, 364, 681, 394), (660, 389), [("bpm", 30, 400, WHITE, None),
+    R.clear((402, 342, 799, 398), BG)
+    V.rbox(d, (405, 345, 597, 396), outline=EDGE, rad=4)
+    V.text(d, (453, 348), "TEMPO", B(MIN + 1), fill=LAB, anchor="ma")
+    V.text(d, (476, 389), "%", B(MIN), fill=WHITE, anchor="ls")
+    R.text((407, 365, 475, 394), (475, 389), [("tempo", 22, 400, WHITE, None)], "rs")
+    V.rbox(d, (500, 354, 545, 388), outline=WHITE, rad=4)
+    R.text((502, 356, 544, 387), (523, 373), [("range", 17, 500, WHITE, None)], "mm")
+    R.control("range", (500, 354, 545, 388))
+    V.rbox(d, (549, 354, 593, 388), outline=(120, 122, 128), rad=4)
+    R.text((551, 356, 592, 387), (571, 373), [("mt", 17, 500, ORANGE, (120, 122, 128))], "mm")
+    V.rbox(d, (602, 345, 790, 396), outline=EDGE, rad=4)
+    V.text(d, (640, 348), "BPM", B(MIN + 1), fill=LAB, anchor="ma")
+    R.text((604, 364, 675, 394), (654, 389), [("bpm", 30, 400, WHITE, None),
                                               ("bpm2", 18, 400, WHITE, None)], "ps")
-    R.button("sync", (684, 353, 733, 388), gbtn("SYNC", font=B(14)))
-    R.button("master", (737, 353, 793, 388), gbtn("MASTER", font=B(13)))
+    R.button("sync", (678, 353, 727, 388), gbtn("SYNC", font=B(14)))
+    R.button("master", (731, 353, 787, 388), gbtn("MASTER", font=B(13)))
     # bottom row
 
     def q(dd, r, lit):
         V.rbox(dd, r, outline=ORANGE if lit else EDGE, fill=BG, rad=3)
         V.text(dd, ((r[0] + r[2]) / 2, (r[1] + r[3]) / 2), "QUANTIZE", B(MIN),
                fill=ORANGE if lit else LAB, anchor="mm")
-    R.clear((0, 400, 73, 479), BG)
-    R.button("quantize", (3, 402, 68, 426), q)
+    R.clear((0, 400, 76, 479), BG)
+    R.button("quantize", (10, 402, 75, 426), q)
     R.clear((0, 427, 72, 479), BG)              # BEAT LOOP 16 (a still picture) + the old SLIP spot
-    R.button("slip", (3, 431, 68, 457), gbtn("SLIP", font=B(14)))
+    R.button("slip", (10, 431, 75, 457), gbtn("SLIP", font=B(14)))
     R.clear((74, 402, 796, 478), BG)
     # same maths as view_mockup.draw_1500x: x 78..790, bottom y 451, height 24
     oc = {"bg": BG, "panel": BG, "low": V.LOW, "mid": V.MID, "high": V.HIGH, "dim": DIM, "head": WHITE}
-    R.rec.append({"kind": "overview", "box": (78, 423, 790, 457), "tile": False, "c": oc,
+    R.rec.append({"kind": "overview", "box": (86, 423, 788, 457), "tile": False, "c": oc,
                   "style": 1 | 4, "pcols": list(V.NOW)})
-    R.control("needle", (78, 410, 790, 470))
+    R.control("needle", (86, 410, 788, 470))
     return R
 
 

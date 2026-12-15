@@ -96,7 +96,7 @@ UIHTML = os.path.join(BUNDLE, "studio", "ui.html") if FROZEN else os.path.join(H
 
 APP_SUPPORT = app_support_dir()
 # the app's own release number (GitHub release tag v<APP_VERSION>)
-APP_VERSION = "2.0.1"
+APP_VERSION = "2.0.2"
 RELEASES_API = "https://api.github.com/repos/inter55/xdj-mod-studio/releases/latest"
 RELEASES_PAGE = "https://github.com/inter55/xdj-mod-studio/releases/latest"
 SETTINGS = os.path.join(APP_SUPPORT, "studio.json")
@@ -1502,7 +1502,7 @@ def theme_from_query(q):
     return t
 
 
-LOOK_ROOM = 0x20000                        # room for one screen in the deck (viewengine_apply)
+LOOK_ROOM = 0x1F000                        # room for one screen in the deck (viewengine_apply)
 
 
 def look_size(spec):
@@ -2008,6 +2008,16 @@ def j_stick_pack(log, prog, sel):
         "ignores this file completely -- do step 1 (or 'Send the loader over "
         "the cable') first. A deck with the reader shows 1.16 or higher.")
     three_band_note(log, sel.get("mode"))
+    # UTILITY > SCREEN LOOK reads XDJMODS/LOOKS.BIN: every built-in look, so
+    # the look can be changed on the deck (2.0.2). Not fatal if it fails.
+    prog(0.97, "Writing the looks for UTILITY > SCREEN LOOK")
+    rc, txt = run_tool(log, ["tools/looks_file.py", "--stick", stick])
+    if rc:
+        log("Could not write XDJMODS/LOOKS.BIN (the mods still work; UTILITY > "
+            "SCREEN LOOK will say NOT ON STICK).")
+    else:
+        log("XDJMODS/LOOKS.BIN written: hold MENU > UTILITY > SCREEN LOOK to "
+            "change the look on the deck (only while no track is playing).")
     prog(1.0, "Mods file written to your stick")
 
 
@@ -2238,6 +2248,11 @@ def j_deck_install(log, prog, mode, pads=True,
         "UTILITY > THEME has the themes. If none of that is there, the log "
         "above says which step stopped -- send it along with the deck's "
         "UTILITY version.")
+    stick = settings().get("stick")           # UTILITY > SCREEN LOOK reads the stick
+    if stick and os.path.isdir(stick):
+        if run_tool(log, ["tools/looks_file.py", "--stick", stick])[0] == 0:
+            log("XDJMODS/LOOKS.BIN written to your stick: with it in the deck, "
+                "UTILITY > SCREEN LOOK changes the look.")
     prog(1.0, "Installed -- leave the deck switched on")
 
 

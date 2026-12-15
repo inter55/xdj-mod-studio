@@ -39,7 +39,7 @@ import screen_spec as S        # noqa: E402
 W, H = S.W, S.H
 SRC = {"title": 1, "artist": 2, "beat": 3, "time": 4, "time2": 5, "tempo": 6, "lit%": 7,
        "key": 8, "camelot": 9, "bpm": 10, "bpm2": 11, "mt": 12, "len": 13, "ms3": 14,
-       "clock": 15, "cuebars": 16, "range": 17, "player": 18, "trackno": 19, "peer": 20, "peerbpm": 21, "loop": 22, "fxname": 48, "fxx": 49, "fxy": 50, "fxst": 51, "fxdepth": 52,
+       "clock": 15, "cuebars": 16, "range": 17, "player": 18, "trackno": 19, "peer": 20, "peerbpm": 21, "loop": 22, "keyfrom": 23, "fxname": 48, "fxx": 49, "fxy": 50, "fxst": 51, "fxdepth": 52,
        **{f"cl{i}": 30 + i for i in range(3)}, **{f"ct{i}": 33 + i for i in range(3)}, "cpage": 36,
        **{f"js{i}": 37 + i for i in range(6)}, "kl": 43, "km": 44, "kr": 45, "koff": 46, "khint": 47}
 NUMERIC = {"beat", "time", "time2", "tempo", "bpm", "bpm2", "len", "ms3", "clock", "cuebars",
@@ -50,14 +50,14 @@ CHARSET = {
     "beat": "0123456789.",
     "time": "0123456789:-", "time2": "0123456789.",
     "tempo": "0123456789+-.", "lit%": "%",
-    "key": "ABCDEFGm#b-", "camelot": "0123456789AB-",
+    "key": "ABCDEFGm#b-0123456789d", "keyfrom": " (+-from)ABCDEFG#b0123456789d", "camelot": "0123456789AB-",
     "bpm": "0123456789-", "bpm2": "0123456789.", "mt": "MT",
     "len": "0123456789:-", "ms3": "0123456789.",
     "clock": "0123456789:", "cuebars": "0123456789.-",
     "range": "0123456789~WIDE", "player": "0123456789", "trackno": "0123456789", "peer": "01234-", "peerbpm": "0123456789.-",
     **{f"cl{i}": "ABCDEFGH" for i in range(3)}, **{f"ct{i}": "0123456789:.EMPTY" for i in range(3)},
     "cpage": "A-CDFGH", "loop": "LOP", **{f"js{i}": "0123456789" for i in range(6)},
-    "kl": "ABCDEFGm#b-", "km": "ABCDEFGm#b-", "kr": "ABCDEFGm#b-", "koff": "0123456789+-",
+    "kl": "ABCDEFGm#b-0123456789d", "km": "ABCDEFGm#b-0123456789d", "kr": "ABCDEFGm#b-0123456789d", "koff": "0123456789+-",
     "khint": "TAP TO RESETURNMONOTINSTALLED ",
     **{k: "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789/-%. " for k in ("fxname", "fxx", "fxy", "fxst", "fxdepth")},
 }

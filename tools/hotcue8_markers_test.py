@@ -157,6 +157,7 @@ def main():
     if mem.r32(0x0BA371D4) == 2:                  # back in BROWSE: close it
         tap(165, 37)
     chk(f"main screen (mode {mem.r32(0x0BA371D4)})", mem.r32(0x0BA371D4) == 1)
+    run(320_000_000)                              # the deck itself redraws the player screen slowly
     page_check("main_p2", 1)
     chk("stock label pictures never rewritten (shared artwork)",
         [bytes(mem.r8(a + i) for i in range(144))

@@ -35,13 +35,13 @@ SYSMS = 0x0B704A80                       # the deck's 1 ms clock
 # where the deck keeps these numbers: address | bytes << 28
 NUMS = {"ve_a_range": 0x0B6C4014 | 2 << 28, "ve_a_player": 0x0A8BE5E8 | 4 << 28,
         "ve_a_trackno": 0x09D246D4 | 4 << 28}
-DATA_OFF, ROOM = 0xC000, 0x20000         # the player screen, after the engine
+DATA_OFF, ROOM = 0xD000, 0x1F000         # the player screen, after the engine
 DATA7, ROOM7 = 0x09AE0000, 0x60000       # the PERFORM screen
 DATA8, ROOM8 = 0x09B40000, 0x20000       # the menu pages (BROWSE, TAG LIST, INFO, MENU, UTILITY)
 PACKED = 0x09A40000                      # packed screens wait here (= the waveform buffer, unused
 PACKED_MAX = 0xA0000                     # until a screen shows)
 LF_BASE = 0x09A2C000                     # tools/lookfont, letters at +0x1000
-AREA = (0x09A00000, 0x09BC4000)          # everything the engine ever touches
+AREA = (0x09A00000, 0x09BD1400)          # everything the engine ever touches
 NAMES = ("3000", "1500x", "club", "retro", "minimal", "studio", "big-wave")
 OUT = "build/viewengine"
 
@@ -55,6 +55,12 @@ def checksum(b):
     for x in b:
         s = (s * 33 + x) & 0xFFFFFFFF
     return s
+
+
+def look_name(view):
+    """16 bytes: the look's name as UTILITY > SCREEN LOOK knows it"""
+    n = os.path.basename(view)[:-5] if view.endswith(".json") else view
+    return n.encode("ascii", "replace")[:15].ljust(16, b"\0")
 
 
 def screens(view):
@@ -126,6 +132,9 @@ def main():
         """where the deck keeps its numbers; the clock of the CDJ-1500X look"""
         for k, v in NUMS.items():
             lw(h, s[k], v)
+        name = look_name(view)                           # UTILITY > SCREEN LOOK shows it
+        for i in range(4):
+            lw(h, s["ve_name"] + 4 * i, struct.unpack_from("<I", name, 4 * i)[0])
         if os.environ.get("XDJ_NO_CLOCK"):               # recorded for a stick: time unknown then
             return
         lw(h, s["ve_clk_s"], 0xFFFFFFFF)

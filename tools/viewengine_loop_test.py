@@ -40,7 +40,7 @@ def one(look):
     tap(L.have["perform"]); tap(tabs["BEAT LOOP"]); tap(it[(cdjview.K_STOCK, 5)])
     n, rec = orange("perform"), [mem.r32(REC + 4 * i) for i in range(3)]
     chk(rec[0] & 8 and n > 8, f"beat loop on PERFORM: {n} px marked, deck {rec}")
-    tap(R.have["perform"]); a = orange("main"); chk(a > 8, f"player screen: {a} px marked")
+    tap(R.have["perform"]); run(120e6); a = orange("main"); chk(a > 8, f"player screen: {a} px marked")
     mem.dev.panel_frame = panl.build_frame(keys=["ReloopExit"]); run(14e6); mem.dev.panel_frame = panl.build_frame(); run(200e6)
     chk(not mem.r32(REC) & 8 and orange("exit") == 0, "RELOOP/EXIT: mark gone")
 

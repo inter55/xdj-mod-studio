@@ -125,6 +125,20 @@ jobs:
           unzip -q qemu-ref/dist/CDJ-Emulator-*.zip -d x
           q="$(dirname "$(find x -name qemu-system-sh4.exe | head -1)")"
           cp -r "$q"/. out/qemu-bin/
+          # MSYS2's SDL2 is now sdl2-compat: SDL2.dll only forwards to SDL3.dll,
+          # which it loads at run time, so ldd (and the release script) never
+          # sees it. Without it QEMU says "failed loading SDL3 library" and
+          # quits (Reddit 2026-12-15). Ship SDL3.dll + whatever it needs.
+          if grep -aq "SDL3" out/qemu-bin/SDL2.dll 2>/dev/null; then
+            cp /mingw64/bin/SDL3.dll out/qemu-bin/
+            for d in $(ldd out/qemu-bin/SDL3.dll | awk '/\/mingw64\//{print $3}'); do
+              [ -f "out/qemu-bin/$(basename "$d")" ] || cp "$d" out/qemu-bin/
+            done
+          fi
+          # never ship the shim without what it loads
+          if grep -aq "SDL3" out/qemu-bin/SDL2.dll 2>/dev/null; then
+            test -f out/qemu-bin/SDL3.dll || { echo "SDL3.dll missing next to sdl2-compat"; exit 1; }
+          fi
           cp qemu-ref/LICENSE out/qemu-bin/LICENSE-QEMU.txt
           cp qemu/*.patch out/qemu-bin/
           printf '%s\n' "QEMU (GPL-2.0-or-later) with the machine models of" \

@@ -28,7 +28,8 @@ STOCK_TAB, STOCK_N = 0x0E736410, 16
 COUNT = 0x0E736750
 POOLS = (0x08DD23F4, 0x08DD272C, 0x08DD2A58, 0x08DD2AEC)
 REC = 52
-NOURS = 14
+NOURS = 16 + (os.environ.get("UT_LINK") == "1")   # LINKED DECKS row only in UT_LINK=1 builds
+TICK, TICK_STOCK = 0x08D79160, 0x08DB5E6A      # LINKED DECKS: one call per pass of the screen task's loop
 
 
 def _out():
@@ -81,6 +82,9 @@ def install(mem):
         mem.w32(p, s["ut_tab"])
     assert mem.r32(COUNT) in (STOCK_N, STOCK_N + NOURS)
     mem.w32(COUNT, STOCK_N + NOURS)
+    if "ut_tick" in s:                      # LINKED DECKS (UT_LINK=1 builds)
+        assert mem.r32(TICK) in (TICK_STOCK, s["ut_tick"])
+        mem.w32(TICK, s["ut_tick"])
     return s
 
 

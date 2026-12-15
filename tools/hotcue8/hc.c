@@ -925,16 +925,18 @@ static const u8 MK_PAT[8][9] = {     /* bit 7 = left column (stock A B C) */
 };
 u32 hc_mkdraws;                       /* marker layers drawn (test/diag) */
 
+/* where cue n sits, 1/150 s; ~0 = not set. The looks' engine
+ * (tools/viewengine) asks too: its big waveform shows the cues */
+u32 __attribute__((noinline)) hc_mkt(u32 n)
+{
+    if (!have_cue(n)) return ~0u;
+    if (n <= 3)                       /* the deck's own A-C (page-1 copy) */
+        return hc_p1ok ? hc_p1s[n - 1][5] : R32(SLOTS + (n - 1) * 0x40 + 0x14);
+    return cue_ms(n) * 3u / 20u;      /* what load_page puts in the slot */
+}
 static int mk_col(u32 n, u32 len)     /* marker column of cue n, or -1 */
 {
-    u32 t;
-    if (n <= 3) {                     /* the deck's own A-C (page-1 copy) */
-        if (!p1_have(n)) return -1;
-        t = hc_p1ok ? hc_p1s[n - 1][5] : R32(SLOTS + (n - 1) * 0x40 + 0x14);
-    } else {
-        if (!have_cue(n)) return -1;
-        t = cue_ms(n) * 3u / 20u;     /* what load_page puts in the slot */
-    }
+    u32 t = hc_mkt(n);
     return t < len ? (int)(t * 500u / len) : -1;
 }
 
@@ -958,10 +960,9 @@ static void __attribute__((noinline, optimize("Os"))) mk_draw(u16 *lay, int st, 
     }
 }
 
-static void markers(u16 *lay, int st)
+void __attribute__((noinline, optimize("Os"))) hc_markers(u16 *lay, int st)      /* also called by the looks' engine */
 {
-    u32 mw = R32(MODEW);
-    if (R8(MSOFF) || (mw != 1 && mw != 7)) return;
+    if (R8(MSOFF)) return;
     u32 len = R32(UNCACHED(TRACKLEN)), page = R8(HCPAGE);
     if (!len || len > 0x00FFFFFFu || page >= HCPAGES) return;
     u16 green = R16(UNCACHED(MK_TRI));
@@ -1057,7 +1058,7 @@ void hc_hook(u32 dev, u32 req)
         if (mw && mw[13] == 0x4C && mw[16] == 0x58 && (mw[27] >> 24) == 0x82 &&
             mw[29] == MK_LAYWH && mw[31] == MK_TL) {
             int st = (int)mw[17];
-            if (st >= 528 && st <= 1024) markers((u16 *)UNCACHED(mw[14]), st);
+            if (st >= 528 && st <= 1024 && (R32(MODEW) == 1 || R32(MODEW) == 7)) hc_markers((u16 *)UNCACHED(mw[14]), st);
             return;
         }
     }

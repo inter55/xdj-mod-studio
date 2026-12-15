@@ -66,6 +66,10 @@ def main():
         count = rd32(h, U.COUNT)
         print(f"UTILITY pools {[hex(p) for p in pools]}, count {count}")
         if revert:
+            if rd32(h, U.TICK) != U.TICK_STOCK:
+                lw(h, U.TICK, U.TICK_STOCK)
+                if rd32(h, U.TICK) != U.TICK_STOCK:
+                    sys.exit("FAIL: tick pool not restored - REBOOT the deck")
             if all(p == U.STOCK_TAB for p in pools) and count == U.STOCK_N:
                 print("not armed - nothing to do")
                 return 0
@@ -78,7 +82,8 @@ def main():
                     sys.exit(f"FAIL: pool {p:#x} not restored - REBOOT the deck")
             print("RESULT: reverted")
             return 0
-        if all(p == tab_ours for p in pools) and count == U.STOCK_N + U.NOURS:
+        tick = "ut_tick" in s          # LINKED DECKS only in UT_LINK=1 builds
+        if all(p == tab_ours for p in pools) and count == U.STOCK_N + U.NOURS and (not tick or rd32(h, U.TICK) != U.TICK_STOCK):
             print("RESULT: PASS (already armed)")
             return 0
         if any(p not in (U.STOCK_TAB, tab_ours) for p in pools) or \
@@ -116,6 +121,13 @@ def main():
         if rd32(h, U.COUNT) != U.STOCK_N + U.NOURS:
             lw(h, U.COUNT, U.STOCK_N)
             sys.exit("FAIL: count verify - restored; REBOOT before playing")
+        if tick:                              # LINKED DECKS
+            if rd32(h, U.TICK) != U.TICK_STOCK:
+                sys.exit("FAIL: screen-loop pool not stock - REBOOT before playing")
+            lw(h, U.TICK, s["ut_tick"])
+            if rd32(h, U.TICK) != s["ut_tick"]:
+                lw(h, U.TICK, U.TICK_STOCK)
+                sys.exit("FAIL: tick pool verify - restored; REBOOT before playing")
         print("RESULT: PASS - hold MENU for UTILITY, the mod rows are at the end")
         return 0
     finally:

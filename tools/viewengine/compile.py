@@ -70,7 +70,92 @@ PV_STOCK = {"rec": (460, 232, 78, 63), "cue call": (538, 232, 78, 63),
 ELLIPSIS = 127
 
 
+# ---- DAY MODE (2026-12-20, Reddit: "start from 1500X / 3000 and make a day
+# mode"): any look, built-in or own, in a light version. One colour rule for
+# the still picture and every colour of the blob: greys flip (black -> white,
+# white -> dark grey), real colours keep their hue and get a little deeper so
+# they still read on white. Asked for as "LOOK+day" (or "day": true in a design).
+DAY = False
+
+
+def dayc(rgb):
+    import colorsys
+    r, g, b = (v / 255 for v in rgb[:3])
+    h, l, s = colorsys.rgb_to_hls(r, g, b)
+    if s < 0.22 or l < 0.06 or l > 0.94:                 # grey: flip the lightness
+        l = 1 - l * 0.86
+        s *= 0.5
+    elif l > 0.45:                                       # a colour: a bit deeper
+        l = 0.45 + (l - 0.45) * 0.45
+    q = colorsys.hls_to_rgb(h, l, s)
+    return tuple(int(round(v * 255)) for v in q) + tuple(rgb[3:4])
+
+
+def day_img(img):
+    """the whole picture through dayc (by colour: a screen has few)"""
+    from PIL import Image
+    import numpy as np
+    a = np.asarray(img.convert("RGB"))
+    flat = a.reshape(-1, 3)
+    u, inv = np.unique(flat, axis=0, return_inverse=True)
+    m = np.array([dayc(tuple(int(x) for x in c))[:3] for c in u], dtype=np.uint8)
+    out = m[inv.reshape(-1)].reshape(a.shape)
+    # white text on a coloured button (USB, a lit tab) stays white
+    f = a.astype(np.int32)
+    mx, mn = f.max(-1), f.min(-1)
+    light = (mn > 150) & (mx - mn < 40)
+    sat = (mx - mn > 90) & (mx < 245)
+    def near(mask, k=4):                                # share of the 9x9 around each pixel
+        c = np.pad(mask.astype(np.int32), k).cumsum(0).cumsum(1)
+        c = np.pad(c, ((1, 0), (1, 0)))
+        w = 2 * k + 1
+        return (c[w:, w:] - c[:-w, w:] - c[w:, :-w] + c[:-w, :-w]) / (w * w)
+    if light.any() and sat.any():
+        keep = light & (near(sat) > 0.3)
+        out[keep] = a[keep]
+    # the soft edge of coloured text on black (a dark shade of the colour):
+    # the same shade over white, not a dark blot
+    edge = (mx - mn > 25) & (mx < 170)
+    if edge.any():
+        edge &= near(mx < 30) > 0.35
+        if edge.any():
+            al = (mx[edge] / 255.0)[:, None] ** 0.8
+            full = f[edge] * (255.0 / np.maximum(mx[edge], 1))[:, None]
+            out[edge] = np.clip(255 * (1 - al) + full * 0.85 * al, 0, 255).astype(np.uint8)
+    return Image.fromarray(out)
+
+
+def day_of(view):
+    """("1500x+day" | design with "day") -> (view without it, day?)"""
+    if isinstance(view, str) and view.endswith("+day"):
+        return view[:-4], True
+    if isinstance(view, dict) and view.get("day"):
+        return {k: v for k, v in view.items() if k != "day"}, True
+    return view, False
+
+
+class day_on:
+    """with day_on(True): ... -- compile in the light version"""
+    def __init__(self, on):
+        self.on = on
+
+    def __enter__(self):
+        global DAY
+        self.was, DAY = DAY, bool(self.on) or DAY
+
+    def __exit__(self, *a):
+        global DAY
+        DAY = self.was
+
+
+def _c565_raw(rgb):
+    r, g, b = rgb[:3]
+    return (r >> 3) << 11 | (g >> 2) << 5 | b >> 3
+
+
 def c565(rgb):
+    if DAY:
+        rgb = dayc(rgb)
     r, g, b = rgb[:3]
     return (r >> 3) << 11 | (g >> 2) << 5 | b >> 3
 
@@ -227,6 +312,8 @@ def ov_block(rec, c):
 
 # ------------------------------------------------------------- controls --
 def rle_rect(img):
+    if DAY:
+        img = day_img(img)
     """a small picture: u16 w, u16 h, u32 rowoff[h] (from the picture start),
     rows of (u16 count, u16 colour) runs"""
     a = np.asarray(img.convert("RGB")).astype(np.uint32)
@@ -353,6 +440,8 @@ def build(img, p, have, bgrgb, accent=(240, 120, 30), page=None):
     painter `p` (fonts for the glyphs, p.rec = the live parts, p.c =
     colours) and `have` = {deck control: its rect on this screen}"""
     img_q = S.V.theme(img, "stock") if S.V.DECK else img
+    if DAY:
+        img_q = day_img(img_q)
     atlases, akey = [], {}
     fields = []
     wave = ov = None
@@ -464,8 +553,10 @@ def build(img, p, have, bgrgb, accent=(240, 120, 30), page=None):
     pg_off = pan_off + len(pan)                 # menu pages: the content box + its colours
     pg = struct.pack("<4h8H", *page[0], *[c565(c) for c in page[1]], 0) if page else b""
     total = pg_off + len(pg)
+    if True:                                    # the accent word as designed: the engine keeps the
+        acc565 = _c565_raw(accent)              # deck's blue waveform for the 3000 / 1500X orange
     hdr = struct.pack("<4s13I", b"VE01", pg_off if page else 1, total, bg_off, len(fields), field_off, len(abin),
-                      atlas_off, wave_off, wave_off + 48, c565(bgrgb) | c565(accent) << 16, ctl_off, misc_off,
+                      atlas_off, wave_off, wave_off + 48, c565(bgrgb) | acc565 << 16, ctl_off, misc_off,
                       pan_off if pan else 0)
     blob = hdr[:HDR] + bg + fbin + atab + bits_all + geo + ctl + misc + pan + pg
     assert len(blob) == total, (len(blob), total)

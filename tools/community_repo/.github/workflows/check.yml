@@ -1,0 +1,18 @@
+name: check
+on: [push, pull_request]
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with: {path: designs}
+      - uses: actions/checkout@v4
+        with: {repository: inter55/xdj-mod-studio, path: app}
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12"}
+      - run: pip install numpy pillow
+      - name: check every design with the app's own rules
+        run: |
+          cp designs/.github/xdj/community.py app/studio/community.py
+          cp designs/.github/xdj/community_check.py app/tools/community_check.py
+          python app/tools/community_check.py designs

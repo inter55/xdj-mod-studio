@@ -145,6 +145,7 @@ TAG_PWAV = struct.unpack("<I", b"PWAV")[0]
 TAG_PWV4 = struct.unpack("<I", b"PWV4")[0]
 TAG_PWV5 = struct.unpack("<I", b"PWV5")[0]
 TAG_PWV6 = struct.unpack("<I", b"PWV6")[0]
+TAG_PWV7 = struct.unpack("<I", b"PWV7")[0]   # 3-band detail (Track Builder > Add 3-band)
 
 # ---- our memory ------------------------------------------------------------
 LBASE = int(os.environ.get("LINKRGB_BASE", "0x09880000"), 0)   # 2026-11-29:
@@ -308,6 +309,8 @@ lnew:                       ; new track (snapshot hash changed): Link track?
   mov.l r0,@r1
   mov.l @({S.SLOT6:#x},pc),r1
   mov.l r0,@r1
+  mov.l @({RD.SLOT7:#x},pc),r1
+  mov.l r0,@r1
 ln_keep:
   mov #0,r0
   mov.l @({S.SNAP_HASH:#x},pc),r1
@@ -424,6 +427,8 @@ lx_blank:                   ; nothing of the loaded track's: stock blue, retry
   mov.l r0,@r1
   mov.l @({RO.SLOT6:#x},pc),r1
   mov.l r0,@r1
+  mov.l @({RD.SLOT7:#x},pc),r1
+  mov.l r0,@r1
 {_inc('NBLANK')}
 lx_out:
   mov.l @r15+,r9
@@ -448,9 +453,15 @@ lx_r5:
   mov.l r2,@r1
 lx_r6:
   tst #4,r0
-  bt lx_shd
+  bt lx_r7
   mov.l @({TAG_PWV6:#x},pc),r2
   mov.l @({RO.SLOT6:#x},pc),r1
+  mov.l r2,@r1
+lx_r7:
+  tst #8,r0
+  bt lx_shd
+  mov.l @({TAG_PWV7:#x},pc),r2
+  mov.l @({RD.SLOT7:#x},pc),r1
   mov.l r2,@r1
 lx_shd:
   bra lx_ok
@@ -973,7 +984,9 @@ lf_badx:                    ; (in reach of the header checks below)
   nop
 lf_open:
   mov r0,r14                ; handle
-  mov #0,r8                 ; sections read OK (bit 1 PWV4, 2 PWV5, 4 PWV6)
+  mov #0,r8                 ; sections read OK (bit 1 PWV4, 2 PWV5, 4 PWV6, 8 PWV7)
+  mov.l @({RD.SLOT7:#x},pc),r1
+  mov.l r8,@r1              ; the last track's PWV7 never outlives a new fetch
   mov.l @({V['HDR']:#x},pc),r4
   mov #12,r6
   bsr rd
@@ -1033,10 +1046,18 @@ lf_n4:
 lf_n5:
   mov.l @({TAG_PWV6:#x},pc),r0
   cmp/eq r0,r2
-  bf lf_next
+  bf lf_n6
   mov.l @({S.SLOT6:#x},pc),r4
   mov.l @({S.SLOT6_MAX:#x},pc),r5
+  bra lf_take
   mov #4,r6
+lf_n6:
+  mov.l @({TAG_PWV7:#x},pc),r0
+  cmp/eq r0,r2
+  bf lf_next
+  mov.l @({RD.SLOT7:#x},pc),r4
+  mov.l @({RD.SLOT7_MAX:#x},pc),r5
+  mov #8,r6
 lf_take:                    ; r4 slot, r5 slot size, r6 bit, r11 length
   cmp/hi r5,r11
   bt lf_next                ; too big for the slot: leave it
@@ -1122,9 +1143,16 @@ lf_p5:
 lf_p6:
   mov r8,r0
   tst #4,r0
-  bt lf_pd
+  bt lf_p7
   mov.l @({S.SLOT6:#x},pc),r1
   mov.l @({TAG_PWV6:#x},pc),r2
+  mov.l r2,@r1
+lf_p7:
+  mov r8,r0
+  tst #8,r0
+  bt lf_pd
+  mov.l @({RD.SLOT7:#x},pc),r1
+  mov.l @({TAG_PWV7:#x},pc),r2
   mov.l r2,@r1
 lf_pd:
   mov.l @({V['SECT']:#x},pc),r1

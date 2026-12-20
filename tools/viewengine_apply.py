@@ -59,7 +59,7 @@ def checksum(b):
 
 def look_name(view):
     """16 bytes: the look's name as UTILITY > SCREEN LOOK knows it"""
-    n = os.path.basename(view)[:-5] if view.endswith(".json") else view
+    n = os.path.basename(view)[:-5] if view.endswith(".json") else view.replace("+day", " day")
     return n.encode("ascii", "replace")[:15].ljust(16, b"\0")
 
 
@@ -69,8 +69,8 @@ def screens(view):
     import viewstyles as VS
     if view.endswith(".json"):
         view = json.load(open(view))
-    elif view not in NAMES:
-        sys.exit("--screen: " + ", ".join(NAMES) + " or a design .json")
+    elif view.replace("+day", "") not in NAMES:
+        sys.exit("--screen: " + ", ".join(NAMES) + " (add +day for the light version) or a design .json")
     base, rows, pack = syms()["ve_head"], [], b""
     import listview
     import lookfont

@@ -1,8 +1,10 @@
-09796e88 B _end
-09794aec T _ut_commit
-0979657c B _ut_commits
-0979463c T _ut_draw
-09796580 B _ut_draws
+09797924 B _end
+09794a58 T _ut_commit
+09797018 B _ut_commits
+09794ca4 T _ut_draw
+0979701c B _ut_draws
 09794000 T _ut_head
-09795e08 B _ut_lst
-09795784 D _ut_tab
+0979688c B _ut_ls
+097968a4 B _ut_lst
+097961b8 D _ut_tab
+09794010 T _ut_tick

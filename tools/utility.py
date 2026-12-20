@@ -28,7 +28,7 @@ STOCK_TAB, STOCK_N = 0x0E736410, 16
 COUNT = 0x0E736750
 POOLS = (0x08DD23F4, 0x08DD272C, 0x08DD2A58, 0x08DD2AEC)
 REC = 52
-NOURS = 16 + (os.environ.get("UT_LINK") == "1")   # LINKED DECKS row only in UT_LINK=1 builds
+NOURS = 16 + (os.environ.get("UT_LINK", "1") == "1")   # LINKED DECKS row (on by default since 2026-12-16; UT_LINK=0 = without)
 TICK, TICK_STOCK = 0x08D79160, 0x08DB5E6A      # LINKED DECKS: one call per pass of the screen task's loop
 
 

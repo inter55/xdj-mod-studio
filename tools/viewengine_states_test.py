@@ -30,12 +30,21 @@ def deck(snap):
 
 
 SHORT = os.environ.get("MSG")                # only the messages
+# --- stick stopped / pulled while paused (GitHub #20): back to the empty screen
+m, mem, s, run, shot = deck("cache/user_icbto_playing.pkl")
+run(60e6); mem.dev.panel_frame = panl.build_frame(keys=["PlayPause"]); run(14e6); mem.dev.panel_frame = panl.build_frame(); run(60e6)
+h0 = mem.r32(s["ve_nlhid"]) if "ve_nlhid" in s else 0
+mem.dev.usb.unplug(); run(300e6); shot("stopped")
+chk(mem.r32(0x0BA3C050) == 0 and "ve_nlhid" in s and mem.r32(s["ve_nlhid"]) > h0,
+    "stick stopped while paused: the look shows no track any more")
 # --- nothing loaded / a load error
 m, mem, s, run, shot = deck("cache/emu_mainscreen.pkl")
 run(150e6); shot("notrack")
-chk(mem.r32(s["ve_draws"]) > 20 and mem.r32(s["ve_warn_sz"]) == 0x02100033, "nothing loaded: the deck's red line shows")
+chk(mem.r32(s["ve_draws"]) > 20 and mem.r32(s["ve_warn_sz"]) == 0x02100033 and ("ve_nlhid" not in s or mem.r32(s["ve_nlhid"]) > 0),
+    "nothing loaded: the deck's flashing 'Not Loaded.' line is left out (title says it)")
 m, mem, s, run, shot = deck("cache/app_fail.pkl")
 run(60e6); shot("error")
+print("  load error: track id", hex(mem.r32(0x09D246D4)), "len", hex(mem.r32(0x0BA3C050)), "hidden", mem.r32(s["ve_nlhid"]) if "ve_nlhid" in s else "-")
 chk(mem.r32(s["ve_warn"]) > 0, "load error: message window + red line show")
 
 if SHORT:

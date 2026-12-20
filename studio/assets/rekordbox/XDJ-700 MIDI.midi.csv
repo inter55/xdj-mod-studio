@@ -1,0 +1,47 @@
+@file,1,XDJ-700 MIDI
+#name,function,type,input,deck1,deck2,deck3,deck4,output,deck1,deck2,deck3,deck4,option,comment
+,,,,,,,,,,,,,,
+# Browser,,,,,,,,,,,,,,
+Browse,Browse,Rotary,B04F,,,,,,,,,,Value=130,Rotary selector: move in the list
+Forward,Browse+Press,Button,9033,,,,,,,,,,,Rotary selector push: open folder
+Back,Back,Button,9032,,,,,,,,,,,BACK: close folder
+Load,Load,Button,9030,0,1,2,3,,,,,,,TAG TRACK: load the selected track to this deck
+# Deck,,,,,,,,,,,,,,
+PlayPause,PlayPause,Button,9000,0,1,2,3,9000,0,1,2,3,Fast;Priority=50,Play/Pause
+Cue,Cue,Button,9001,0,1,2,3,9001,0,1,2,3,Fast;Priority=50,Cue
+SearchFwd,SearchFwd,Button,9002,0,1,2,3,,,,,,,Search forward
+SearchRev,SearchRev,Button,9003,0,1,2,3,,,,,,,Search back
+TrackNext,TrackNext,Button,9004,0,1,2,3,,,,,,,Track search next
+TrackPrev,TrackPrev,Button,9005,0,1,2,3,,,,,,,Track search back
+LoopIn,LoopIn,Button,9006,0,1,2,3,9006,0,1,2,3,Fast,Loop in
+LoopOut,LoopOut,Button,9007,0,1,2,3,9007,0,1,2,3,Fast,Loop out
+ReloopExit,ReloopExit,Button,9008,0,1,2,3,9008,0,1,2,3,Fast,Reloop/Exit
+Quantize,Quantize,Button,9009,0,1,2,3,,,,,,,Quantize on/off
+Memory,Memory,Button,900A,0,1,2,3,,,,,,,Memory
+CallNext,CallNext,Button,900B,0,1,2,3,,,,,,,Call next
+CallPrev,CallPrev,Button,900C,0,1,2,3,,,,,,,Call previous
+Delete,Delete,Button,900D,0,1,2,3,,,,,,,Delete
+TimeMode,TimeMode,Button,900E,0,1,2,3,,,,,,,Time mode
+TempoRange,TempoRange,Button,9010,0,1,2,3,,,,,,,Tempo range
+MasterTempo,MasterTempo,Button,9011,0,1,2,3,9011,0,1,2,3,,Master tempo on/off
+Vinyl,Vinyl,Button,9012,0,1,2,3,9012,0,1,2,3,,JOG MODE: vinyl on/off
+PAD1_HotCue,PAD1.HotCue.Call,Pad,9018,0,1,2,3,9018,0,1,2,3,Fast,HOT CUE A
+PAD2_HotCue,PAD2.HotCue.Call,Pad,9019,0,1,2,3,9019,0,1,2,3,Fast,HOT CUE B
+PAD3_HotCue,PAD3.HotCue.Call,Pad,901A,0,1,2,3,901A,0,1,2,3,Fast,HOT CUE C
+Master,Master,Button,901E,0,1,2,3,901E,0,1,2,3,,Master on/off
+Sync,Sync,Button,901F,0,1,2,3,901F,0,1,2,3,Blink=600,Sync on/off
+JogTouch,JogTouch,JogTouch,9020,0,1,2,3,,,,,,RO,Jog touch
+Reverse,Reverse,Button,9021,0,1,2,3,9021,0,1,2,3,Fast,Reverse
+Slip,Slip,Button,902D,0,1,2,3,902D,0,1,2,3,,Slip on/off
+JogScratch,JogScratch,JogRotate,B010,0,1,2,3,,,,,,RO,Jog (touched): scratch
+JogPitchBend,JogPitchBend,JogRotate,B010,0,1,2,3,,,,,,RO,Jog (touched): pitch bend
+WheelPitchBend,WheelPitchBend,JogRotate,B030,0,1,2,3,,,,,,RO,Jog ring: pitch bend
+TempoSlider,TempoSlider,KnobSliderHiRes,B01D,0,1,2,3,,,,,,Fast,Tempo slider
+NeedleSearch,NeedleSearch,Value,B01C,0,1,2,3,,,,,,,Needle search
+# Stems (BEAT LOOP pads),,,,,,,,,,,,,,
+ActivePartVocal,ActivePartVocal,Button,9027,0,1,2,3,9027,0,1,2,3,Fast,BEAT LOOP 1/2: VOCAL
+ActivePartInst,ActivePartInst,Button,9028,0,1,2,3,9028,0,1,2,3,Fast,BEAT LOOP 1: INST
+ActivePartBass,ActivePartBass,Button,9029,0,1,2,3,9029,0,1,2,3,Fast,BEAT LOOP 2: BASS
+ActivePartDrums,ActivePartDrums,Button,902A,0,1,2,3,902A,0,1,2,3,Fast,BEAT LOOP 4: DRUMS
+BeatLoop4,BeatLoop4,Button,902B,0,1,2,3,902B,0,1,2,3,,BEAT LOOP 8: 4-beat loop
+BeatLoop8,BeatLoop8,Button,902C,0,1,2,3,902C,0,1,2,3,,BEAT LOOP 16: 8-beat loop

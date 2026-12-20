@@ -1,0 +1,67 @@
+# One click to publish: add the label "approved" to a submission issue
+# (also "pick" to make it the pick of the week). The bot checks the design
+# with the app's own rules, adds it to the gallery and closes the issue.
+# If the design is refused, it says why on the issue and removes the label.
+name: approve
+on:
+  issues:
+    types: [labeled]
+permissions:
+  contents: write
+  issues: write
+jobs:
+  approve:
+    if: github.event.label.name == 'approved'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with: {path: designs}
+      - uses: actions/checkout@v4
+        with: {repository: inter55/xdj-mod-studio, path: app}
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12"}
+      - run: pip install numpy pillow
+      - name: the app's share rules (newest copy kept here)
+        run: |
+          cp designs/.github/xdj/community.py app/studio/community.py
+          cp designs/.github/xdj/community_check.py app/tools/community_check.py
+      - name: check and add
+        id: add
+        env:
+          BODY: ${{ github.event.issue.body }}
+          PICK: ${{ contains(github.event.issue.labels.*.name, 'pick') }}
+        run: |
+          python - <<'PY' > design.xdjshare
+          import os
+          b = os.environ["BODY"]
+          i, j = b.find("{"), b.rfind("}")
+          print(b[i:j + 1] if 0 <= i < j else "")
+          PY
+          extra=""; [ "$PICK" = "true" ] && extra="--pick"
+          rc=0
+          python app/tools/community_check.py designs --add design.xdjshare $extra > out.txt 2>&1 || rc=$?
+          cat out.txt
+          { echo "out<<EOF"; cat out.txt; echo "EOF"; } >> "$GITHUB_OUTPUT"
+          exit $rc
+      - name: publish
+        run: |
+          cd designs
+          git config user.name "xdj-designs bot"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -m "Add design from #${{ github.event.issue.number }}"
+          git push
+      - name: thank and close
+        env: {GH_TOKEN: "${{ github.token }}"}
+        run: |
+          gh issue comment ${{ github.event.issue.number }} -R ${{ github.repository }} --body "Thanks! It's in the gallery now: open XDJ Mod Studio > Community (press Refresh)."
+          gh issue close ${{ github.event.issue.number }} -R ${{ github.repository }}
+      - name: say why it was refused
+        if: failure()
+        env:
+          GH_TOKEN: "${{ github.token }}"
+          OUT: ${{ steps.add.outputs.out }}
+        run: |
+          printf 'Could not add this design:\n\n```\n%s\n```\n' "$OUT" > msg.txt
+          gh issue comment ${{ github.event.issue.number }} -R ${{ github.repository }} --body-file msg.txt
+          gh issue edit ${{ github.event.issue.number }} -R ${{ github.repository }} --remove-label approved

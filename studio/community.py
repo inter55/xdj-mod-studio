@@ -46,16 +46,19 @@ INDEX_FORMAT = "xdj-share-index"
 MAX_SHARE = 16 * 1024            # bytes; a real share is ~400
 MAX_INDEX = 1024 * 1024
 TIMEOUT = 8.0
-# where shares are listed; not live yet (the repository does not exist)
-DEFAULT_INDEX = "https://raw.githubusercontent.com/xdj-mods/community/main/index.json"
-SUBMIT_PAGE = "https://github.com/xdj-mods/community/issues/new?template=share.yml"
+# where shares are listed: a public repository of share files only (no code,
+# no pictures, no firmware); tools/community_repo/ is its starting content.
+# Until it exists the app shows the starter designs that ship with it.
+DEFAULT_INDEX = "https://raw.githubusercontent.com/inter55/xdj-designs/main/index.json"
+SUBMIT_PAGE = "https://github.com/inter55/xdj-designs/issues/new?template=share.yml"
+STARTER = os.path.join(os.path.dirname(os.path.abspath(__file__)), "assets", "community", "index.json")
 
 NAME_RE = re.compile(r"^[a-z0-9][a-z0-9-]{0,31}$")
 HEX_RE = re.compile(r"^#[0-9a-fA-F]{6}$")
 THEME_RANGES = {"hue": (0.0, 360.0), "sat": (0.0, 2.5), "val": (0.5, 1.5),
                 "spread": (0.0, 1.0), "vivid": (0.0, 1.0), "lift": (0.0, 1.0)}
 WAVES = ("blue", "rgb", "3band")
-BASES = ("classic", "3000", "1500x")
+BASES = ("classic", "3000", "1500x", "club", "retro", "minimal", "studio", "big-wave")
 WPOS = ("left", "center")
 
 
@@ -112,7 +115,7 @@ def clean_theme(t, field="theme"):
 def clean(share):
     """a share dict -> its cleaned copy, or ShareError (nothing half-accepted)"""
     _keys(share, ("format", "version", "kind", "name", "title", "author",
-                  "description", "theme", "view", "screen"), "share")
+                  "description", "theme", "view", "screen", "day", "remix_of"), "share")
     if share.get("format") != FORMAT:
         raise ShareError("not an XDJ Mod Studio share")
     if share.get("version") != VERSION:
@@ -127,6 +130,17 @@ def clean(share):
            "title": _text(share.get("title"), "title", 48, required=True),
            "author": _text(share.get("author"), "author", 32),
            "description": _text(share.get("description"), "description", 300)}
+    if share.get("day") not in (None, False, True):
+        raise ShareError("day must be true or false")
+    if share.get("day"):
+        if kind == "theme":
+            raise ShareError("day mode belongs to a look, not to colours")
+        out["day"] = True
+    if share.get("remix_of") is not None:                     # credit: whose design this started from
+        r = share["remix_of"]
+        _keys(r, ("title", "author"), "remix_of")
+        out["remix_of"] = {"title": _text(r.get("title"), "remix_of.title", 48, required=True),
+                           "author": _text(r.get("author"), "remix_of.author", 32)}
     if kind != "screen" and "screen" in share:
         raise ShareError("only a screen share has a screen part")
     if kind == "screen":
@@ -218,6 +232,7 @@ def _join(index_url, rel):
 
 
 _CACHE = {}
+_GAL = {}
 
 
 def catalogue(index_url, force=False):
@@ -244,7 +259,10 @@ def catalogue(index_url, force=False):
             if hashlib.sha256(raw).hexdigest() != str(e.get("sha256", "")).lower():
                 raise ShareError("file does not match its checksum")
             s = parse(raw)
-            items.append({"id": s["kind"] + ":" + s["name"], "share": s})
+            added = str(e.get("added") or "")[:10]
+            items.append({"id": s["kind"] + ":" + s["name"], "share": s,
+                          "pick": e.get("pick") is True,
+                          "added": added if re.match(r"^\d{4}-\d{2}-\d{2}$", added) else ""})
         except (ShareError, OSError) as ex:
             skipped.append({"file": str(e.get("file") if isinstance(e, dict) else e)[:80],
                             "why": str(ex)[:120]})
@@ -253,11 +271,45 @@ def catalogue(index_url, force=False):
     return out
 
 
-def index_entry(raw, rel):
+def index_entry(raw, rel, added=None, pick=False):
     """what a maintainer adds to index.json for a new share file"""
     s = parse(raw)
-    return {"file": rel, "kind": s["kind"], "name": s["name"],
-            "sha256": hashlib.sha256(raw).hexdigest()}
+    e = {"file": rel, "kind": s["kind"], "name": s["name"],
+         "sha256": hashlib.sha256(raw).hexdigest(), "added": added or time.strftime("%Y-%m-%d")}
+    if pick:
+        e["pick"] = True
+    return e
+
+
+def gallery(index_url, force=False):
+    """the online catalogue merged with the starter designs that ship with
+    the app (online wins on the same id). Never fails: offline = starter
+    designs only, with the reason in 'offline'."""
+    hit = _GAL.get(index_url)
+    if hit and not force and time.time() - hit[0] < 120:     # (also: no retry storm when offline)
+        return hit[1]
+    out = {"items": [], "skipped": [], "url": index_url, "offline": ""}
+    try:
+        on = catalogue(index_url, force)
+        out["items"], out["skipped"] = list(on["items"]), list(on["skipped"])
+    except ShareError as e:
+        out["offline"] = str(e)
+    if os.path.exists(STARTER):
+        try:
+            have = {i["id"] for i in out["items"]}
+            for it in catalogue(STARTER, force)["items"]:
+                if it["id"] not in have:
+                    out["items"].append(dict(it, starter=True))
+        except ShareError:
+            pass
+    out["items"].sort(key=lambda i: i["share"]["title"].lower())
+    out["items"].sort(key=lambda i: i.get("added") or "", reverse=True)   # newest first
+    out["items"].sort(key=lambda i: not i.get("pick"))                     # picks on top
+    picks = [i for i in out["items"] if i.get("pick")]
+    if picks:                                   # one pick of the week: the newest picked one
+        out["week"] = max(picks, key=lambda i: i.get("added") or "")["id"]
+    _GAL[index_url] = (time.time(), out)
+    return out
 
 
 # ------------------------------------------------------------------ preview --

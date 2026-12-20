@@ -1,0 +1,13 @@
+09792b14 T _bj_check
+09792e84 B _bj_dropped
+09792a00 T _bj_entry
+09792c58 T _bj_hook
+09792e88 B _bj_landed
+09792e60 D _bj_orig0
+09792e64 D _bj_orig1
+09792e5c D _bj_prev
+09792a2c T _bj_r0
+09792a34 T _bj_r1
+09792e90 B _bj_refused
+09792e8c B _bj_retries
+09792e94 B _end

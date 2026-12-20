@@ -1,0 +1,64 @@
+{
+ "format": "xdj-share",
+ "version": 1,
+ "kind": "screen",
+ "name": "neon-night",
+ "title": "Neon Night",
+ "author": "XDJ Mod Studio",
+ "description": "A design of our own: pink and cyan on near-black. Remix it!",
+ "screen": {
+  "name": "neon-night",
+  "font": "outfit",
+  "radius": 10,
+  "caps": true,
+  "colors": {
+   "bg": "#07060d",
+   "panel": "#141026",
+   "text": "#f4f0ff",
+   "dim": "#9089b3",
+   "accent": "#ff2bd6",
+   "warn": "#ff5a5f",
+   "low": "#5b2bff",
+   "mid": "#ff2bd6",
+   "high": "#7df9ff"
+  },
+  "blocks": [
+   {
+    "type": "header",
+    "h": 50,
+    "cover": true,
+    "nav": true
+   },
+   {
+    "type": "beatbar",
+    "h": 22
+   },
+   {
+    "type": "waveform",
+    "playhead": 0.33,
+    "zoom": 2,
+    "played": 0.42,
+    "style": "bands"
+   },
+   {
+    "type": "tiles",
+    "h": 92,
+    "items": [
+     "track",
+     "time",
+     "tempo",
+     "key",
+     "bpm"
+    ]
+   },
+   {
+    "type": "overview",
+    "h": 54
+   },
+   {
+    "type": "buttons",
+    "h": 64
+   }
+  ]
+ }
+}

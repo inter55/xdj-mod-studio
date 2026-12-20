@@ -35,7 +35,7 @@ typedef unsigned int u32;
 #define C_OUTER 0x1B1Au          /* blue: highs (overview C_LOW)    */
 
 u16 cw_tbl[64];
-static u32 last_hash, k7;        /* k7: rows per unit, Q16 */
+static u32 last_hash, k7, k7_len;        /* k7: rows per unit, Q16 */
 u32 cw_calls;
 
 /* 2026-10-28: the 3-band palette follows the deck theme. The theme
@@ -180,6 +180,7 @@ static void snap7(void)
             if (v > peak) peak = v;
         }
         k7 = ((u32)ROWS << 16) / peak;
+        k7_len = s[2];
         d[0] = s[0];                                  /* publish */
         return;
     }
@@ -215,7 +216,24 @@ static u32 col(u32 idx8, u32 step, u32 white, u32 rmax, u32 pal)
     if (h != last_hash) {                             /* new track loaded */
         last_hash = h;
         if (h) snap7();             /* 0 = the cache holds another track */
-        else R32(SLOT7) = 0;        /* (LINK, 2026-11-15): stock colours */
+        /* (LINK, 2026-11-15): stock colours -- unless the LINK colour module
+         * (tools/linkrgb.py, fetch on) owns SLOT7: it fetches the other
+         * deck's PWV7 there and clears it itself (2026-12-16) */
+        else if (!(R32(LR_EN) & 2)) R32(SLOT7) = 0;
+    }
+    /* a PWV7 that arrived without snap7 (LINK fetch): scale it once */
+    if (R32(SLOT7) == TAG_PWV7 && k7_len != R32(SLOT7 + 8)) {
+        const u8 *sec = (const u8 *)SLOT7;
+        u32 len = be32(sec + 8), hl = be32(sec + 4), cnt = be32(sec + 16), peak = 1;
+        k7_len = R32(SLOT7 + 8);
+        if (len <= SLOT7_MAX && hl < len) {
+            const u8 *p = sec + hl;
+            for (u32 j = 0; j < cnt && hl + 3 * j + 3 <= len; j++, p += 3) {
+                u32 v = p[2] * 125u + p[0] * 82u + p[1] * 64u;
+                if (v > peak) peak = v;
+            }
+            k7 = ((u32)ROWS << 16) / peak;
+        }
     }
     u32 mode = R8(MODE_ADDR), first = idx8 >> 3;
     theme_sync();

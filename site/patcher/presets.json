@@ -1,34 +1,34 @@
 {
- "bundle_sha256": "9015f2ba44ef8f68405db05cd19551fe6a4f6a50171b773c400ac21c0ed37d79",
+ "bundle_sha256": "b7ab04a45d9261d5c940a77b5f4e79c9e19c66739a7c3813bda22948628e701c",
  "images": {
   "colours:3band": {
    "check": "boot-tested",
-   "sha256": "289e1e4339f87e65f6dbd2463812cb89e5baf87d9c0826b7a43207a603d0ec85",
+   "sha256": "7d8503238d9b6df652e6023f910c3ef6ac53e853a225aa6b324668dd55500afa",
    "title": "Colour waveforms + PERFORM pads + UTILITY rows"
   },
   "colours:blue": {
    "check": "boot-tested",
-   "sha256": "fe63ec1c481b970461c616bdcce070ef1e0927f60bfc604a3c2878e977b815c0",
+   "sha256": "f367b5a9c5451496cbde14b7f3687c862011f9da893a62eb9c8e774f167817f6",
    "title": "Colour waveforms + PERFORM pads + UTILITY rows"
   },
   "colours:rgb": {
    "check": "boot-tested",
-   "sha256": "8d68702ae6dae77c6563f68425d2a286c870869d191d0a3054d689eb6f955a6b",
+   "sha256": "d79845b4bcdbfa072dd61d6764fbcac6a2a7e6e2b1d1e0d4739ddc7b225f642d",
    "title": "Colour waveforms + PERFORM pads + UTILITY rows"
   },
   "full:3band": {
    "check": "boot-tested",
-   "sha256": "265240b097761af0bbd54a3b112a67230879b9911c1331b1acb301fe1b5bcbf3",
+   "sha256": "0b457f5566868f76a55d17c8e9317fe2798e76385728a753d7460dc2f7ef8028",
    "title": "Colour waveforms, pads, 8 hot cues, phase meter, UTILITY rows"
   },
   "full:blue": {
    "check": "boot-tested",
-   "sha256": "e9a4e23fafa4b566b742ecaf84d84ff9a429a3de64600a6025717842f71cabde",
+   "sha256": "5a294ef58333ccbf55b3c86fd98bee91666f3b9a80d728637253283819602056",
    "title": "Colour waveforms, pads, 8 hot cues, phase meter, UTILITY rows"
   },
   "full:rgb": {
    "check": "boot-tested",
-   "sha256": "882e92398876d601e4f583f768322f7a682d17a3e1849bfc22f5400d73063114",
+   "sha256": "f9e876c5f52d5dbeab09d4b6f88da9eb92c40e9ddd0cf70630455c1a19905fbf",
    "title": "Colour waveforms, pads, 8 hot cues, phase meter, UTILITY rows"
   },
   "loader:-": {
@@ -43,17 +43,17 @@
   },
   "touchfx:3band": {
    "check": "boot-tested",
-   "sha256": "cb40c5923d12fe11da6df291787ef87f238f779c9abb3bb4a54282779a7692b7",
+   "sha256": "36a83c532dc461cdb84d16eeaf0f6199a12674ae948172bc33f36d5c50da160c",
    "title": "Touch FX + live key shift, pads, UTILITY rows"
   },
   "touchfx:blue": {
    "check": "boot-tested",
-   "sha256": "53009c7f0278853d02f96a088e68edc2028a70c07b4d5a343fa36d983cbddede",
+   "sha256": "869eedac624b10270e9ef7c80928369ef065b1eac142ebc5201282afe9f4f38e",
    "title": "Touch FX + live key shift, pads, UTILITY rows"
   },
   "touchfx:rgb": {
    "check": "boot-tested",
-   "sha256": "1a730dbd909a64550a1ee52c38cb79bb7936dd9a37e8b8a722d21519742f2017",
+   "sha256": "b16d91f236a66a2f39ecaa15bff488875ec242e7bf7f0e09445485df9653d0a0",
    "title": "Touch FX + live key shift, pads, UTILITY rows"
   }
  },

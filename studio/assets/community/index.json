@@ -1,0 +1,48 @@
+{
+ "format": "xdj-share-index",
+ "items": [
+  {
+   "file": "shares/daylight-1500x.xdjshare",
+   "kind": "view",
+   "name": "daylight-1500x",
+   "sha256": "c452604f555fbe04715c537a6bcee2709c09c0fce291665c64cf1ddf2f275c50",
+   "added": "2026-12-20",
+   "pick": true
+  },
+  {
+   "file": "shares/ice-3000.xdjshare",
+   "kind": "view",
+   "name": "ice-3000",
+   "sha256": "3bfdc74f640735ebf9023a05b2b3a3c2d6c9b784bb697cbdcbecc71b24aa83e0",
+   "added": "2026-12-19"
+  },
+  {
+   "file": "shares/club-day.xdjshare",
+   "kind": "view",
+   "name": "club-day",
+   "sha256": "2aa028349d698f5d154f7963e954c37c436b3849ffc9602e7ee2cfc5427e134a",
+   "added": "2026-12-18"
+  },
+  {
+   "file": "shares/sunset.xdjshare",
+   "kind": "theme",
+   "name": "sunset",
+   "sha256": "0647980c270296b0b16660383e4fbfe96e242b8f4dba7e510e4740a1596c6aed",
+   "added": "2026-12-17"
+  },
+  {
+   "file": "shares/deep-purple.xdjshare",
+   "kind": "theme",
+   "name": "deep-purple",
+   "sha256": "94f5e8565a859364cd8290ea8e4a2f23010d6eaf127df814a929a7e4cb1a2f47",
+   "added": "2026-12-16"
+  },
+  {
+   "file": "shares/neon-night.xdjshare",
+   "kind": "screen",
+   "name": "neon-night",
+   "sha256": "0e2598df3181ec7ca66b4f3338baec468ea64b46faa72fc5cc9b5f91b9227d1c",
+   "added": "2026-12-15"
+  }
+ ]
+}

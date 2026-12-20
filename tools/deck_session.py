@@ -45,6 +45,9 @@ RAM-only; a power-cycle always returns the deck to stock):
   5y TITLE-BAR KEY                 (tools/titlekey_apply.py, with key shift:
                                      shifted key + offset in the title bar;
                                      MASTER TEMPO twice = KEY SHIFT tab)
+  5j BEAT-JUMP RETRY               (tools/bjqueue_apply.py: quick BEAT JUMP
+                                     taps the deck drops are queued and
+                                     pressed again; 64 with no room = 2 x 32)
   5w NEW LOOK                      (tools/viewengine_apply.py, opt-in --look:
                                      player + PERFORM screens)
   5d PERFORM pads                  (tools/perform_pads_apply.py: BEAT JUMP
@@ -186,6 +189,8 @@ def main():
     ap.add_argument("--no-titlekey", action="store_true",
                     help="skip 5y: shifted key in the title bar + double-tap "
                          "MASTER TEMPO -> KEY SHIFT tab (on with key shift)")
+    ap.add_argument("--no-bjqueue", action="store_true",
+                    help="skip 5j: beat-jump retry (quick BEAT JUMP taps all land)")
     ap.add_argument("--fps30", action="store_true",
                     help="also 5r: 30 fps screen (stock 20; opt-in until "
                          "proven on hardware)")
@@ -530,6 +535,22 @@ def main():
             r = until_pass(["tools/titlekey_apply.py"], "titlekey")
             if r is not True:
                 sys.exit("STOP: title-bar key install failed - switch the deck "
+                         "off and on, then install again (once).")
+    # 5j beat-jump retry (GitHub #20): after 5y/5t (it chains in front of the
+    # touch hook; those installers only accept heads they know), before 5w
+    if a.no_pads or a.no_bjqueue:
+        print("5j  beat-jump retry skipped")
+    else:
+        print("5j  beat-jump retry (area check, then install)")
+        out = run(["tools/bjqueue_apply.py", "--survey"])
+        if "SURVEY OK" not in out:
+            print("    WARNING: beat-jump retry NOT installed -- its memory is in "
+                  "use on this deck (nothing was written there). Everything "
+                  "else is installed.", flush=True)
+        else:
+            r = until_pass(["tools/bjqueue_apply.py"], "bjqueue")
+            if r is not True:
+                sys.exit("STOP: beat-jump retry install failed - switch the deck "
                          "off and on, then install again (once).")
     # 2026-11-03 deck: FLAC used to sit in the middle and its "a track is
     # loaded" refusal ended the whole run -> the phase meter, TOUCH FX and

@@ -1,3 +1,57 @@
+# XDJ Mod Studio v2.1
+
+Day mode, a community gallery, linked decks that share their mods, and fixes
+for everything reported on 2.0.2. Thanks to everyone who wrote in on GitHub and
+Reddit.
+
+## New
+
+- **Day mode.** Look page > Day mode turns any look, including CDJ-1500X,
+  CDJ-3000 and your own design, into a light version: light background, dark
+  text, the colours kept, for daylight and bright rooms. On the deck,
+  UTILITY > SCREEN LOOK lists every look twice ("1500x" and "1500x day"), so
+  you can switch without the computer.
+- **Community.** A new tab with looks, colours and screen designs made by other
+  XDJ-700 owners: search, filters, a pick of the week, and on every design
+  **Use**, **Try in emulator** and **Remix** (opens it in the builder; your
+  share keeps the original author's credit). **Share your look** sends yours
+  in; every design is checked before it shows up. Only colours and settings are
+  shared, never music or anything from your computer.
+- **Linked decks share their mod settings.** Change the look, theme, waveform
+  colour, hot cue colours, HOT CUE GATE, vinyl brake, phase meter or MODS
+  ON/OFF on one XDJ-700 and the other follows. UTILITY > LINKED DECKS turns it
+  off. Both decks need the mods.
+- **Quick beat-jump taps all land**, including 32 and 64 (GitHub #20). A jump
+  the deck can't take yet waits and fires as soon as it can.
+- **Check my deck**: next to the version number (USB stick step 1 and update
+  file). Reads the deck over the cable without writing anything: firmware
+  number, whether the stick reader is on it, whether mods are running.
+- **Stems in rekordbox**: Track Builder > "Stems in rekordbox" saves a MIDI
+  mapping so the BEAT LOOP pads switch rekordbox's stems when the deck is
+  plugged into a laptop running rekordbox (Core plan or higher).
+
+## Fixed
+
+- **Stopping or pulling the USB stick** left the old track's title, BPM, key and
+  waveform on the looks. They now go back to the empty screen like the stock
+  deck (GitHub #20).
+- **"Not Loaded." flashing** at the bottom of the looks when nothing is loaded.
+- **RGB showed as 3-BAND** on the big waveform right after loading a track,
+  until MENU (GitHub #20).
+- **3-band over LINK**: a track from the other deck's stick now shows its
+  3-band colours (if that stick had Add 3-band).
+- **Titles over LINK** could show the previous track's name.
+- **BLUE/THEME** now colours both waveforms; the 3000 look's key no longer
+  touches the bottom edge.
+
+## How to update
+
+- **USB stick:** make a new mods file with 2.1 and put it on the stick (the
+  looks file now includes the day versions), then switch the deck off and on.
+  No new flash needed.
+- **Cable:** switch the deck off and on, then install again.
+- **Linked decks:** put the same 2.1 files on both, so both share settings.
+
 # XDJ Mod Studio v2.0.2
 
 Fixes for the new screens, and the Windows emulator. Thanks to everyone who

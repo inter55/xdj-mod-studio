@@ -638,6 +638,7 @@ void ls_tick(void)
     }
     if (ls_own || others != 1u) {
         if (R32(REC_AT(me) + 0x114u) >> 16 == 0x584Du) R32(REC_AT(me) + 0x114u) = R32(REC_AT(me) + 0x118u) = 0;
+        if (R32(REC_AT(0) + 0x114u) >> 16 == 0x584Du) R32(REC_AT(0) + 0x114u) = R32(REC_AT(0) + 0x118u) = 0;
         if (ls_own) { ls_seq = 0; ls_wlook = 0; ls_last = ls_now(); }
         return;
     }
@@ -664,8 +665,11 @@ void ls_tick(void)
         }
     }
     if (ls_wlook) ls_look();
-    R32(REC_AT(me) + 0x118u) = ls_last | ls_check(ls_last) << 26;
-    R32(REC_AT(me) + 0x114u) = 0x584D0000u | ls_seq;
+    /* slot 0 = this deck's own live status, the one the sender sends
+     * (FUN_08DA32EE); slot `me` is rebuilt from it (2026-12-16 bench: writing
+     * only slot `me`, the other deck heard 0) */
+    R32(REC_AT(0) + 0x118u) = R32(REC_AT(me) + 0x118u) = ls_last | ls_check(ls_last) << 26;
+    R32(REC_AT(0) + 0x114u) = R32(REC_AT(me) + 0x114u) = 0x584D0000u | ls_seq;
     ut_ls[0] = ls_seq; ut_ls[1] = ls_last; ut_ls[3] = ls_wlook;
 }
 #endif /* UT_LINK */

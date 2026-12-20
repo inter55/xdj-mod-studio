@@ -1,0 +1,27 @@
+name: Share a design
+description: Send a look, colour theme or screen design to the gallery
+title: "Design: "
+labels: [submission]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        XDJ Mod Studio fills this in for you (Community > Share your look > Send it in).
+        It only holds colour and layout numbers and the words you typed. Every design is checked by hand.
+  - type: textarea
+    id: share
+    attributes:
+      label: Design
+      description: Filled in by the app. Don't change it.
+      render: json
+    validations:
+      required: true
+  - type: checkboxes
+    id: ok
+    attributes:
+      label: Before sending
+      options:
+        - label: It's my own design, or a remix that keeps the original credit.
+          required: true
+        - label: No logos, brand names or offensive words in it.
+          required: true

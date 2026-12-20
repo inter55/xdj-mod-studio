@@ -117,6 +117,10 @@ def build(view):
 
 
 def compile_list(view):
+    view, day = C.day_of(view)
+    if day:
+        with C.day_on(True):
+            return compile_list(view)
     st, R, col, bgc = build(view)
     if isinstance(st, VS.Style):
         p = st.p

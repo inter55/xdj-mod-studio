@@ -546,8 +546,9 @@ def build_3000(perf=False):
     R.clear((712, 388, 799, 479), BG)
     d.rectangle((732, 390, 790, 413), outline=(120, 122, 128))
     R.text((733, 391, 790, 413), (761, 402), [("mt", 16, 500, ORANGE, (120, 122, 128))], "mm")
-    V.text(d, (790, 420), "KEY", B(MIN), fill=LAB, anchor="ra")
-    R.text((712, 436, 794, 470), (790, 463), [("key", 26, 400, WHITE, None)], "rs")
+    V.text(d, (790, 417), "KEY", B(MIN), fill=LAB, anchor="ra")
+    # 2026-12-15 deck: the key's lowest rows hid under the deck's front edge
+    R.text((712, 430, 794, 463), (790, 456), [("key", 26, 400, WHITE, None)], "rs")
     return R
 
 

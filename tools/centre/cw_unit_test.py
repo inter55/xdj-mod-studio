@@ -43,7 +43,7 @@ def build():
                TAG_PWV7=hex(TAG_PWV7),
                SLOT7="0x0B500000", SLOT7_MAX="0x10000",
                TS_DATA=hex(TS_ADDR), TS_END=hex(TS_ADDR + 0x8000),
-               PAL_LO=hex(PAL[0]), PAL_HI=hex(PAL[0] + 0x1000))
+               PAL_LO=hex(PAL[0]), PAL_HI=hex(PAL[0] + 0x1000), LR_EN="0x0B410300")
     subprocess.run(["sh", "tools/centre/build.sh"], check=True, env=env,
                    capture_output=True, cwd=ROOT)
     syms = {n.lstrip("_"): int(a, 16) for a, _, n in
@@ -224,6 +224,19 @@ def main():
         if got != want or r0 != r1 or r0 != r2 or not c0:
             bad += 1
             print(f"FAIL {tag}: got {got[:6]} rows {r0}/{r1}/{r2}")
+    # 3b. 2026-12-16: 3-band over LINK -- the LINK colour module (fetch on)
+    #     put the other deck's PWV7 in SLOT7 itself; SNAP_HASH stays 0.
+    #     It must draw exactly like the snap7 path, and stay when EN is set.
+    for en, want_3band in ((3, True),):
+        mem_data = {CW_BASE: binimg, MODE_ADDR: bytes([2]),
+                    0x0B500000: sec, 0x0B410300: struct.pack("<I", en)}
+        c, mem, _ = run_code(STUB, regs={0: syms["cw_col"], 4: 10 * 8, 5: 4, 6: 0},
+                             data=mem_data, limit=5_000_000)
+        rows = c.b0[0]
+        got = [mem.r16(syms["cw_tbl"] + 2 * k) for k in range(min(rows or 0, 64))]
+        if want_3band and not (rows == r0 and got == c0):
+            bad += 1
+            print(f"FAIL LINK PWV7 not drawn: rows {rows} != {r0} or {got[:3]} != {c0[:3]}")
     # 4. LINK fallback (2026-11-18): a track with no colour data draws the
     #    deck's own blue. The theme row may only tint it in BLUE/THEME (0).
     stock = [0x0010, 0x0210, 0x0410]

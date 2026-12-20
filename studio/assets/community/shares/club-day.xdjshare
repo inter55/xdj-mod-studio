@@ -1,0 +1,15 @@
+{
+ "format": "xdj-share",
+ "version": 1,
+ "kind": "view",
+ "name": "club-day",
+ "title": "Club, by day",
+ "author": "XDJ Mod Studio",
+ "description": "The loud Club look, light. Readable in the sun.",
+ "day": true,
+ "view": {
+  "base": "club",
+  "waveform": "left",
+  "theme": null
+ }
+}

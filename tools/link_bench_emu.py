@@ -160,7 +160,7 @@ while (app.rfb is None or app.rfb.seq < 3) and time.time() - t0 < 120:
 time.sleep(30); shot("01_booted")
 tap(52, 197, wait=8); shot("02_link_source")             # LINK source button
 # Control file (writable by you): one command per line, consumed as read:
-#   tap X Y | key NAME | shot NAME | dump ADDR BYTES NAME |
+#   tap X Y | key NAME | rot N | push [SECS] | shot NAME | dump ADDR BYTES NAME |
 #   sim [ENV=V..] [ARGS..] (restart simulator) | quit
 CMD = os.path.join(OUT, "cmd")
 open(CMD, "w").close()
@@ -185,6 +185,15 @@ while time.time() - t0 < SECS:
             tap(int(w[1]), int(w[2]), wait=float(w[3]) if len(w) > 3 else 2.0)
         elif w[0] == "key":
             app.st.held.add(w[1]); time.sleep(0.2); app.st.held.discard(w[1]); time.sleep(1.5)
+        elif w[0] == "rot":                   # rot N: turn the browse knob N detents (+/-)
+            n = int(w[1])
+            for _ in range(abs(n)):
+                app.st.rotary += 1 if n > 0 else -1
+                time.sleep(0.25)
+            time.sleep(1.0)
+        elif w[0] == "push":                  # push [SECS]: knob push (long = load)
+            app.st.held.add("RotaryPush"); time.sleep(float(w[1]) if len(w) > 1 else 0.25)
+            app.st.held.discard("RotaryPush"); time.sleep(2.0)
         elif w[0] == "shot":
             shot(w[1])
         elif w[0] == "dump":                  # dump ADDR BYTES NAME -> OUT/NAME.txt

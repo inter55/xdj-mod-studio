@@ -59,6 +59,8 @@ hidden += ["wave", "colorsys", "msvcrt" if WIN else "fcntl", "zlib", "ctypes", "
            "runpy", "select", "socket"]
 
 datas += [("studio/assets/looks", "studio/assets/looks"),   # pictures of the looks (our drawing)
+          ("studio/assets/rekordbox", "studio/assets/rekordbox"),   # rekordbox MIDI mapping (our file)
+          ("studio/assets/community", "studio/assets/community"),   # starter designs of the Community gallery
           ("studio/ui.html", "studio"),
           ("emu/icon_1024.png", "emu")]
 if os.environ.get("PUBLIC") != "1":   # private builds only: firmware screens

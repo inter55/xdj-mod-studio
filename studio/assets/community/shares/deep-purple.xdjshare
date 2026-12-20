@@ -1,0 +1,18 @@
+{
+ "format": "xdj-share",
+ "version": 1,
+ "kind": "theme",
+ "name": "deep-purple",
+ "title": "Deep Purple",
+ "author": "XDJ Mod Studio",
+ "description": "Purple menus, RGB waveform.",
+ "theme": {
+  "hue": 286.0,
+  "sat": 1.45,
+  "val": 1.08,
+  "spread": 0.45,
+  "vivid": 0.5,
+  "lift": 0.1,
+  "wave": "rgb"
+ }
+}

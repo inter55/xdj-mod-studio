@@ -97,14 +97,26 @@ pics = []
 for i, n in ((0, "blue"), (1, "rgb"), (2, "3band")):
     mem.w8(RO.MODE_ADDR, i); run(120e6); pics.append(shot("wave_" + n))
 o = lambda p: p[ob[1]:ob[3], ob[0]:ob[2]]                        # noqa: E731
-# this track has no 3-band data (no PWV6/PWV7): 3-BAND then shows its RGB on
-# BOTH waveforms (Reddit 2026-12-15: big RGB + small orange looked broken)
-no3 = mem.r32(s["ve_src6"]) == 4
+# 2026-12-15 deck: 3-BAND stays 3-band even without 3-band data (its RGB is
+# split into the look's band colours), BLUE/THEME uses the look's own colour
 for i, j, n in ((0, 1, "BLUE / RGB"), (1, 2, "RGB / 3-BAND"), (0, 2, "BLUE / 3-BAND")):
-    if no3 and n == "RGB / 3-BAND":
-        chk((o(pics[i]) != o(pics[j])).mean() < .01, "no 3-band data: 3-BAND overview = the RGB one")
-        continue
     chk((w(pics[i]) != w(pics[j])).sum() > 500 and (o(pics[i]) != o(pics[j])).sum() > 500, f"{n} differ on both waveforms")
+blob = mem.r32(s["ve_blob"]); acc = mem.r32(blob + 40) >> 16
+def near(p, c):                         # RGB565 screen pixels within 1 step of colour c
+    p = p.astype(int)
+    return int(((abs((p >> 11) - (c >> 11)) <= 1) & (abs((p >> 5 & 63) - (c >> 5 & 63)) <= 2)
+                & (abs((p & 31) - (c & 31)) <= 1)).sum())
+from PIL import Image
+def png565(t):                          # the shown picture (what fb_png saved)
+    im = np.array(Image.open(f"screenshots/viewengine/i20_{V}_{t}.png").convert("RGB")).astype(int)
+    return (im[..., 0] >> 3 << 11) | (im[..., 1] >> 2 << 5) | (im[..., 2] >> 3)
+pb, p3 = png565("wave_blue"), png565("wave_3band")
+want = acc if acc != 0xF3C3 else mem.r16(0x0E736150 + 6)   # CDJ looks: the deck's blue
+na_w, na_o = near(w(pb), want), near(o(pb), want)
+chk(na_w > 300 and na_o > 300, f"BLUE/THEME draws both waveforms in {want:#06x} ({'deck blue' if want != acc else 'the look colour'}; {na_w} / {na_o} px)")
+ov_ = mem.r32(blob + 36); pal = [mem.r16(blob + ov_ + 12 + 2 * k) for k in range(1, 4)]
+nb = [near(o(p3), c) for c in pal]
+chk(sum(x > 50 for x in nb) >= 2, f"3-BAND overview in the look's band colours {nb} (no 3-band data: {mem.r32(s['ve_src6']) == 4})")
 txt = bytes(mem.r8(s["ve_key"] + i) for i in range(4)).split(b"\0")[0]
 chk(txt == b"F#m", f"the track's key on the screen: {txt}")
 print("RESULT:", "PASS" if not bad else f"FAIL {bad}")

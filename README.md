@@ -18,8 +18,11 @@ There are three ways to get the mods onto the deck:
 deck's working memory over USB through the deck's own service connection.
 Switch the deck off and on and it is completely stock again.
 - **USB stick.** Flash a small loader once, after which your normal rekordbox
-stick carries the mods and no laptop is needed at the gig. The app walks you
-through it (Mod > USB stick).
+stick carries the mods and no laptop is needed at the gig. See
+[docs/USBLOADER.md](docs/USBLOADER.md).
+  **Two decks on LINK with one stick: flash both decks** with a loader built by
+  version 1.4 or newer. With an older loader, or none, the deck without the
+  stick stays stock. Not yet tested on two real decks.
 - **Firmware update file.** A real Pioneer update with the mods baked in, so
 they survive a power cycle. Run it like a normal Pioneer DJ
 update and leave the deck plugged in until it has finished. Once a modded file is installed the deck reports a
@@ -195,6 +198,7 @@ that must pass before it touches hardware, for example:
 | `studio/` | Mod Studio (local web UI + server) |
 | `mods/themes.py` | theme presets |
 | `site/` | project website (GitHub Pages) |
+| `docs/`, `*.md` | reverse-engineering notes (formats, protocols, addresses) |
 
 ### Safety rules (enforced by every deck tool)
 

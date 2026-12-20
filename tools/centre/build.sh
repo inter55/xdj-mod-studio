@@ -13,6 +13,7 @@ cd "$ROOT/tools/centre"
   -DTAG_PWV7=${TAG_PWV7:?}u -DSLOT7=${SLOT7:?}u -DSLOT7_MAX=${SLOT7_MAX:?}u \
   -DTS_DATA=${TS_DATA:-0x09779000}u -DTS_END=${TS_END:-0x09790000}u \
   -DPAL_LO=${PAL_LO:-0x0E7355E0}u -DPAL_HI=${PAL_HI:-0x0E736170}u \
+  -DLR_EN=${LR_EN:-0x09880C18}u \
   -ffunction-sections -fdata-sections -nostdlib -Wl,--gc-sections -Wl,-e,_cw_col -Wl,-u,_cw_col2 \
   -Wl,-Ttext=$BASE \
   -o "$OUT/cw.elf" cw.c -lgcc

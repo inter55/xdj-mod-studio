@@ -141,7 +141,7 @@ static u32 pg_cover;                        /* lines the TRACK FILTER screen cov
 static u32 pop_bg, pop_btn;
 static u32 pg_pop;                          /* MENU pop-up over the player: screens to go */
 u32 ve_pgmap, ve_pgmiss;                    /* pictures replaced / left stock (diag) */
-static void pg_set(void)
+COLD static void pg_set(void)
 {
     u32 p = PG;
     pg_x1 = 0;
@@ -178,7 +178,7 @@ static void pg_pic(volatile u32 *q)
     ve_pgmap++;
 }
 static int dark(u16 c) { return (c >> 11) < 14u && (c >> 6 & 31u) < 14u && (c & 31u) < 20u; }
-static void pg_icons(void)
+COLD static void pg_icons(void)
 {
     for (u32 i = 0; i < pg_ni; i++) {
         int x0 = pg_ic[i][0], y0 = pg_ic[i][1];
@@ -315,7 +315,7 @@ static char sbuf[3][72];
 static void put2(char *s, u32 v) { s[0] = (char)('0' + v / 10u % 10u); s[1] = (char)('0' + v % 10u); }
 
 /* one UTF-16 unit as plain letters (room r >= 1); returns how many */
-static int plain(u16 c, char *o, int r)
+COLD static int plain(u16 c, char *o, int r)
 {
     /* U+00C0..U+017F, one letter each ('1' = two letters, below) */
     static const char LAT[] =
@@ -371,23 +371,42 @@ static int utf16(u32 a, char *o, int n)
 #define TAG_B 0x09D2934Cu
 static u16 wt[48];                          /* what the deck's own title bar shows (ve_txt_c) */
 static u32 wt_trk;
-static int tag_for(u32 rec, u32 title)
+COLD static int tag_for(u32 rec, u32 title)
 {
     return R32(UNCACHED(rec)) == R32(UNCACHED(0x09D246CCu)) && R32(UNCACHED(rec + 4)) == R32(UNCACHED(0x09D246D0u))
         && R16(UNCACHED(title)) != 0;
 }
-static u32 tag_title(void)
+COLD static int tag_text(u32 a, u16 *o, int n);
+COLD static int tag_agrees(u32 a)                /* tag title starts like the title bar's? */
+{
+    u16 t[8];
+    int n = tag_text(a, t, 8);
+    for (int i = 0; i < n && i < 6; i++) {
+        u16 x = t[i], y = wt[i];
+        if (!y) return i > 0;
+        if (x >= 'a' && x <= 'z') x -= 32;
+        if (y >= 'a' && y <= 'z') y -= 32;
+        if (x != y) return 0;
+    }
+    return n > 0;
+}
+COLD static u32 tag_title(void)
 {
     /* both records get the new track's number, but only one its name: the other
      * keeps the last one (deck 2026-12-13: an MP3 loaded after an AIFF showed
      * the AIFF's name). The file type says which: 1 MP3, 11 WAV, 12 AIFF;
      * anything else = the name in the deck's own title bar. */
-    u32 ty = R32(UNCACHED(0x09D2916Cu));
-    if ((ty == 11u || ty == 12u) && tag_for(0x09D2832Cu, TITLE)) return TITLE;
-    if (ty == 1u && tag_for(0x09D29164u, TAG_B)) return TAG_B;
-    return 0;
+    u32 ty = R32(UNCACHED(0x09D2916Cu)), a = 0;
+    if ((ty == 11u || ty == 12u) && tag_for(0x09D2832Cu, TITLE)) a = TITLE;
+    else if (ty == 1u && tag_for(0x09D29164u, TAG_B)) a = TAG_B;
+    /* 2026-12-15 (LINK, deck): a track loaded over LINK never fills these
+     * records, so they still held an earlier track's name with a matching
+     * number. When the deck's own title bar has drawn this track, the tag
+     * must start like it, else we show the title bar's name instead. */
+    if (a && wt[0] && wt_trk == R32(UNCACHED(0x09D246D0u)) && !tag_agrees(a)) a = 0;
+    return a;
 }
-static int tag8(u32 a)                      /* 8-bit text? (no UTF-16 letter we can draw looks like it) */
+COLD static int tag8(u32 a)                      /* 8-bit text? (no UTF-16 letter we can draw looks like it) */
 {
     for (int i = 0; i < 16; i++) {
         u32 b = R8(UNCACHED(a + (u32)i));
@@ -455,6 +474,7 @@ COLD static int keyname(char *o)
     u32 trk = R32(UNCACHED(0x09D246D4u)) * 31u + R32(UNCACHED(0x0BA3C050u)), ms = R32(UNCACHED(0x0B704A80u));
     u32 h = R32(UNCACHED(KEYSTR)) * 33u ^ R32(UNCACHED(KEYSTR + 4u));
     if (trk != ky_trk) { ky_trk = trk; ky_t = ms; ky_old = h; ky[0] = 0; }
+    if (!R32(UNCACHED(LEN150))) { o[0] = 0; return 0; }          /* stick gone: no track (#20) */
     if (h != ky_old) ky_old = 0;
     if ((R32(MODEW) == 1u || R32(MODEW) == 7u) && (!ky_old || ms - ky_t > 1500u) && key_now(t))
         for (int i = 0; i < 4; i++) { ky[i] = t[i]; if (!t[i]) break; }
@@ -546,7 +566,7 @@ COLD static void now(now_t *n)
 /* beats from the play position up to the next set hot cue (A-C slots),
  * shown as bars.beat like the CDJ's countdown; "--.-" with none ahead */
 #define SLOTS 0x0B6C4118u
-static int cuebars(const now_t *n, char *o)
+COLD static int cuebars(const now_t *n, char *o)
 {
     u32 cue = 0xFFFFFFFFu;
     for (u32 k = 0; k < 3; k++) {
@@ -556,7 +576,7 @@ static int cuebars(const now_t *n, char *o)
         if (st && st != 0xFFFFu && ms > n->pos_ms && ms < cue) cue = ms;
     }
     u32 cnt = R32(UNCACHED(BEATCNT));
-    if (cue == 0xFFFFFFFFu || cnt < 2 || cnt > 20000u) {
+    if (cue == 0xFFFFFFFFu || cnt < 2 || cnt > 20000u || !n->len_ms) {
         o[0] = '-'; o[1] = '-'; o[2] = '.'; o[3] = '-'; o[4] = 0; return 4;
     }
     /* first beat after pos, first beat after cue (binary searches) */
@@ -587,7 +607,7 @@ static int num(char *o, u32 v)
     return p;
 }
 u32 ve_camelot;                             /* UTILITY > KEY DISPLAY: 1 = Camelot numbers */
-static int shift_now(void)                  /* live key shift, semitones (0 = none / no MASTER TEMPO) */
+COLD static int shift_now(void)                  /* live key shift, semitones (0 = none / no MASTER TEMPO) */
 {
     return R16(0x08D36B3Au) == 0x0009u && R8(UNCACHED(MTW)) == 1 ? (int)(signed char)R8(RTKEY) : 0;
 }
@@ -827,6 +847,7 @@ COLD static int text_of(int src, const now_t *n, char *o)
         if (v > 999) v = 999;
         char t[4]; int q = 0;
         do { t[q++] = (char)('0' + v % 10u); v /= 10u; } while (v && q < 3);
+        if (src == 19 && !n->len_ms) q = 1, t[0] = '0';   /* stock: TRACK 00 with no track (#20) */
         if (src == 19 && q == 1) o[p++] = '0';  /* track 01 */
         while (q) o[p++] = t[--q];
         o[p] = 0;
@@ -834,7 +855,7 @@ COLD static int text_of(int src, const now_t *n, char *o)
     }
     case 10: case 11: {
         /* effective BPM x10 = bpm100 * (10000 + tempo) / 100000 */
-        if (bpm == 0xFFFF || !bpm) return cpy(o, src == 10 ? "---" : "");     /* none / not analysed */
+        if (bpm == 0xFFFF || !bpm || !n->len_ms) return cpy(o, src == 10 ? "---" : "");     /* none / not analysed */
         u32 v = (u32)bpm * (u32)(10000 + tp) / 100000u;
         if (src == 11) { o[0] = '.'; o[1] = (char)('0' + v % 10u); o[2] = 0; return 2; }
         u32 w = v / 10u;
@@ -879,7 +900,7 @@ static u32 art_ver, art_dev, art_trk, art_have, art_chk;
 #define art_px ((u16 *)UNCACHED(VE_ART))
 u32 ve_art_notes, ve_art_shown;
 
-static u32 title_hash(u32 t)                /* album / artist rows use the same id word: the */
+COLD static u32 title_hash(u32 t)                /* album / artist rows use the same id word: the */
 {                                           /* name must match the loaded title as well */
     u32 h = 5381u;
     for (int i = 0; i < 24; i++) {
@@ -941,7 +962,7 @@ COLD static void art_update(void)
     }
 }
 
-static void art_draw(int x0, int y0, int w, int h)
+COLD static void art_draw(int x0, int y0, int w, int h)
 {
     if (!art_have || w < 1 || h < 1) return;             /* the plain tile stays */
     static u32 wx[64][3];                                /* source column, next weight */
@@ -1095,7 +1116,7 @@ static void fill_rect(int x0, int y0, int x1, int y1, u16 c)
     }
 }
 
-static void disc(int cx, int cy, int r, u16 c, int ring, u16 rc)
+COLD static void disc(int cx, int cy, int r, u16 c, int ring, u16 rc)
 {
     for (int dy = -r; dy <= r; dy++)
         for (int dx = -r; dx <= r; dx++) {
@@ -1195,7 +1216,7 @@ static int ok_ptr(u32 a, u32 len)
     return !(a & 3) && a >= 0x08000000u && a < 0x10000000u && len <= 0x10000000u - a;
 }
 
-static u32 find_sec(u32 ctx, u32 tag)
+COLD static u32 find_sec(u32 ctx, u32 tag)
 {
     if (!ok_ptr(ctx, IDX_OFF + 4 + 16 * 32)) return 0;
     u32 idx = ctx + IDX_OFF, n = R32(idx);
@@ -1212,7 +1233,7 @@ static u32 find_sec(u32 ctx, u32 tag)
 
 /* copy a section; returns the entry count or 0. Longer than `max`: entries
  * are joined two by two (four by four ...) until it fits, *sh = how often */
-static u32 copy_sec(u32 sec, u32 dst, u32 max, u32 esz, u32 *sh)
+COLD static u32 copy_sec(u32 sec, u32 dst, u32 max, u32 esz, u32 *sh)
 {
     *sh = 0;
     if (!sec) return 0;
@@ -1245,7 +1266,7 @@ static u32 copy_sec(u32 sec, u32 dst, u32 max, u32 esz, u32 *sh)
 }
 
 /* gain so the per-track `pct` level of each band fills `full` (Q16) */
-static void band_gain(u32 data, u32 n, u32 pct_permille, const u32 *gq8, u32 *k)
+COLD static void band_gain(u32 data, u32 n, u32 pct_permille, const u32 *gq8, u32 *k)
 {
     u16 *hist = (u16 *)0x09A3D100u;          /* scratch, cleared first (no room behind the code) */
     for (int b = 0; b < 3; b++) {
@@ -1261,7 +1282,7 @@ static void band_gain(u32 data, u32 n, u32 pct_permille, const u32 *gq8, u32 *k)
     }
 }
 
-static u32 src_sec(u32 ctx, u32 tag);
+COLD static u32 src_sec(u32 ctx, u32 tag);
 COLD static void load4(u32 ctx)
 {
     u32 z;
@@ -1286,7 +1307,7 @@ COLD static void load4(u32 ctx)
 }
 
 /* the cache's PWAV agrees with the loaded track's overview */
-static int same_track(u32 ctx)
+COLD static int same_track(u32 ctx)
 {
     if (!ok_ptr(ctx, PWAV_OFF + 420) || R32(ctx + PWAV_OFF) != TAG_PWAV) return 0;
     const u8 *c = (const u8 *)(ctx + PWAV_OFF + 20);
@@ -1302,7 +1323,7 @@ static int same_track(u32 ctx)
 
 /* a track from the other deck: the LINK colour mod (tools/linkrgb.py) fetches
  * its PWV4 / PWV5 into the snapshot slots; ours only if the length fits */
-static int link_there(void)
+COLD static int link_there(void)
 {
     if (R32(UNCACHED(RGB_SLOT5)) != TAG_PWV5 || R32(UNCACHED(RGB_SLOT4)) != TAG_PWV4) return 0;
     const u8 *p = (const u8 *)UNCACHED(RGB_SLOT5);
@@ -1316,13 +1337,19 @@ static int link_there(void)
  * filled over LINK), which stays right while another track is browsed. */
 static u32 wm;                                   /* 0 3-band, 1 RGB, 2 blue */
 static u32 src_kind;                             /* 1 = this deck's stick, 2 = LINK colours */
-static u32 src_sec(u32 ctx, u32 tag)
+COLD static u32 src_sec(u32 ctx, u32 tag)
 {
     if (src_kind == 1) return find_sec(ctx, tag);
-    if (src_kind == 2) return tag == TAG_PWV5 ? UNCACHED(RGB_SLOT5) : tag == TAG_PWV4 ? UNCACHED(RGB_SLOT4) : 0;
+    if (src_kind == 2) {                         /* LINK: what tools/linkrgb.py fetched */
+        u32 a = tag == TAG_PWV5 ? RGB_SLOT5 : tag == TAG_PWV4 ? RGB_SLOT4 :
+                tag == TAG_PWV6 ? RGB_SLOT6 : tag == TAG_PWV7 ? RGB_SLOT7 : 0;
+        /* the plain address: copy_sec's ok_ptr refuses P2 (0xA...) ones, so
+         * until 2026-12-16 the looks never used a LINK fetch at all */
+        return a && R32(a) == tag ? a : 0;
+    }
     return 0;
 }
-static u32 sec_sig(u32 ctx)                      /* what there is to load, as one number */
+COLD static u32 sec_sig(u32 ctx)                      /* what there is to load, as one number */
 {
     static const u32 T[4] = {TAG_PWV7, TAG_PWV5, TAG_PWV6, TAG_PWV4};
     u32 h = src_kind;
@@ -1334,10 +1361,19 @@ static u32 sec_sig(u32 ctx)                      /* what there is to load, as on
     return h;
 }
 
-static void track_update(void)
+COLD static void track_update(void)
 {
     static u32 again, sig;
-    u32 h = 5381u, z, mo = R8(MODEB) > 1u || !link_there() ? 0u : R8(MODEB) ? 1u : 2u;
+    u32 h = 5381u, z, mo, cx = R32(CTX_TAB);
+    /* RGB / BLUE draw from the private copy, which the stock overview fills
+     * only when it repaints: right after a load it is often still empty, so
+     * the look showed 3-BAND until MENU (GitHub #20, 2026-12-16). Fill it
+     * from this deck's own stick when the cache holds the loaded track. */
+    if (!link_there() && same_track(cx)) {
+        copy_sec(find_sec(cx, TAG_PWV5), RGB_SLOT5, 0x40000u, 2, &z);
+        copy_sec(find_sec(cx, TAG_PWV4), RGB_SLOT4, 0x2000u, 6, &z);
+    }
+    mo = R8(MODEB) > 1u || !link_there() ? 0u : R8(MODEB) ? 1u : 2u;
     if (mo != wm) { wm = mo; ve_trk_ver++; }
     for (u32 i = 0; i < 200; i++) h = h * 33u + R32(UNCACHED(PREVIEW + 4 * i));
     /* the overview is filled in BEFORE the deck has read the track's colour
@@ -1468,6 +1504,9 @@ static u32 wv_ppx(void)
     return wv_zoom > 2u ? p >> (wv_zoom - 2u) : p << (2u - wv_zoom);
 }
 static u16 blue(int i) { return R16(0x0E736150u + 2u * (u32)i); }      /* the deck's palette, themed */
+/* BLUE/THEME colour: the look's own accent; the CDJ looks (accent left at the
+ * default orange) keep the deck's blue like the real players (2026-12-15) */
+static u16 wvcol(int lite) { return ACC == 0xF3C3u ? blue(lite ? 6 : 3) : lite ? blend(ACC, 0xFFFFu, 2) : ACC; }
 /* the waveform setting says RGB / BLUE: tallest entry of the column */
 static int col_rgb(u32 i0, u32 i1, int half, int *dh, u16 *c)
 {
@@ -1481,7 +1520,7 @@ static int col_rgb(u32 i0, u32 i1, int half, int *dh, u16 *c)
     dh[0] = (int)(best * (u32)half / 31u);
     dh[1] = dh[2] = 0;
     if (wm == 1u) c[0] = (u16)((bw >> 13 & 7u) << 13 | (bw >> 10 & 7u) << 8 | (bw >> 7 & 7u) << 2);
-    else { c[0] = blue(3); c[1] = blue(6); dh[1] = dh[0] / 3; }
+    else { c[0] = wvcol(0); c[1] = wvcol(1); dh[1] = dh[0] / 3; }   /* BLUE/THEME */
     return 1;
 }
 /* hot cues on the big waveform: their columns (1/150 s -> column) */
@@ -1594,7 +1633,10 @@ static void col_draw(int a, int play)
     int played = a < play;
     u16 bg = a >= lp_a && a < lp_b ? ((pal[0] >> 5 & 63) > 34 ? 0xFE56u : 0x9AA0u) : pal[0];
     u16 cl = played ? pal[4] : pal[1], cm = played ? pal[5] : pal[2], ch = played ? pal[6] : pal[3];
-    if (own) { cl = sc[0]; cm = sc[1]; }
+    if (own) {
+        cl = sc[0]; cm = sc[1];
+        if (played && wm == 2u) { cl = blend(pal[0], cl, 2); cm = blend(pal[0], cm, 2); }
+    }
     int head = a == play || a == play - 1, glow = a == play - 2 || a == play + 1;
     for (int dy = 0; dy <= cy; dy++) {
         u16 c = bg;
@@ -1750,26 +1792,28 @@ static void ov_col(int x, int px, const now_t *n)
     int hs[3] = {0, 0, 0};
     int layered = 0;
     u16 oc[2] = {0, 0};
-    if (wm == 1u || (!wm && ve_src6 == 4)) {
-        /* RGB: the track's private PWV4. Also in 3-BAND when the track has no
-         * 3-band data (a LINK track brings only RGB): the big waveform draws it
-         * in RGB, so the small one must too (Reddit 2026-12-15: orange) */
-        const u8 *p = (const u8 *)UNCACHED(wm == 1u ? RGB_SLOT4 : VE_S6);
+    if (wm == 1u) {
+        /* RGB: the track's private PWV4 */
+        const u8 *p = (const u8 *)UNCACHED(RGB_SLOT4);
         u32 hl = be32(p + 4), m = 1;
         const u8 *e = p + hl + 6u * ((u32)(x - x0) * ((be32(p + 8) - hl) / 6u) / (u32)span);
         for (int b = 3; b < 6; b++) if (e[b] > m) m = e[b];
         oc[0] = (u16)(e[3] * 23u / m << 11 | e[4] * 47u / m << 5 | e[5] * 23u / m);
         hs[0] = (int)(m * (u32)oh / 127u);
-    } else if (wm) {
+    } else if (wm) {                                  /* BLUE/THEME: the look's own colour */
         hs[0] = R8(UNCACHED(PREVIEW + 2u * ((u32)(x - x0) * 400u / (u32)span))) * oh / 31;
-        oc[0] = blue(3);
+        oc[0] = played ? blend(pal[0], wvcol(0), 2) : wvcol(0);
     } else if (ve_src6 == 4) {
-        u32 hl = be32((const u8 *)UNCACHED(VE_S6) + 4);
-        const u8 *p = (const u8 *)UNCACHED(VE_S6 + hl);
-        u32 i = (u32)(x - x0) * ve_ok6 / (u32)span;
-        const u8 *e = p + 6 * i;
-        u32 v[3] = {e[3], e[4] * OVWM() >> 8, e[5] * OVWH() >> 8};
-        for (int b = 0; b < 3; b++) hs[b] = (int)(v[b] * 16u * (u32)oh / nt6);
+        /* 3-BAND but the track has no 3-band data (e.g. a LINK track): its RGB
+         * overview (PWV4: red = lows, green = mids, blue = highs) split into
+         * the look's 3 band colours, same height as RGB -- so it still looks
+         * like 3-band, like the big waveform's PWV5 bands (2026-12-15) */
+        const u8 *p = (const u8 *)UNCACHED(VE_S6);
+        u32 hl = be32(p + 4), m = 1;
+        const u8 *e = p + hl + 6u * ((u32)(x - x0) * ((be32(p + 8) - hl) / 6u) / (u32)span);
+        for (int b = 3; b < 6; b++) if (e[b] > m) m = e[b];
+        u32 t = (u32)e[3] + e[4] + e[5], H = m * (u32)oh / 127u;
+        if (t) { hs[0] = (int)(H * e[3] / t); hs[1] = (int)(H * e[4] / t); hs[2] = (int)H - hs[0] - hs[1]; }
     } else if (ve_ok6) {
         u32 hl = be32((const u8 *)UNCACHED(VE_S6) + 4);
         const u8 *p = (const u8 *)UNCACHED(VE_S6 + hl);
@@ -1787,7 +1831,7 @@ static void ov_col(int x, int px, const now_t *n)
         for (int b = 0; b < 3; b++) hs[b] = (hs[b] + 8) >> 4;
         if (t && !(hs[0] | hs[1] | hs[2])) hs[1] = 1;              /* never a hole where there is sound */
     }
-    if (warn_line) hs[0] = hs[1] = hs[2] = 0;
+    if (warn_line || !R32(UNCACHED(LEN150))) hs[0] = hs[1] = hs[2] = 0;   /* no track: empty (#20) */
     u32 fl = OVF();
     int ytop = (fl & 4u) ? y0 - 15 : y0, ybot = (fl & 6u) ? ob + 19 : y1;
     for (int y = ytop; y <= ybot; y++) if (y >= 0 && y < 480) L[y * S + x] = pal[0];
@@ -1840,7 +1884,7 @@ static void ov_update(int k, const now_t *n)
     int tile = R8(OB(8));
     int ix0 = tile ? x0 + 4 : x0, ix1 = tile ? x1 - 4 : x1;
     int px = n->len_ms ? ix0 + (int)((u32)(ix1 - ix0) * (n->pos_ms / 16u) / (n->len_ms / 16u + 1u)) : ix0;
-    u32 ver = (ve_trk_ver + 1u) * 2u + (warn_line != 0);
+    u32 ver = (ve_trk_ver + 1u) * 2u + (warn_line != 0 || !R32(UNCACHED(LEN150)));
     if (ov_ver[k] != ver) {
         for (int x = ix0; x < ix1; x++) ov_col(x, px, n);
         ov_ver[k] = ver;
@@ -2186,6 +2230,7 @@ static void move_layer(volatile u32 *q);
 #define WIN_BLUE 0x0A4Fu
 #define LF_DATA (LF_HEAD + 0x1000u)
 u32 ve_wins;                                /* windows recoloured (diag) */
+u32 ve_nlhid;                               /* "Not Loaded." lines left out (diag) */
 static u32 line_ours;                       /* the line was drawn while the look was on */
 static u16 wcol(int cur)                    /* window background / its stripe */
 {
@@ -2266,6 +2311,14 @@ static void message(volatile u32 *q, u32 surf, u32 st, volatile u32 *ps, volatil
         win_blue(surf, st, ww, wh, b);                          /* (its corner code writes that blue too) */
         for (u32 y = 0; y < wh; y++)
             for (u32 x = 0; x < 4u; x++) if (d[y * st + x] == b) d[y * st + x] = c;
+        return;
+    }
+    /* No track: the line can only say "Not Loaded.", which our title already
+     * shows; the deck sends the line on some screens and not on others (more
+     * on LINK), so it flashed. Leave it out (2026-12-20). */
+    if (!R8(UNCACHED(0x0B6C4264u)) && !R32(UNCACHED(LEN150))) {   /* idle, nothing loaded */
+        for (u32 k = 0; k < 8u; k++) q[k] = 0x08000000u;
+        ve_nlhid++;
         return;
     }
     warn_line = 12;

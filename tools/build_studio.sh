@@ -175,10 +175,12 @@ sh tools/usbloader/build.sh >/dev/null
 sh tools/viewengine/build.sh >/dev/null      # 2.0: the new screens
 sh tools/lookfont/build.sh >/dev/null        # 2.0: their letters in the lists
 sh tools/titlekey/build.sh >/dev/null        # 1.4: title-bar key + double-tap MT
+sh tools/bjqueue/build.sh >/dev/null         # 2.1: beat-jump retry (GitHub #20)
 for f in lighttext/lt.bin lighttext/lt.syms touchfx/tfx.bin touchfx/tfx.syms \
          hcpad/hp.bin hcpad/hp.syms hotcue8/hc.bin hotcue8/hc.syms \
          fx/ksh.bin fx/ksh.syms fx/fx.bin fx/fx.syms fx/ring.txt \
          usbloader/ld.bin usbloader/ld.syms titlekey/tk.bin titlekey/tk.syms \
+         bjqueue/bj.bin bjqueue/bj.syms \
          viewengine/ve.bin viewengine/ve.syms \
          lookfont/lf.bin lookfont/lf.syms; do
   [ -f "build/$f" ] || { echo "ERROR: build/$f missing"; exit 1; }
@@ -223,6 +225,7 @@ stale build/lighttext/lt.bin           tools/lighttext      || _stale=1
 stale build/touchfx/tfx.bin            tools/touchfx        || _stale=1
 stale build/hcpad/hp.bin              tools/hcpad          || _stale=1
 stale build/titlekey/tk.bin           tools/titlekey       || _stale=1
+stale build/bjqueue/bj.bin            tools/bjqueue        || _stale=1
 stale build/viewengine/ve.bin         tools/viewengine     || _stale=1
 stale build/lookfont/lf.bin           tools/lookfont       || _stale=1
 # fx.bin is the DSP-side engine (tools/fx_dsp/build.sh, C6x toolchain),

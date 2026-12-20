@@ -201,8 +201,28 @@ def main():
         print(f"  {'ok  ' if not bad else 'FAIL'} title-bar key code ({len(tkb)} B)")
         ok &= not bad
 
+    _bj = {}
+    try:
+        for ln in open("build/bjqueue/bj.syms"):
+            a_, _, n_ = ln.split()
+            _bj[n_.lstrip("_")] = int(a_, 16)
+    except OSError:
+        pass
+    bj_in = bool(_bj) and mem.r32(0x08D5278C) == _bj["bj_entry"]
+    if bj_in:
+        bjb = open("build/bjqueue/bj.bin", "rb").read()
+        live_bj = set(range(_bj["bj_prev"], _bj["bj_prev"] + 4))
+        bad = [i for i in range(len(bjb)) if _bj["bj_entry"] + i not in live_bj
+               and mem.r8(_bj["bj_entry"] + i) != bjb[i]]
+        pools = (mem.r32(0x08D43440) == _bj["bj_r0"] and mem.r32(0x08D43444) == _bj["bj_r1"])
+        print(f"  {'ok  ' if not bad and pools else 'FAIL'} beat-jump retry code + "
+              f"handler pools ({len(bjb)} B)")
+        ok &= not bad and pools
+
     def touch_head():
         t = mem.r32(0x08D5278C)
+        if bj_in and t == _bj["bj_entry"]:
+            t = mem.r32(_bj["bj_prev"])
         if tk_in and t == _tk["tk_touch_entry"]:
             t = mem.r32(_tk["tk_prev_touch"])
         if tf_in and t == tfs["tfs_touch_entry"]:
@@ -211,10 +231,10 @@ def main():
     for pool, old, new in PP.hooks():
         if pool == 0x08C92E20:            # flush hook: hot cues -> phase? -> pads
             continue
-        if pool == 0x08D5278C and (tf_in or tk_in) and touch_head() != mem.r32(pool):
+        if pool == 0x08D5278C and (tf_in or tk_in or bj_in) and touch_head() != mem.r32(pool):
             t = touch_head()
             if t in (new, _tfx_touch, _hp_touch):
-                print(f"  ok   TRACK FILTER screen in front of the touch chain ({t:#x})")
+                print(f"  ok   touch chain front (filter / title key / beat-jump retry) reaches {t:#x}")
                 continue
         if pool == 0x08D5278C and _tfx_touch and mem.r32(pool) == _tfx_touch:
             continue                      # TOUCH FX in front: checked below

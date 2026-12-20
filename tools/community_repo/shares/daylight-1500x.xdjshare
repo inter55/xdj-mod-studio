@@ -1,0 +1,15 @@
+{
+ "format": "xdj-share",
+ "version": 1,
+ "kind": "view",
+ "name": "daylight-1500x",
+ "title": "Daylight 1500X",
+ "author": "XDJ Mod Studio",
+ "description": "The CDJ-1500X look in day mode, for outdoor gigs and bright clubs.",
+ "day": true,
+ "view": {
+  "base": "1500x",
+  "waveform": "left",
+  "theme": null
+ }
+}

@@ -278,7 +278,7 @@ def section(tag, body, hlen=24):
     return head + body
 
 
-def make_ext(rng, n5=9000, with6=True):
+def make_ext(rng, n5=9000, with6=True, with7=False):
     secs = [section(b"PPTH", "/x".encode("utf-16-be"), 16),
             section(b"PQT2", bytes(rng.randrange(256) for _ in range(300)), 56),
             section(b"PWV3", bytes(rng.randrange(256) for _ in range(n5)), 24),
@@ -286,6 +286,8 @@ def make_ext(rng, n5=9000, with6=True):
             section(b"PWV5", bytes(rng.randrange(256) for _ in range(2 * n5)), 24)]
     if with6:
         secs.append(section(b"PWV6", bytes(rng.randrange(256) for _ in range(3600)), 20))
+    if with7:                     # 3-band detail (Track Builder > Add 3-band)
+        secs.append(section(b"PWV7", bytes(rng.randrange(256) for _ in range(3 * n5)), 24))
     body = b"".join(secs)
     return b"PMAI" + struct.pack(">II", 28, 28 + len(body)) + bytes(16) + body
 
@@ -914,6 +916,25 @@ def test_real(img, stick):
     print(f"    (last fetch read {sum(x[3] for x in d.calls if x[0] == 'fread')} B)")
 
 
+def test_pwv7(img, root):
+    """2026-12-16: 3-band over LINK -- PWV7 fetched into the centre's SLOT7"""
+    print("PWV7 (3-band detail) over LINK")
+    a7, b7 = "/Contents/three.wav", make_ext(random.Random(77), with7=True)
+    a0, b0 = "/Contents/plain.wav", make_ext(random.Random(78))
+    put_track(root, a7, b7)
+    put_track(root, a0, b0)
+    d = Deck(img, {"N": root})
+    d.mem.w32(L.V["EN"], 3)
+    d.load("N:" + a7)
+    d.media_read()
+    chk("PWV7 slot == file section", slot_ok(d, RD.SLOT7, b"PWV7", b7))
+    chk("sections mask has PWV7 (8)", d.v("SECT") & 8 == 8, str(d.v("SECT")))
+    d.load("N:" + a0)
+    d.media_read()
+    chk("next track without PWV7: the old one is gone", d.mem.r32(RD.SLOT7) == 0)
+    chk("and the rest still arrives", slot_ok(d, RO.SLOT5, b"PWV5", b0) and d.v("SECT") & 8 == 0)
+
+
 def main():
     img = open(blk1_path(), "rb").read()
     print(f"firmware {blk1_path()} ({len(img)} B); module {L.LBASE:#x}")
@@ -932,6 +953,7 @@ def main():
     b6 = make_ext(random.Random(2), with6=False)
     put_track(tmp, a6, b6)
     test_fetch(img, tmp, a6, b6)
+    test_pwv7(img, tmp)
     test_failures(img, tmp, audio, blob)
     test_snap(img, tmp, audio, blob)
     test_verify(img, tmp, audio, blob)

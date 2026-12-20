@@ -691,6 +691,10 @@ class SpecStyle(Style):
 def compile_view(view, perf=False):
     """blob + picture of any screen: '3000', '1500x', 'club', 'retro',
     'minimal', a preset name of the editor ('studio'), or a design (dict)"""
+    view, day = C.day_of(view)
+    if day:
+        with C.day_on(True):
+            return compile_view(view, perf)
     if isinstance(view, str) and view in ("3000", "1500x"):
         return J.compile_view(view, perf)
     if isinstance(view, str) and view in STYLES:

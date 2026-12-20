@@ -24,3 +24,4 @@ emu/_buildinfo.py
 *.npz
 *.npy
 studio/assets/screens.npz
+*.profraw

@@ -1,0 +1,18 @@
+{
+ "format": "xdj-share",
+ "version": 1,
+ "kind": "theme",
+ "name": "sunset",
+ "title": "Sunset",
+ "author": "XDJ Mod Studio",
+ "description": "Warm orange menus and a 3-band waveform.",
+ "theme": {
+  "hue": 20.0,
+  "sat": 1.3,
+  "val": 1.02,
+  "spread": 0.5,
+  "vivid": 0.5,
+  "lift": 0.1,
+  "wave": "3band"
+ }
+}

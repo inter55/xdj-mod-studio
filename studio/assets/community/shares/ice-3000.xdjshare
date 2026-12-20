@@ -1,0 +1,22 @@
+{
+ "format": "xdj-share",
+ "version": 1,
+ "kind": "view",
+ "name": "ice-3000",
+ "title": "Ice 3000",
+ "author": "XDJ Mod Studio",
+ "description": "CDJ-3000 screens with cool cyan menus.",
+ "view": {
+  "base": "3000",
+  "waveform": "left",
+  "theme": {
+   "hue": 189.0,
+   "sat": 1.35,
+   "val": 1.1,
+   "spread": 0.45,
+   "vivid": 0.5,
+   "lift": 0.1,
+   "wave": "rgb"
+  }
+ }
+}

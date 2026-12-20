@@ -96,7 +96,7 @@ UIHTML = os.path.join(BUNDLE, "studio", "ui.html") if FROZEN else os.path.join(H
 
 APP_SUPPORT = app_support_dir()
 # the app's own release number (GitHub release tag v<APP_VERSION>)
-APP_VERSION = "2.0.2"
+APP_VERSION = "2.1"
 RELEASES_API = "https://api.github.com/repos/inter55/xdj-mod-studio/releases/latest"
 RELEASES_PAGE = "https://github.com/inter55/xdj-mod-studio/releases/latest"
 SETTINGS = os.path.join(APP_SUPPORT, "studio.json")
@@ -1422,8 +1422,29 @@ _VIEWPV = {}
 
 
 def community_on():
-    """the Community tab is not released yet: off unless switched on"""
-    return os.environ.get("XDJ_COMMUNITY") == "1" or bool(settings().get("community"))
+    """the Community tab (2.1): on unless Settings says "community": false
+    (or XDJ_COMMUNITY=0)"""
+    if os.environ.get("XDJ_COMMUNITY") in ("0", "1"):
+        return os.environ["XDJ_COMMUNITY"] == "1"
+    return settings().get("community", True) is not False
+
+
+def share_png(sh):
+    """a share's picture: built-in looks = the real pictures of the deck code
+    (+ day mode), own designs and colours = our renderer on the demo track"""
+    from studio import community as CM
+    day = bool(sh.get("day"))
+    if sh["kind"] == "screen":
+        b = CM.png(CM.render_screen(sh["screen"], os.path.join(ROOT, "tools")))
+    elif sh["kind"] == "view" and sh["view"]["base"] != "classic":
+        f = os.path.join(LOOKPICS, f"{sh['view']['base']}_main.png")
+        b = open(f, "rb").read()
+    else:
+        th = sh["theme"] if sh["kind"] == "theme" else sh["view"]["theme"]
+        spec = {k: v for k, v in (th or {}).items() if k in CM.THEME_RANGES} or None
+        w = (th or {}).get("wave") or "rgb"
+        b = preview_png(spec, "main", True, {"style": w}, None, lit=(th or {}).get("lit"))
+    return day_png(b) if day else b
 
 
 def community_url():
@@ -1788,6 +1809,33 @@ def deck_ready():
     return None
 
 
+DECKINFO = [None]
+
+
+def deck_info():
+    """Firmware detection (2.1): read-only cable look at the deck -- firmware
+    number, stick reader, mods running (tools/deck_info.py). One session."""
+    why = deck_ready()
+    if why:
+        return {"error": why}
+    cmd = [PY, "--run-tool", "tools/deck_info.py", "--json"] if FROZEN else [PY, "-u", "tools/deck_info.py", "--json"]
+    try:
+        r = subprocess.run(cmd, cwd=ROOT, capture_output=True, text=True, timeout=180,
+                           encoding="utf-8", errors="replace")
+    except subprocess.TimeoutExpired:
+        return {"error": "the deck did not answer (switch it off and on, then try again)"}
+    for line in reversed(r.stdout.splitlines()):
+        if line.startswith("{"):
+            try:
+                i = json.loads(line)
+            except ValueError:
+                break
+            if "error" not in i:
+                DECKINFO[0] = i
+            return i
+    return {"error": "could not read the deck" + (": " + r.stdout.strip().splitlines()[-1] if r.stdout.strip() else "")}
+
+
 def deck_present():
     return _DECK[0]
 
@@ -1823,6 +1871,7 @@ INSTALL_STEPS = [          # sessions per step (mock-deck measured 2026-10-12)
     ("5k", "Live key shift (no audio-chip restart)", 2),     # probe + install
     ("5x", "TOUCH FX (no audio-chip restart)", 4),   # engine probe + install, screen survey + install
     ("5y", "Title-bar key + double-tap MASTER TEMPO", 2),   # survey + install
+    ("5j", "Beat-jump retry (quick taps all land)", 2),     # survey + install
     ("5r", "30 fps screen (beta)", 1),
     ("5w", "Your screen look", 5),
 ]
@@ -1887,9 +1936,33 @@ def look_arg():
             return ""
         p = os.path.join(APP_SUPPORT, "my_screen.json")
         with open(p, "w") as f:
-            json.dump(lk["screen"], f)
+            json.dump(dict(lk["screen"], day=True) if lk.get("day") else lk["screen"], f)
         return p
-    return v if v in LOOKS and v != "classic" else ""
+    return v + ("+day" if lk.get("day") else "") if v in LOOKS and v != "classic" else ""
+
+
+def look_for_emu():
+    """(look, design) for the emulator: day mode as LOOK+day / "day" in the design"""
+    lk = settings().get("look") or {}
+    v, sp, day = lk.get("view") or "classic", lk.get("screen"), bool(lk.get("day"))
+    if v == "custom" and sp and day:
+        sp = dict(sp, day=True)
+    elif day and v in LOOKS and v != "classic":
+        v += "+day"
+    return v, sp
+
+
+def day_png(b):
+    """a look's picture in its day-mode colours (tools/viewengine/compile.py)"""
+    import io
+    from PIL import Image
+    p = os.path.join(ROOT, "tools", "viewengine")
+    if p not in sys.path:
+        sys.path.append(p)
+    import compile as VC
+    o = io.BytesIO()
+    VC.day_img(Image.open(io.BytesIO(b))).save(o, "PNG")
+    return o.getvalue()
 
 
 def j_look_send(log, prog):
@@ -2164,6 +2237,8 @@ def j_deck_install(log, prog, mode, pads=True,
     plan["5w"] = plan_look
     if not (pads and (liveks or touchfx)):
         plan["5y"] = 0
+    if not pads:
+        plan["5j"] = 0
     if not flac:
         plan["5h"] = 0
     elif not opus:
@@ -2485,9 +2560,7 @@ def emu_cmd(b):
             m["theme"] = {"name": th.get("name") or "custom", "spec": th["spec"]}
         else:
             m["theme_stock"] = True
-        lk = settings().get("look") or {}
-        m["look"] = lk.get("view") or "classic"
-        m["look_spec"] = lk.get("screen")
+        m["look"], m["look_spec"] = look_for_emu()
         h.apply_mods(m)
     elif c == "usb_insert":
         path = b.get("path") or stick_path()
@@ -2699,20 +2772,26 @@ class H(BaseHTTPRequestHandler):
                 try:
                     spec = json.loads(q.get("spec") or "null")
                     with RENDER:
-                        if q.get("screen") in ("perform", "menus"):
-                            return self.send(page_png(spec, q["screen"]), "image/png")
-                        return self.send(screen_png(spec, q.get("track") or None), "image/png")
+                        b = page_png(spec, q["screen"]) if q.get("screen") in ("perform", "menus") \
+                            else screen_png(spec, q.get("track") or None)
+                        return self.send(day_png(b) if q.get("day") == "1" else b, "image/png")
                 except (ValueError, CM.ShareError) as e:
                     return self.send({"error": str(e)}, code=400)
             if u.path == "/api/lookimg":            # real pictures of the looks, drawn by the deck code
                 v, k = q.get("view", ""), "perform" if q.get("screen") == "perform" else "main"
+                day = q.get("day") == "1" and v != "classic"
                 if q.get("screen") == "menus" and v in LOOKS and v != "classic":
                     with RENDER:
-                        return self.send(page_png(v, "menus"), "image/png")
+                        b = page_png(v, "menus")
+                        return self.send(day_png(b) if day else b, "image/png")
                 f = os.path.join(LOOKPICS, f"{v}_{k}.png")
                 if v not in LOOKS or not os.path.exists(f):
                     return self.send({"error": "no picture"}, code=404)
-                return self.send(open(f, "rb").read(), "image/png")
+                b = open(f, "rb").read()
+                if day:
+                    with RENDER:
+                        b = day_png(b)
+                return self.send(b, "image/png")
             if u.path == "/api/font":               # the looks' own (free, OFL) fonts, for the home page
                 import screen_spec as SS
                 f = SS.FONTS.get(q.get("f", ""))
@@ -2939,19 +3018,18 @@ class H(BaseHTTPRequestHandler):
         from studio import community as CM
         if not community_on():
             return self.send({"error": "not available yet"}, code=404)
-        try:
-            cat = CM.catalogue(community_url(), force=q.get("force") == "1")
-        except CM.ShareError as e:
-            return self.send({"error": str(e), "url": community_url()}, code=502)
+        cat = CM.gallery(community_url(), force=q.get("force") == "1")
         if path == "/api/community":
             return self.send(cat)
         if path == "/api/community/preview":
             it = next((i for i in cat["items"] if i["id"] == q.get("id")), None)
             if not it:
                 return self.send({"error": "no such share"}, code=404)
-            with RENDER:
-                return self.send(CM.preview_png(it["share"], os.path.join(ROOT, "tools")),
-                                 "image/png")
+            key = "share:" + it["id"] + ":" + json.dumps(it["share"], sort_keys=True)
+            if key not in _VIEWPV:
+                with RENDER:
+                    _VIEWPV[key] = share_png(it["share"])
+            return self.send(_VIEWPV[key], "image/png")
         return self.send({"error": "not found"}, code=404)
 
     def _community_post(self, p, b):
@@ -2959,7 +3037,7 @@ class H(BaseHTTPRequestHandler):
         if not community_on():
             return self.send({"error": "not available yet"}, code=404)
         if p == "/api/community/install":
-            cat = CM.catalogue(community_url())
+            cat = CM.gallery(community_url())
             it = next((i for i in cat["items"] if i["id"] == b.get("id")), None)
             if not it:
                 return self.send({"error": "no such share"}, code=404)
@@ -2967,15 +3045,20 @@ class H(BaseHTTPRequestHandler):
             out = {"ok": True}
             if sh["kind"] == "screen":
                 s = settings()
-                s["look"] = {**(s.get("look") or {}), "view": "custom", "screen": sh["screen"]}
+                s["look"] = {**(s.get("look") or {}), "view": "custom", "screen": sh["screen"],
+                             "day": bool(sh.get("day"))}
                 save_settings(s)
-                out["screen"] = sh["screen"]
+                out["screen"], out["day"] = sh["screen"], bool(sh.get("day"))
                 return self.send(out)
             theme = sh["theme"] if sh["kind"] == "theme" else sh["view"]["theme"]
             if sh["kind"] == "view":
                 s = settings()
-                s["look"] = {"view": sh["view"]["base"], "waveform": sh["view"]["waveform"]}
+                s["look"] = {"view": sh["view"]["base"], "waveform": sh["view"]["waveform"],
+                             "day": bool(sh.get("day"))}
                 save_settings(s)
+                out["day"] = bool(sh.get("day"))
+            if theme and theme.get("wave"):
+                out["wave"] = theme["wave"]
             if theme:
                 name = "c-" + sh["name"][:28]
                 spec = {k: v for k, v in theme.items() if k in CM.THEME_RANGES}
@@ -2994,8 +3077,17 @@ class H(BaseHTTPRequestHandler):
             with open(dst, "wb") as f:
                 f.write(raw)
             return self.send({"ok": True, "path": dst})
-        if p == "/api/community/submit":
-            webbrowser.open(CM.SUBMIT_PAGE)
+        if p == "/api/community/submit":         # the submission form, filled in with the design
+            url = CM.SUBMIT_PAGE
+            if b.get("share"):
+                try:
+                    sh = CM.clean(b["share"])
+                except CM.ShareError as e:
+                    return self.send({"error": str(e)}, code=400)
+                import urllib.parse
+                url += "&" + urllib.parse.urlencode({"title": "Design: " + sh["title"],
+                                                     "share": json.dumps(sh, indent=1, ensure_ascii=False)})
+            webbrowser.open(url)
             return self.send({"ok": True})
         return self.send({"error": "not found"}, code=404)
 
@@ -3032,6 +3124,8 @@ class H(BaseHTTPRequestHandler):
                     return self.send({"error": "unknown screen style"}, code=400)
                 s = settings()
                 s["look"] = {**(s.get("look") or {}), "view": v}
+                if "day" in b:                      # day mode: the light version of the look
+                    s["look"]["day"] = bool(b["day"])
                 if "screen" in b:
                     from studio import community as CM
                     try:
@@ -3117,6 +3211,16 @@ class H(BaseHTTPRequestHandler):
             if p == "/api/theme/save":
                 return self.send({"job": job(f"Save theme {b['name']}", j_theme_save,
                                              b["name"], b["spec"])})
+            if p == "/api/deck/info":
+                return self.send(deck_info())
+            if p == "/api/rekordbox/map":            # rekordbox MIDI mapping for the XDJ-700 (stems on the pads)
+                src = os.path.join(BUNDLE, "studio", "assets", "rekordbox", "XDJ-700 MIDI.midi.csv")
+                if not os.path.exists(src):
+                    return self.send({"error": "mapping file missing from the app"}, code=500)
+                dst = os.path.join(os.path.expanduser("~/Downloads"), "XDJ-700 MIDI.midi.csv")
+                shutil.copyfile(src, dst)
+                reveal(dst)
+                return self.send({"ok": True, "path": dst})
             if p == "/api/theme/deck":
                 return self.send({"job": job(f"Install theme {b['name']} on deck",
                                              j_theme_deck, b["name"])})

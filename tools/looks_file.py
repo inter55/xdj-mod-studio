@@ -18,7 +18,7 @@ MAXL = 24
 
 
 def build(looks=None):
-    looks = list(looks or A.NAMES)
+    looks = list(looks or (list(A.NAMES) + [n + "+day" for n in A.NAMES]))   # each look also light (day mode)
     assert len(looks) <= MAXL, "too many looks for one file"
     head, body = struct.pack("<4sIII", b"XDJL", 1, len(looks), 0), b""
     at = 16 + 32 * len(looks)

@@ -316,6 +316,30 @@ dialog h2 { font-size: 16px; margin-bottom: 6px; }
   :root:not([data-theme=dark]) #toast div.bad { color: #a52c33; background: #fff2f2; box-shadow: 0 8px 30px #00000022; }
   :root:not([data-theme=dark]) .tabs button[aria-selected=true]::after { box-shadow: none; }
 }
+/* ---- Community (2.1) */
+.comm { flex: 1; min-width: 0; padding: 18px 22px; display: flex; flex-direction: column; gap: 14px; overflow: auto; height: 100%; box-sizing: border-box; }
+.chead { display: flex; gap: 16px; align-items: flex-start; justify-content: space-between; }
+.cbar { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+.cgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 14px; }
+.ccard { display: flex; flex-direction: column; border: 1px solid var(--line); border-radius: 14px; background: var(--raise); overflow: hidden; }
+.ccard img { width: 100%; aspect-ratio: 800 / 480; object-fit: cover; background: #000; display: block; }
+.ccard .cb { padding: 10px 12px 12px; display: flex; flex-direction: column; gap: 4px; flex: 1; }
+.ccard b { font-size: 14px; }
+.ccard .meta { font-size: 12px; color: var(--dim); }
+.ccard .desc { font-size: 12px; color: var(--faint); }
+.ccard .acts { display: flex; gap: 6px; margin-top: auto; padding-top: 8px; flex-wrap: wrap; }
+.ctag { display: inline-block; font-size: 10.5px; font-weight: 650; padding: 1px 7px; border-radius: 99px; border: 1px solid var(--line2); color: var(--dim); margin-right: 4px; }
+.ctag.pick { border-color: var(--amber); color: var(--amber); }
+.cweek { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); gap: 18px; align-items: center; padding: 14px; }
+.cweek img { width: 100%; border-radius: 10px; aspect-ratio: 800 / 480; object-fit: cover; background: #000; }
+.cweek .eyebrow { color: var(--amber); }
+.hcomm { padding: 14px 16px; }
+.hcgrid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-top: 10px; }
+.hcgrid button { border: 1px solid var(--line); background: var(--raise); border-radius: 12px; padding: 0; overflow: hidden; cursor: pointer; text-align: left; color: var(--text); }
+.hcgrid button:hover { border-color: var(--blue); }
+.hcgrid img { width: 100%; aspect-ratio: 800 / 480; object-fit: cover; display: block; background: #000; }
+.hcgrid span { display: block; padding: 7px 10px; font-size: 12.5px; font-weight: 600; }
+@media (max-width: 900px) { .cweek { grid-template-columns: 1fr; } .hcgrid { grid-template-columns: 1fr 1fr; } }
 /* ---- 2026-12-08 redesign: Look page (screen style + colour), simpler chrome */
 .gear { border: 0; background: none; color: var(--dim); cursor: pointer; display: grid; place-items: center; width: 34px; height: 34px; border-radius: 50%; }
 .gear:hover, .gear[aria-selected=true] { color: var(--text); background: var(--raise); }
@@ -457,6 +481,7 @@ a { color: var(--blue); }
   <nav class="tabs" role="tablist">
     <button role="tab" data-p="home" aria-selected="true" title="Home"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 11l8-7 8 7v9h-6v-6h-4v6H4z"/></svg><span>Home</span></button>
     <button role="tab" data-p="builder" aria-selected="false" title="Look"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="13" rx="2"/><path d="M3 11h4l2-4 3 8 2-4h7M9 21h6"/></svg><span>Look</span></button>
+    <button role="tab" data-p="community" aria-selected="false" title="Community" id="tabcomm" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8" r="3.2"/><circle cx="17" cy="9.5" r="2.6"/><path d="M3 20c0-3.6 2.7-6 6-6s6 2.4 6 6M14.5 14.6c.8-.4 1.6-.6 2.5-.6 2.6 0 4.5 1.9 4.5 4.8"/></svg><span>Community</span></button>
     <button role="tab" data-p="tracks" aria-selected="false" title="Tracks"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/></svg><span>Tracks</span></button>
     <button role="tab" data-p="mod" aria-selected="false" title="Install"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m0 0l-5-5m5 5l5-5M4 20h16"/></svg><span>Install</span></button>
     <button role="tab" data-p="emu" aria-selected="false" title="Try it"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 4l13 8-13 8z"/></svg><span>Try it</span></button>
@@ -498,6 +523,7 @@ a { color: var(--blue); }
         <li>Still nothing? Unplug, wait 10 seconds, plug back in.</li>
       </ol></details>
     </div>
+    <div class="panel hcomm" id="hcomm" hidden><div class="row"><h2 style="margin:0">From the community</h2><span class="grow"></span><button class="btn sm quiet" data-go="community">See all ›</button></div><div class="hcgrid" id="hcgrid"></div></div>
     <div class="panel checks" id="modlist" hidden></div>
     <div class="panel checks" id="checks" hidden></div>
   </div>
@@ -583,7 +609,7 @@ a { color: var(--blue); }
           <div class="small dim">A small update so the deck can read mods from a stick. You flash it once.</div>
         </div></div>
         <div class="row" style="margin-top:12px"><input class="field" id="stickupd" type="text" placeholder="~/Downloads/XDJ700.UPD" spellcheck="false" autocomplete="off"><button class="btn" id="stickupdpick">Choose…</button></div>
-        <div class="row" style="margin-top:10px;flex-wrap:wrap"><span class="dim">Version number</span><input class="field" id="stickver" type="text" value="1.16" style="width:86px" spellcheck="false" autocomplete="off"><span class="small dim">Higher than the one UTILITY shows on your deck.</span></div>
+        <div class="row" style="margin-top:10px;flex-wrap:wrap"><span class="dim">Version number</span><input class="field" id="stickver" type="text" value="1.16" style="width:86px" spellcheck="false" autocomplete="off"><span class="small dim" id="stickverhint">Higher than the one UTILITY shows on your deck.</span><button class="btn sm" data-deckinfo="stickver">Check my deck</button></div>
         <div class="row" style="margin-top:10px;flex-wrap:wrap"><button class="btn primary" id="stickload" disabled>Build the update</button></div>
         <div class="notice" id="linknote" style="margin-top:12px;display:block"><b>Two decks on LINK, one stick?</b><div class="small" style="margin-top:4px">Flash <b>both</b> decks with this update. The deck without a stick then takes the mods from the other deck. If you flashed one made with an app older than 1.4, flash again: a new mods file is not enough. Not tested on two real decks yet.</div></div>
         <details class="fine" style="margin-top:8px"><summary class="small">Good to know</summary><div class="small dim">The file is the official 1.15 plus the stick reader, nothing else: your mods go on the stick in step 2. It is saved in Downloads › “XDJ700 modded update”. Run it on the deck like a normal Pioneer DJ update, and leave the deck plugged in until it says it has finished.</div></details>
@@ -616,6 +642,7 @@ a { color: var(--blue); }
       <div class="sec first" id="lookpick">
         <h2>Looks</h2>
         <div class="looks" id="looks"></div>
+        <label class="ctl" id="dayrow" style="margin-top:10px"><span>Day mode <small class="dim">light background, dark text, for daylight and bright rooms</small></span><input type="checkbox" id="daymode"></label>
       </div>
       <div class="sec first" id="designer" hidden>
         <button class="btn sm quiet back" id="dback">‹ All looks</button>
@@ -677,17 +704,8 @@ a { color: var(--blue); }
       </div>
       <div class="sec" id="community" hidden>
         <h2>Community</h2>
-        <div class="small dim" style="margin-bottom:8px">Looks other DJs made. Only colours and settings are shared, never your music.</div>
-        <div class="stack" id="clist" style="gap:8px"><div class="small faint">Loading…</div></div>
-        <details class="fine" id="cshare"><summary>Share this look</summary>
-          <div class="stack" style="gap:8px;margin-top:6px">
-            <input class="field" id="ctitle" type="text" maxlength="48" placeholder="Name it (e.g. Deep Ocean)" autocomplete="off">
-            <input class="field" id="cauthor" type="text" maxlength="32" placeholder="Your DJ name (optional)" autocomplete="off">
-            <input class="field" id="cdesc" type="text" maxlength="300" placeholder="A line about it (optional)" autocomplete="off">
-            <div class="row"><button class="btn" id="cexport">Save share file</button><button class="btn quiet" id="csubmit" hidden>Submit it ›</button></div>
-            <div class="small faint" id="cout"></div>
-          </div>
-        </details>
+        <div class="small dim" style="margin-bottom:8px">Looks other DJs made, and a place to share yours.</div>
+        <div class="row" style="gap:8px;flex-wrap:wrap"><button class="btn sm" id="lkshare">Share this look</button><button class="btn sm quiet" id="lkcomm">Browse the community ›</button></div>
       </div>
     </div>
 
@@ -707,6 +725,39 @@ a { color: var(--blue); }
     <span class="small dim" id="sendnote">Over the USB cable, about 3 minutes. Gone again when you switch the deck off.</span>
   </div>
 </section>
+
+<section class="page" id="p-community" role="tabpanel">
+  <div class="comm">
+    <div class="chead">
+      <div><h1>Community</h1><p class="dim" style="margin:4px 0 0">Looks, colours and screen designs made by other XDJ-700 owners. Only colours and settings are shared, never music, pictures or anything from your computer.</p></div>
+      <button class="btn primary" id="cshareb">Share your look</button>
+    </div>
+    <div class="panel cweek" id="cweek" hidden></div>
+    <div class="cbar">
+      <input class="field" id="csearch" type="search" placeholder="Search names, authors…" autocomplete="off" style="max-width:280px">
+      <div class="seg" id="ckind"><button data-v="all" aria-pressed="true">All</button><button data-v="view">Looks</button><button data-v="theme">Colours</button><button data-v="screen">Own designs</button></div>
+      <label class="small dim row" style="gap:6px"><input type="checkbox" id="cdayonly"> Day mode only</label>
+      <span class="grow"></span>
+      <button class="btn sm quiet" id="crefresh" title="Load the list again">Refresh</button>
+    </div>
+    <div class="small faint" id="cnote"></div>
+    <div class="cgrid" id="cgrid"><div class="small faint">Loading…</div></div>
+  </div>
+</section>
+
+<dialog id="cdlg" class="panel pad" style="max-width:520px">
+  <h2 style="margin-top:0">Share your look</h2>
+  <div class="small dim" id="cdwhat" style="margin-bottom:10px"></div>
+  <div class="stack" style="gap:8px">
+    <input class="field" id="ctitle" type="text" maxlength="48" placeholder="Name it (e.g. Deep Ocean)" autocomplete="off">
+    <input class="field" id="cauthor" type="text" maxlength="32" placeholder="Your DJ name (optional, shown with it)" autocomplete="off">
+    <input class="field" id="cdesc" type="text" maxlength="300" placeholder="A line about it (optional)" autocomplete="off">
+    <div class="small faint" id="cremix" hidden></div>
+    <div class="small dim">The file holds only these words and your colour and layout numbers. Every design is checked by hand before it appears in the gallery.</div>
+    <div class="small faint" id="cout"></div>
+    <div class="row" style="gap:8px;justify-content:flex-end"><button class="btn quiet" id="cdclose">Close</button><button class="btn quiet" id="csubmit" hidden>Send it in ›</button><button class="btn primary" id="cexport">Save share file</button></div>
+  </div>
+</dialog>
 
 <section class="page" id="p-tracks" role="tabpanel">
   <div class="panel lib">
@@ -734,6 +785,7 @@ a { color: var(--blue); }
     <div class="selbar">
       <span class="dim" id="selc">Nothing selected</span><span class="grow"></span>
       <button class="btn sm quiet" id="stemshow">How stems work</button>
+      <button class="btn sm quiet" id="rbmap">Stems in rekordbox</button>
       <button class="btn" id="b3">Add 3-band</button><button class="btn primary" id="bstems">Make stems</button>
     </div>
   </div>
@@ -838,7 +890,7 @@ a { color: var(--blue); }
           <button class="btn sm" id="updpre-pm">Phase meter only</button>
           <button class="btn sm" id="updpre-wave">Waveform colours only</button>
           <button class="btn sm" id="updpre-stock">Back to stock (no mods)</button></div></div>
-      <div class="row"><span class="dim" style="width:150px">Version number</span><input class="field" id="updver" type="text" value="1.16" style="width:86px" spellcheck="false" autocomplete="off"><span class="small dim">The deck only accepts a file numbered higher than the one it already has — UTILITY shows the current one. Going back to stock after a modded flash needs a higher number too: build with nothing ticked and the stock overview colour.</span></div>
+      <div class="row"><span class="dim" style="width:150px">Version number</span><input class="field" id="updver" type="text" value="1.16" style="width:86px" spellcheck="false" autocomplete="off"><span class="small dim">The deck only accepts a file numbered higher than the one it already has — UTILITY shows the current one. Going back to stock after a modded flash needs a higher number too: build with nothing ticked and the stock overview colour.</span><button class="btn sm" data-deckinfo="updver">Check my deck</button></div><div class="small" id="updverhint" style="margin:4px 0 0 150px"></div>
       <div class="row"><span class="dim" style="width:150px">Overview waveform</span><div class="seg" id="updwave"><button data-v="blue">Blue</button><button data-v="rgb" aria-pressed="true">RGB</button><button data-v="3band">3-Band</button></div></div>
       <div class="row"><span class="dim" style="width:150px">Boot logo (optional)</span><input class="field" id="updlogo" type="text" placeholder="Leave empty for the Pioneer DJ logo" spellcheck="false" autocomplete="off"><button class="btn" id="updlogopick">Choose…</button><button class="btn sm" id="updlogoclear">Clear</button></div>
       <div class="small dim" style="margin-left:150px">Any picture: it is fitted into 600 × 100 on black, the size of the stock logo. Only a flashed update shows it; the cable and USB-stick installs start after the logo has gone.</div>
@@ -1005,6 +1057,7 @@ function showTab(t) {
   if (t === 'emu') emuOpen(); else emuClose();
   if (t === 'tracks' && !LIB.loaded) load();
   if (t === 'settings') fillSettings();
+  if (t === 'community') loadCommunity();
 }
 $$('.tabs button, .gear').forEach(b => b.onclick = () => showTab(b.dataset.p));
 $$('.mcard[data-go], #p-mod [data-go], #p-upd [data-go], #p-mods [data-go], #p-home [data-go]').forEach(b => b.onclick = e => { e.preventDefault(); showTab(b.dataset.go); });
@@ -1044,10 +1097,10 @@ async function state() {
   $('#projpanel').hidden = !!s.app;      // shipped app uses its bundled repo
   $('#nothemes').hidden = s.themes_ok; $('#themeerr').textContent = s.themes_err || ''; $('#themeroot').textContent = s.project || '';
   swatches();
-  if (!LOOK.set) { LOOK.view = (s.look && s.look.view) || 'classic'; LOOK.screen = (s.look && s.look.screen) || null;
+  if (!LOOK.set) { LOOK.view = (s.look && s.look.view) || 'classic'; LOOK.screen = (s.look && s.look.screen) || null; LOOK.day = !!(s.look && s.look.day);
                    LOOK.set = true; if (typeof dsShow === 'function') dsShow(); }
   lookGallery(); renderHome();
-  const cm = $('#community'); cm.hidden = !s.community;
+  const cm = $('#community'); cm.hidden = !s.community; $('#tabcomm').hidden = !s.community;
   if (s.community && !CM.loaded) loadCommunity();
   const f = s.lib_formats || {};
   $('#fmtline').textContent = f.flac == null ? 'no stick chosen' :
@@ -1292,6 +1345,26 @@ function modSel() {               /* the Mods page choices (cable + stick file) 
   return {mode: wave, pads, themes, liveks, touchfx, stems, phase, flac, opus, tfilter, fps30, label: parts.join(' · ')};
 }
 $('#mlookgo').onclick = () => showTab('builder');
+$('#rbmap').onclick = async () => {
+  const steps = 'If your decks are plugged into a laptop running rekordbox, rekordbox can split the stems itself and your XDJ-700s work as its controllers. No stems files and no mods needed for this. ' +
+    'The BEAT LOOP pads become: 1/2 VOCAL, 1 INST, 2 BASS, 4 DRUMS. TAG TRACK loads a track. ' +
+    'Steps: 1. On the second deck, hold MENU (UTILITY) and set MIDI CHANNEL to 2. 2. Connect each deck to the laptop by USB. ' +
+    '3. On each deck: BROWSE, LINK, CONTROL MODE, USB MIDI. 4. In rekordbox (PERFORMANCE mode), open MIDI, pick XDJ-700, choose IMPORT and load the file Studio saves to your Downloads folder. ' +
+    'rekordbox needs a Core plan or higher for this, and the sound comes from the laptop, not the stick.';
+  if (!await ask('Stems in rekordbox', steps, 'Save the mapping file')) return;
+  const r = await api('/api/rekordbox/map', {});
+  if (r && r.path) toast('Saved to Downloads: ' + r.path.split(/[\\/]/).pop()); else toast((r && r.error) || 'Could not save the file');
+};
+document.querySelectorAll('[data-deckinfo]').forEach(btn => btn.onclick = async () => {
+  const f = btn.dataset.deckinfo, hint = $('#' + f + 'hint');
+  btn.disabled = true; hint.textContent = 'Reading the deck (nothing is written)…';
+  const i = await api('/api/deck/info', {});
+  btn.disabled = false;
+  if (!i || i.error) { hint.textContent = (i && i.error) || 'Could not read the deck.'; return; }
+  const rd = {none: 'no stick reader yet', stick: 'stick reader installed', 'stick+link': 'stick reader installed (also over LINK)'}[i.reader];
+  hint.textContent = `Your deck: firmware ${i.version}, ${rd}${i.live ? ', mods running now' : ''}. Number set to ${i.next}.`;
+  if (i.next && i.next !== '?') $('#' + f).value = i.next;
+});
 $('#stemshow').onclick = () => ask('How stems work', 'Your computer splits the track into vocals, drums, bass and the rest. The stems version takes the place of the track on your stick: same name, same cues, same spot in ARTIST and TRACK. The original is kept beside it, ending in .pre-stems. MP3, M4A and FLAC become WAV or AIFF. On the deck, play the track and open PERFORM, STEMS.', 'Got it');
 function mlook() { const v = LOOK.view; $('#mlook').textContent = lookName(v)[0]; const u = lookPic(v); if (u && $('#mlookpic').dataset.u !== u) { $('#mlookpic').dataset.u = u; $('#mlookpic').src = u; } }
 function stickInit() {
@@ -1415,7 +1488,7 @@ function preview() {
     const p = MOD.theme === 'stock' ? {hue: 'stock'} : spec(), t = CUR && track(CUR);
     if (LOOK.view === 'custom') {
       if (!LOOK.screen) return;
-      previewImg('/api/screenpreview?' + new URLSearchParams({spec: JSON.stringify(LOOK.screen), track: CUR || '', screen: pscreen}));
+      previewImg('/api/screenpreview?' + new URLSearchParams({spec: JSON.stringify(LOOK.screen), track: CUR || '', screen: pscreen, day: LOOK.day ? 1 : 0}));
       $('#ptrack').textContent = pscreen !== 'main' ? 'Made for you from your colours and font. Design the Player screen; this one follows.' : t ? t.title : 'Example track. Pick one in Tracks to see yours.';
       return;
     }
@@ -1933,7 +2006,7 @@ upCheck(false); setInterval(() => upCheck(false), 3600 * 1000);
 const lookName = v => v === 'custom' ? ['Your own', 'Made by you'] : (ST.looks || {})[v] || [nice(v), ''];
 const lookPic = (v, scr) => v === 'classic' ? '/api/preview?hue=stock&style=rgb&screen=main'
   : v === 'custom' ? (LOOK.screen ? '/api/screenpreview?' + new URLSearchParams({spec: JSON.stringify(LOOK.screen)}) : '')
-  : `/api/lookimg?view=${v}` + (scr && scr !== 'main' ? '&screen=' + scr : '');
+  : `/api/lookimg?view=${v}` + (scr && scr !== 'main' ? '&screen=' + scr : '') + (LOOK.day && scr ? '&day=1' : '');
 function lookGallery() {
   const ids = [...(ST.look_order || ['classic']), 'custom'], key = ids.join() + !!LOOK.screen;
   if ($('#looks').dataset.k !== key) {
@@ -1955,12 +2028,17 @@ function lookSeg() {
   const c = LOOK.view === 'classic';
   $('#lname').textContent = lookName(LOOK.view)[0]; $('#ldesc').textContent = lookName(LOOK.view)[1];
   $('#lbeta').hidden = c; $('#wavesec').hidden = !c; $('#colnote').hidden = c;
+  $('#dayrow').hidden = c; $('#daymode').checked = !!LOOK.day;
   $('#colh').textContent = c ? 'Colour' : 'Colour of the other screens';
   $('#pmenus').hidden = c;                          // (Classic keeps the deck's own pages)
   if (c && pscreen === 'menus') { pscreen = 'main'; segSet('pscreen', pscreen); }
   $('#sendnote').textContent = c ? 'Takes a new look off the deck again: its own screen comes back.'
     : 'Over the USB cable, about 3 minutes. Gone again when you switch the deck off.';
 }
+$('#daymode').onchange = async () => {
+  LOOK.day = $('#daymode').checked; preview(); markDirty();
+  await api('/api/look', LOOK.view === 'custom' && LOOK.screen ? {view: 'custom', screen: LOOK.screen, day: LOOK.day} : {view: LOOK.view, day: LOOK.day});
+};
 $('#looksend').onclick = async () => {
   if (!ST.deck) return toast('Connect the deck with a USB cable first (the square port on its back).', true);
   if (LOOK.view === 'custom' && DS.big) return toast(DS.big, true);
@@ -2279,59 +2357,162 @@ async function dsInit() {
 $('#dback').onclick = () => { $('#lookpick').hidden = false; $('#designer').hidden = true; };
 function dsShow() { $('#designer').hidden = LOOK.view !== 'custom'; $('#lookpick').hidden = LOOK.view === 'custom'; if (LOOK.view === 'custom') dsInit().then(() => { preview(); dOver(); }); else dOver(); }
 
-/* ---- Community (not released: the server only answers when switched on) */
-
+/* ---- Community (2.1): a gallery of shared looks, colours and own screen designs.
+ * Shares are small JSON files checked by studio/community.py; pictures are
+ * drawn here from the numbers (never downloaded). */
+const WAVEN = {blue: 'Blue', rgb: 'RGB', '3band': '3-band'};
+function cmLabel(s) {
+  const k = s.kind === 'view' ? lookName(s.view.base)[0] + ' look'
+    : s.kind === 'theme' ? 'Colours' + (s.theme.wave ? ' · ' + WAVEN[s.theme.wave] + ' waveform' : '')
+    : 'Own screen design';
+  return k + (s.day ? ' · day mode' : '');
+}
+CM.filter = {kind: 'all', q: '', day: false};
 async function loadCommunity(force) {
-  CM.loaded = true;
-  const box = $('#clist');
+  if (CM.busy) return;
+  CM.busy = true;
   let r;
   try { r = await (await fetch('/api/community' + (force ? '?force=1' : ''))).json(); }
   catch (_) { r = {error: 'Studio is not responding.'}; }
-  if (r.error) { box.innerHTML = ''; const d = document.createElement('div'); d.className = 'small faint'; d.textContent = 'Community not reachable: ' + r.error; box.append(d); return; }
-  CM.items = r.items || [];
-  box.innerHTML = '';
-  if (!CM.items.length) { const d = document.createElement('div'); d.className = 'small faint'; d.textContent = 'Nothing shared yet.'; box.append(d); }
-  for (const it of CM.items) {
-    const s = it.share, row = document.createElement('div');
-    row.className = 'citem';
-    const img = document.createElement('img'); img.alt = ''; img.loading = 'lazy';
-    img.src = '/api/community/preview?id=' + encodeURIComponent(it.id);
-    const g = document.createElement('div'); g.className = 'grow';
-    const b = document.createElement('b'); b.textContent = s.title;
-    const sp = document.createElement('span');
-    sp.textContent = (s.kind === 'screen' ? 'Own screen design' : s.kind === 'view' ? ({'3000': 'CDJ-3000', '1500x': 'CDJ-1500X', classic: 'Classic'}[s.view.base] + ' screen') : 'Colours') + (s.author ? ' · by ' + s.author : '');
-    g.append(b, sp);
-    if (s.description) { const dd = document.createElement('span'); dd.style.display = 'block'; dd.textContent = s.description; g.append(dd); }
-    const use = document.createElement('button'); use.className = 'btn sm'; use.textContent = 'Use';
-    use.onclick = async () => {
-      const res = await api('/api/community/install', {id: it.id}); if (!res) return;
-      if (s.kind === 'view') { LOOK.view = s.view.base; lookSeg(); dsShow(); }
-      if (s.kind === 'screen') { LOOK.view = 'custom'; LOOK.screen = s.screen; lookSeg();
-                                 if (DS.meta) { dsLoad(s.screen); dsDraw(); } dsShow(); preview(); toast(`Using “${s.title}”`); return; }
-      watch(); toast(`Using “${s.title}”…`);
-      setTimeout(async () => { await state(); if (res.theme) { MOD.theme = res.theme; swatches(); } preview(); }, 2500);
-    };
-    row.append(img, g, use); box.append(row);
-  }
-  if ((r.skipped || []).length) { const d = document.createElement('div'); d.className = 'small faint'; d.textContent = `${r.skipped.length} shared file(s) could not be used.`; box.append(d); }
+  CM.busy = false; CM.loaded = true;
+  if (r.error) { $('#cgrid').innerHTML = ''; $('#cnote').textContent = 'Community not available: ' + r.error; $('#hcomm').hidden = true; return; }
+  CM.items = r.items || []; CM.week = r.week || null;
+  let note = r.offline ? 'Can’t reach the online gallery right now: showing the designs that come with the app.' : '';
+  if ((r.skipped || []).length) note += ` ${r.skipped.length} shared file(s) could not be used.`;
+  $('#cnote').textContent = note.trim();
+  cmRender(); cmHome();
 }
+const cmPic = it => '/api/community/preview?id=' + encodeURIComponent(it.id);
+function cmMatch(it) {
+  const s = it.share, f = CM.filter;
+  if (f.kind !== 'all' && s.kind !== f.kind) return false;
+  if (f.day && !s.day) return false;
+  if (!f.q) return true;
+  const hay = [s.title, s.author, s.description, cmLabel(s), s.remix_of ? s.remix_of.title : ''].join(' ').toLowerCase();
+  return f.q.toLowerCase().split(/\s+/).every(w => hay.includes(w));
+}
+function cmButtons(it) {
+  const s = it.share, b = [`<button class="btn sm primary" data-cact="use">Use</button>`,
+                           `<button class="btn sm" data-cact="try">Try in emulator</button>`];
+  if (s.kind !== 'view') b.push(`<button class="btn sm quiet" data-cact="remix">Remix</button>`);
+  return b.join('');
+}
+function cmMeta(s) {
+  return esc(cmLabel(s)) + (s.author ? ' · by ' + esc(s.author) : '') +
+    (s.remix_of ? `<br>Remix of “${esc(s.remix_of.title)}”${s.remix_of.author ? ' by ' + esc(s.remix_of.author) : ''}` : '');
+}
+function cmWire(box, it) {
+  box.querySelectorAll('[data-cact]').forEach(b => b.onclick = () => cmAct(it, b.dataset.cact));
+  const im = box.querySelector('img'); if (im) im.onerror = () => { im.style.visibility = 'hidden'; };
+}
+function cmRender() {
+  const wk = CM.items.find(i => i.id === CM.week);
+  const w = $('#cweek');
+  w.hidden = !wk || CM.filter.kind !== 'all' || !!CM.filter.q || CM.filter.day;
+  if (wk && !w.hidden) {
+    w.innerHTML = `<img alt="" src="${esc(cmPic(wk))}"><div class="stack" style="gap:6px"><div class="eyebrow">Pick of the week</div>
+      <h2 style="margin:0">${esc(wk.share.title)}</h2><div class="small dim">${cmMeta(wk.share)}</div>
+      ${wk.share.description ? `<div class="small">${esc(wk.share.description)}</div>` : ''}<div class="row" style="gap:6px;flex-wrap:wrap;margin-top:6px">${cmButtons(wk)}</div></div>`;
+    cmWire(w, wk);
+  }
+  const g = $('#cgrid'); g.innerHTML = '';
+  const list = CM.items.filter(cmMatch).filter(i => w.hidden || i.id !== CM.week);
+  if (!list.length) { g.innerHTML = `<div class="small faint">${CM.items.length ? 'Nothing matches.' : 'Nothing shared yet.'}</div>`; return; }
+  for (const it of list) {
+    const s = it.share, c = document.createElement('div');
+    c.className = 'ccard';
+    c.innerHTML = `<img alt="" loading="lazy" src="${esc(cmPic(it))}"><div class="cb">
+      <div>${it.pick ? '<span class="ctag pick">Pick</span>' : ''}${it.starter ? '<span class="ctag">Comes with the app</span>' : ''}</div>
+      <b>${esc(s.title)}</b><div class="meta">${cmMeta(s)}</div>
+      ${s.description ? `<div class="desc">${esc(s.description)}</div>` : ''}<div class="acts">${cmButtons(it)}</div></div>`;
+    cmWire(c, it); g.append(c);
+  }
+}
+function cmHome() {
+  const top = [...CM.items].sort((a, b) => (b.id === CM.week) - (a.id === CM.week)).slice(0, 3);
+  $('#hcomm').hidden = !top.length;
+  $('#hcgrid').innerHTML = top.map(it => `<button data-cid="${esc(it.id)}"><img alt="" loading="lazy" src="${esc(cmPic(it))}"><span>${esc(it.share.title)}</span></button>`).join('');
+  $$('#hcgrid [data-cid]').forEach(b => b.onclick = () => showTab('community'));
+  $$('#hcomm [data-go]').forEach(b => b.onclick = () => showTab(b.dataset.go));
+}
+async function cmUse(it) {
+  const s = it.share, res = await api('/api/community/install', {id: it.id});
+  if (!res) return false;
+  if (s.kind === 'view') { LOOK.view = s.view.base; LOOK.day = !!s.day; }
+  if (s.kind === 'screen') { LOOK.view = 'custom'; LOOK.screen = s.screen; LOOK.day = !!s.day; if (DS.meta) { dsLoad(s.screen); dsDraw(); } }
+  if (res.wave) { MOD.wave = res.wave; if (typeof segSet === 'function') segSet('wstyle', res.wave); }
+  lookSeg(); dsShow();
+  if (res.job) {                                         // a colour theme is being saved
+    watch();
+    await new Promise(r => setTimeout(r, 2500));
+    await state();
+    if (res.theme) { MOD.theme = res.theme; swatches(); }
+  }
+  preview(); markDirty();
+  return true;
+}
+async function cmAct(it, a) {
+  const s = it.share;
+  if (!await cmUse(it)) return;
+  if (a === 'use') { toast(`Using “${s.title}”. Put it on the deck from Install.`); return; }
+  if (a === 'try') { if (await applyMods()) showTab('emu'); return; }
+  CM.remix = {title: s.title, author: s.author || ''};    // credit travels with the next share
+  showTab('builder');
+  toast(s.kind === 'screen' ? `Remixing “${s.title}”: change anything, then Share your look.` : `“${s.title}” colours loaded: fine-tune them, then share.`);
+}
+$$('#ckind button').forEach(b => b.onclick = () => { CM.filter.kind = b.dataset.v; $$('#ckind button').forEach(x => x.setAttribute('aria-pressed', x === b)); cmRender(); });
+$('#csearch').oninput = () => { CM.filter.q = $('#csearch').value.trim(); cmRender(); };
+$('#cdayonly').onchange = () => { CM.filter.day = $('#cdayonly').checked; cmRender(); };
+$('#crefresh').onclick = () => { CM.loaded = false; loadCommunity(true); };
+
+/* sharing: a small file made from what is on the Look page right now */
 function shareSlug(t) { return t.toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 32) || 'my-look'; }
+function shareDraft() {
+  const th = MOD.theme === 'stock' ? null : {...spec()};
+  if (th) { if (MOD.lit) th.lit = MOD.lit; if (['blue', 'rgb', '3band'].includes(MOD.wave)) th.wave = MOD.wave; }
+  if (LOOK.view === 'custom') {
+    if (!LOOK.screen) return {why: 'Design your own screen first (Look > Make your own).'};
+    return {kind: 'screen', screen: LOOK.screen, day: !!LOOK.day, what: 'Your own screen design' + (LOOK.day ? ' in day mode' : '') + '.'};
+  }
+  if (LOOK.view !== 'classic') {
+    if (!th && !LOOK.day) return {why: `“${lookName(LOOK.view)[0]}” already comes with the app. Add your own colours or day mode, or design your own screen, then share.`};
+    return {kind: 'view', view: {base: LOOK.view, waveform: 'left', theme: th}, day: !!LOOK.day,
+            what: `The ${lookName(LOOK.view)[0]} look` + (th ? ' with your colours' : '') + (LOOK.day ? ' in day mode' : '') + '.'};
+  }
+  if (!th) return {why: 'Pick a colour or a screen style to share.'};
+  return {kind: 'theme', theme: th, what: 'Your colours' + (th.wave ? ` and the ${WAVEN[th.wave]} waveform` : '') + '.'};
+}
+function openShare() {
+  const d = shareDraft();
+  if (d.why) return toast(d.why, true);
+  $('#cdwhat').textContent = 'Shares: ' + d.what;
+  $('#cremix').hidden = !CM.remix;
+  if (CM.remix) $('#cremix').textContent = `Credit kept: remix of “${CM.remix.title}”${CM.remix.author ? ' by ' + CM.remix.author : ''}.`;
+  $('#cout').textContent = ''; $('#csubmit').hidden = true;
+  $('#cdlg').showModal();
+}
+$('#cshareb').onclick = openShare;
+$('#lkshare').onclick = openShare;
+$('#lkcomm').onclick = () => showTab('community');
+$('#cdclose').onclick = () => $('#cdlg').close();
 $('#cexport').onclick = async () => {
   const title = $('#ctitle').value.trim();
   if (!title) return toast('Give your look a name first.', true);
-  const th = MOD.theme === 'stock' ? null : {...spec()};
-  if (th) { if (MOD.lit) th.lit = MOD.lit; if (['blue', 'rgb', '3band'].includes(MOD.wave)) th.wave = MOD.wave; }
-  const share = {format: 'xdj-share', version: 1, name: shareSlug(title), title,
+  const d = shareDraft();
+  if (d.why) return toast(d.why, true);
+  const share = {format: 'xdj-share', version: 1, name: shareSlug(title), title, kind: d.kind,
                  author: $('#cauthor').value.trim(), description: $('#cdesc').value.trim()};
-  if (LOOK.view === 'custom') { share.kind = 'screen'; share.screen = {...LOOK.screen, name: shareSlug(title)}; }
-  else if (!['classic', '1500x', '3000'].includes(LOOK.view)) return toast('This look is already in the app. Share one you made yourself.', true);
-  else if (LOOK.view !== 'classic') { share.kind = 'view'; share.view = {base: LOOK.view, waveform: 'left', theme: th}; }
-  else { if (!th) return toast('Pick a colour or a screen style to share.', true); share.kind = 'theme'; share.theme = th; }
+  if (d.kind === 'screen') share.screen = {...d.screen, name: shareSlug(title)};
+  if (d.kind === 'view') share.view = d.view;
+  if (d.kind === 'theme') share.theme = d.theme;
+  if (d.day) share.day = true;
+  if (CM.remix) share.remix_of = CM.remix;
   const r = await api('/api/community/export', {share}); if (!r) return;
-  $('#cout').textContent = 'Saved: ' + r.path;
+  CM.last = share;
+  $('#cout').textContent = 'Saved a copy: ' + r.path + '. Now press Send it in: GitHub opens with your design filled in, you just press Create.';
   $('#csubmit').hidden = false;
 };
-$('#csubmit').onclick = () => api('/api/community/submit', {});
+$('#csubmit').onclick = () => api('/api/community/submit', {share: CM.last});
 // http://.../#builder opens that page
 if (/^#[a-z]+$/.test(location.hash) && $('#p-' + location.hash.slice(1))) setTimeout(() => showTab(location.hash.slice(1)), 600);
 </script>

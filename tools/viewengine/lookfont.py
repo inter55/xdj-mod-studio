@@ -45,6 +45,8 @@ def glyph(f, ch):
 
 def build(view):
     import listview
+    import compile as C
+    view = C.day_of(view)[0]                            # day mode: same letters
     st = listview.skin(view)[0]
     if view == "retro":
         from viewstyles import DotFont

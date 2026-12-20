@@ -1,0 +1,15 @@
+{
+ "format": "xdj-share",
+ "version": 1,
+ "kind": "view",
+ "name": "studio-day",
+ "title": "Studio, by day",
+ "author": "XDJ Mod Studio",
+ "description": "The calm Studio tiles, light. Good for daytime sets.",
+ "day": true,
+ "view": {
+  "base": "studio",
+  "waveform": "left",
+  "theme": null
+ }
+}

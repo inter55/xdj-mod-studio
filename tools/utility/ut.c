@@ -238,6 +238,7 @@ static look_t lk[MAXL];
 static u16 lkn[MAXL + 2][17];
 static const u16 *lkv[MAXL + 3], *lkm[MAXL + 3];
 static u32 lk_n, lk_try, lk_msgt, lk_want, lk_err;
+static u32 lp_busy;                     /* LINKED DECKS: a look is being read a piece at a time */
 static const u16 *lk_msg;
 u32 ut_lst[4];                          /* diagnostics: reads, switches, last error, r15 */
 static const u16 S_CLASSIC[] = u"CLASSIC", S_STOP[] = u"PAUSE TRACK FIRST",
@@ -304,29 +305,30 @@ static void lk_index(void)                  /* on the private stack */
     }
     ((int (*)(void *, void *))0x08DDF992u)(h, 0);
 }
+static void lk_commit(const u32 *z, u32 n, u32 sum)    /* PACKED holds n bytes: check, then tell the engine */
+{
+    u32 i;
+    lk_err = 3;
+    if ((lk_sum((const u8 *)z, 96u) ^ lk_sum((const u8 *)PACKED, n)) != sum) return;
+    lk_err = 4;
+    for (i = 0; i < 4; i++)                 /* only into the engine's own places */
+        if (z[6 * i] < PACKED || z[6 * i + 1] > n || z[6 * i] + z[6 * i + 1] > PACKED + n
+            || z[6 * i + 2] < VE_HEAD + 0xD000u || z[6 * i + 2] + z[6 * i + 3] > 0x09B60000u
+            || z[6 * i + 4] > z[6 * i + 3]) return;
+    for (i = 0; i < 24; i++) if (i % 6) VE_LZ[i] = z[i];
+    for (i = 0; i < 4; i++) VE_LZ[18 - 6 * i] = z[18 - 6 * i];
+    lk_err = 0;
+}
 static void lk_load(void)                   /* on the private stack; the engine is off */
 {
     look_t *e = &lk[lk_want];
-    u32 z[24], n = e->len - 96u, i;
+    u32 z[24], n = e->len - 96u;
     void *h = lk_open();
     lk_err = 1;
     if (!h) return;
     lk_err = 2;
-    if (lk_seek(h, e->at) == 0 && lk_read(h, (u32)z, 96u) && lk_read(h, PACKED, n)) {
-        lk_err = 3;
-        if ((lk_sum((const u8 *)z, 96u) ^ lk_sum((const u8 *)PACKED, n)) == e->sum) {
-            lk_err = 4;
-            for (i = 0; i < 4; i++)         /* only into the engine's own places */
-                if (z[6 * i] < PACKED || z[6 * i + 1] > n || z[6 * i] + z[6 * i + 1] > PACKED + n
-                    || z[6 * i + 2] < VE_HEAD + 0xD000u || z[6 * i + 2] + z[6 * i + 3] > 0x09B60000u
-                    || z[6 * i + 4] > z[6 * i + 3]) break;
-            if (i == 4) {
-                for (i = 0; i < 24; i++) if (i % 6) VE_LZ[i] = z[i];
-                for (i = 0; i < 4; i++) VE_LZ[18 - 6 * i] = z[18 - 6 * i];
-                lk_err = 0;
-            }
-        }
-    }
+    if (lk_seek(h, e->at) == 0 && lk_read(h, (u32)z, 96u) && lk_read(h, PACKED, n))
+        lk_commit(z, n, e->sum);
     ((int (*)(void *, void *))0x08DDF992u)(h, 0);
 }
 extern void look_call(void (*fn)(void), u32 top);
@@ -373,7 +375,7 @@ static int look_say(const u16 *s) { lk_msg = s; lk_msgt = SYSMS; return 1; }
 static int look_set(u32 *r, u32 v)
 {
     u32 was;
-    if (!VE_IN || (VE_ON & 2u)) return 0;
+    if (!VE_IN || (VE_ON & 2u) || lp_busy) return 0;
     if (v == 0) { VE_ON = 0; return 1; }
     if (v > lk_n || same(lk[v - 1].name, ut_look)) { VE_ON = 1; return 1; }   /* still in memory */
     if (moving()) return look_say(S_STOP);
@@ -573,7 +575,10 @@ int ut_commit(u32 *r)
 #define OWN_PL     0x0A8BE5E8u
 u32 ls_prev = 0x08DB5E6Au;              /* the deck's function behind our pool */
 u32 ut_ls[4];                           /* diagnostics: seq, settings, taken over, wanted look */
+u32 ut_lsup;                            /* ticks seen (tests: is the screen task still running?) */
 static u32 ls_last, ls_seq, ls_up, ls_wlook, ls_wt, ls_tries, ls_was, ls_took;
+static void *lp_h;
+static u32 lp_z[24], lp_off, lp_was;
 
 static u32 look_id(const char *s)       /* 1..254 */
 {
@@ -609,22 +614,66 @@ static void ls_take(u32 v)              /* everything but the look */
 }
 static void ls_look(void)               /* the other deck's look, once no track runs */
 {
-    u32 r[13], i;
-    if (SYSMS - ls_wt < 1000u || (VE_ON & 2u)) return;
+    u32 i;
+    if ((int)(SYSMS - ls_wt) < 1000 || (VE_ON & 2u)) return;
     ls_wt = SYSMS;
     if (ls_wlook == 1) { VE_ON = 0; ls_wlook = 0; return; }
     if (ut_look[0] && look_id(ut_look) + 1u == ls_wlook) { VE_ON = 1; ls_wlook = 0; return; }
     if (moving()) return;
     if (!lk_n) look_call(lk_index, LSTACK);
     for (i = 0; i < lk_n; i++) if (look_id(lk[i].name) + 1u == ls_wlook) break;
-    if (i < lk_n) look_set(r, i + 1);
+    if (i < lk_n) {
+        if (same(lk[i].name, ut_look)) { VE_ON = 1; ls_wlook = 0; return; }   /* still in memory */
+        /* 2.1.1: the file can come over LINK in 2 KB pieces -- reading it all
+         * here stopped this deck's screen for many seconds (looked frozen).
+         * ls_tick now reads one piece a pass (ls_piece). */
+        lk_want = i; lp_was = VE_ON; VE_ON = 0;
+        nap();                              /* a screen being drawn right now is finished */
+        lp_h = 0; lp_busy = 1;
+        return;
+    }
     if (++ls_tries >= 5u) { ls_wlook = 0; ls_last = ls_now(); }       /* not on the stick: keep ours */
+    else ls_wt = SYSMS + 4000u;
+}
+static void ls_piece(void)              /* on the private stack: one piece of the look file */
+{
+    look_t *e = &lk[lk_want];
+    u32 n = e->len - 96u, k;
+    if (!lp_h) {
+        lp_h = lk_open(); lp_off = 0; lk_err = 1;
+        if (!lp_h) goto fail;
+        lk_err = 2;
+        if (lk_seek(lp_h, e->at) != 0 || !lk_read(lp_h, (u32)lp_z, 96u)) goto fail;
+        return;
+    }
+    k = n - lp_off;
+    if (k > (lk_net ? 8192u : 32768u)) k = lk_net ? 8192u : 32768u;
+    if (!lk_read(lp_h, PACKED + lp_off, k)) goto fail;
+    lp_off += k;
+    if (lp_off < n) return;
+    ((int (*)(void *, void *))0x08DDF992u)(lp_h, 0);
+    lp_h = 0; lp_busy = 0;
+    lk_commit(lp_z, n, e->sum);
+    ut_lst[2] = lk_err;
+    if (lk_err) { VE_ON = lp_was; lk_n = 0; lk_try = 0; ls_wlook = 0; return; }
+    for (int i = 0; i < 16; i++) ut_look[i] = e->name[i];
+    VE_ON = 2u | VE_BAD << 2;               /* the engine goes on once all is unpacked */
+    ut_lst[1]++; ls_wlook = 0;
+    return;
+fail:
+    ut_lst[2] = lk_err;
+    if (lp_h) ((int (*)(void *, void *))0x08DDF992u)(lp_h, 0);
+    lp_h = 0; lp_busy = 0;
+    VE_ON = lp_was; lk_n = 0; lk_try = 0;   /* the old look is whole: nothing was unpacked */
+    if (++ls_tries >= 5u) { ls_wlook = 0; ls_last = ls_now(); }
     else ls_wt = SYSMS + 4000u;
 }
 void ls_tick(void)
 {
     static const char NM[8] = "XDJ-700";
     u32 me = R32(OWN_PL), cur, p, best = 0, i, others = 0;
+    ut_lsup++;
+    if (lp_busy) { look_call(ls_piece, LSTACK); return; }
     if (++ls_up & 3u) return;
     if (ls_up <= 60u || (VE_IN && (VE_ON & 2u) && !ls_wlook)) { ls_last = ls_now(); return; }     /* just loaded: that is no change */
     if (me < 1u || me > 4u) return;

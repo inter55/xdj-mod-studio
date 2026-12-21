@@ -105,7 +105,10 @@ static void tap_known(mtap *m, u32 v, u32 ms, u32 p, int late)
     for (u32 i = 0; i < (u32)n && i < m->hn; i++) if (m->h[i] < lo) lo = m->h[i];
     m->slew = (int)(m->b + (u32)lo - m->a) - (late ? 22 : 8);
 }
-static void tap_one(mtap *m, u32 v, u32 ms)
+#ifndef MTAP_FN
+#define MTAP_FN                 /* the view engine compiles these for size */
+#endif
+MTAP_FN static void tap_one(mtap *m, u32 v, u32 ms)
 {
     if (v < 1 || v > 4) return;                  /* mid-write / not live */
     if (!m->prev) {                              /* first sighting */
@@ -159,7 +162,7 @@ static int fresh(const mtap *m, u32 ms)
 }
 
 u32 pm_mflip;                    /* times the followed player changed (diag) */
-static void tap_master(u32 ms)
+MTAP_FN static void tap_master(u32 ms)
 {
     u32 me = R32(UNCACHED(LINK_ME)), best = 0, score = 0, master = 0;
     for (u32 p = 1; p <= 4; p++) {

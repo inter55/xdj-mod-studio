@@ -29,7 +29,9 @@ typedef unsigned int u32;
 #define POSMS  0x0C0E6D20u      /* play position, ms */
 #define LEN150 0x0BA3C050u      /* track length, 1/150 s */
 #define BPM100 0x09D24692u      /* track BPM x100 */
-#define TEMPO  0x0B6C4088u      /* s16 tempo, 0.01 % (deck-probed 2026-12-08; 0x0B6C3ED0 never moved) */
+#define TEMPO  0x0B6C4088u      /* s16 tempo, 0.01 % = the fader (deck-probed 2026-12-08) */
+#define TEMPOS 0x0B6C3ED0u      /* s16 tempo while SYNC is on (the fader is then ignored) */
+#define SYNCW  0x0B6C4010u      /* != 0 = SYNC (LINK status builder 0x08DA029C, display 0x08D4E0B0) (2.1.1) */
 #define BEATN  0x0C0E6D2Cu      /* beat counter */
 #define BEATB  0x0C0E6D3Cu      /* beat in bar 1..4 */
 #define TITLE  0x09D283E0u      /* UTF-16 */
@@ -736,7 +738,9 @@ COLD static int pv_text(int i, char *o)
 COLD static int text_of(int src, const now_t *n, char *o)
 {
     int bpm = R16(UNCACHED(BPM100));
-    int tp = (s16)R16(UNCACHED(TEMPO));
+    u32 ta = TEMPO;                             /* SYNC: what the deck's own display shows (FUN at 0x08D4E0B0) */
+    if (R32(UNCACHED(SYNCW))) ta = R32(UNCACHED(0x09D2470Cu)) == 1 ? 0x0B6C400Eu : TEMPOS;
+    int tp = (s16)R16(UNCACHED(ta));
     switch (src) {
     case 1: { int k = tag_line(0, o, 64); return k || n->len_ms ? k : cpy(o, "Not Loaded."); }
     case 2: return tag_line(1, o, 64);
@@ -2596,7 +2600,7 @@ static void draw_text(const field_t *f, const now_t *n);
 static u32 field_key(const field_t *f, const now_t *n);
 /* the crosshair on the XY pad: only its own lines are drawn and erased */
 static int fxc[NSLOT][3];                   /* x, y, colour drawn (0 = none) */
-static void cross(const it_t *t, int cx, int cy, u16 c, u16 dot)
+COLD static void cross(const it_t *t, int cx, int cy, u16 c, u16 dot)
 {
     int x0 = t->x + 2, y0 = t->y + 2, x1 = t->x + t->w - 1, y1 = t->y + t->h - 1;
     fill_rect(x0, cy, x1, cy + 1, c);
@@ -3086,7 +3090,7 @@ void ve_flush(u32 dev, u32 req)
 /* hit-tester hook (pool 0x08D5278C): the menu icon opens / closes the row;
  * a tap outside an open row closes it (swallowed); a tap on a row button
  * goes to the deck and the row closes after the finger lifts. 1 = consumed */
-int ve_touch_c(int down, int x, int y, u32 keys)
+COLD int ve_touch_c(int down, int x, int y, u32 keys)
 {
     pv_keys = (keys & 0x1FFFFFFFu) >= 0x08000000u ? keys : 0x0B6C7A28u;
     int fresh;

@@ -1,3 +1,23 @@
+# XDJ Mod Studio v2.1.1
+
+Fixes for the first 2.1 reports. Thank you for writing in.
+
+## Fixed
+
+- **The second deck froze for a while when a look was changed on the first**
+  (LINKED DECKS). The linked deck read the whole LOOKS.BIN over the LINK cable
+  in one go and its screen stopped until all of it had arrived. It now reads
+  it a piece at a time between screens; the deck keeps running and switches
+  over when the look is complete.
+- **SYNC in the looks.** With SYNC on, the looks showed the tempo fader instead
+  of the synced tempo: the BPM did not follow the master and moving the fader
+  changed the numbers while the deck said "cannot change tempo". The looks now
+  show the same tempo and BPM as the deck's own screen.
+- **CDJ-3000 phase meter was stretched.** Its beat ruler drew one beat every
+  48 pixels; it now uses the spacing of the deck's own meter (about 28), so
+  you see more beats and the bars read like before. UTILITY > PHASE METER >
+  TYPE 2 still gives the four-box meter instead.
+
 # XDJ Mod Studio v2.1
 
 Day mode, a community gallery, linked decks that share their mods, and fixes

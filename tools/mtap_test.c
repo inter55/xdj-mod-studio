@@ -47,7 +47,7 @@ int main(void)
                 if (k == TEMPO) R32(UNCACHED(rec + 0x8C)) = (u32)(0x100000 * tempo);
                 st += 200 + (rnd() - .5) * 10;
             }
-            if (master) R8(UNCACHED(MST_BAR2)) = (u8)((int)ph % 4 + 1);
+            if (master) R8(UNCACHED(BEAT_OF(2))) = (u8)((int)ph % 4 + 1);
             if (t < scr) continue;
             scr += 33 + rnd() * 17;
             u32 ms = (u32)t + 100000;

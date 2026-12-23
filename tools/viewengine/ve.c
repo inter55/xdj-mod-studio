@@ -1150,6 +1150,7 @@ COLD static void draw_field(const field_t *f, const now_t *n)   /* (the pixels: 
     } else if (f->kind == 4 && boxes()) {       /* TYPE 2: four boxes, like the deck's own meter */
         int b = box_beat(f, n), w = (f->bx1 - f->bx0 - 18) / 4;
         bg_rect(f->bx0, f->by0, f->bx1, f->by1);
+        if (f->nseg && !b) return;              /* this deck is the master: no upper row */
         for (int i = 0; i < 4; i++) {
             int x = f->bx0 + i * (w + 6);
             u16 c = f->seg[0].col;
@@ -1158,6 +1159,7 @@ COLD static void draw_field(const field_t *f, const now_t *n)   /* (the pixels: 
         }
     } else if (f->kind == 4) {                  /* live beat ruler (nseg: the linked deck's): ticks scroll past the playhead */
         bg_rect(f->bx0, f->by0, f->bx1, f->by1);
+        if (f->nseg && !mt[m_sel].p) return;    /* this deck is the master: no upper row */
         fill_rect(f->bx0, f->y, f->bx1, f->y + 2, f->seg[0].col);
         int sp = f->seg[1].wcol, i = 0, x0, own = !f->nseg;
         u32 cnt = R32(UNCACHED(BEATCNT));

@@ -1,7 +1,7 @@
 # Unreleased
 
-Checked with simulated tracks and a simulated linked deck, not on a real deck
-yet.
+Used on three real decks up to the settings memory; the last four fixes below
+marked (*) only with the 1.15 firmware in the emulator and simulated decks.
 
 ## New
 
@@ -34,8 +34,18 @@ yet.
   LENGTH and HOT CUE GATE right above it.
 - In the Minimal look's menu, SYNC and MASTER are now the last two.
 
+- **MODS OFF is all stock (*).** The theme goes too, and UTILITY shows only the
+  MODS row. MODS ON brings back every row, the theme and all settings.
+
 ## Fixed
 
+- **Phase meter with three or more decks (*).** TYPE 1 and the looks' upper row
+  took the master's beat from player 2 whoever was master. It now follows the
+  deck that is master, on the beat as soon as the master changes.
+- **No upper row on the deck that is master (*).**
+- **The mods file's look no longer shows before yours at power-on (*).** The deck
+  keeps its own screen until it knows which look to bring back; with nothing
+  saved anywhere the mods file's look comes after about 12 seconds.
 - **Waveforms not matching the audio, or each other.** Right after a track
   change the deck still holds the last track's waveform data for a moment. The
   screens could copy it then and keep it for the whole track, on the big

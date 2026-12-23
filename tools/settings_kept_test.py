@@ -24,6 +24,7 @@ SYSMS, MNT, OWN, REC = 0x0B704A80, 0x0A8BE6A8, 0x0A8BE5E8, 0x0A8D0150
 SETCOND, OPEN, CLOSE, READ, SEEK, SLEEP = 0x08B34D5A, 0x08DDF53C, 0x08DDF992, 0x08C61A6C, 0x08C62E1C, 0x08E0335C
 ST, VALS, VE, TSAPPLY = 0x09603674, 0x09604000, 0x09A00000, 0x0977F000
 STAGE, HANDLE = 0x09A50000, 0x0A700000
+COUNT, MODEW, EDIT, SHOW = 0x0E736750, 0x0BA371D4, 0x0BA37250, 0x08DD2212     # the UTILITY list
 chk = H.chk
 
 
@@ -57,10 +58,10 @@ class Deck(H.Box):
             m.w32(VE + a, v)
         m.put(self.name, look.ljust(16, b"\0")); m.w32(self.on, 1)
         m.w32(OWN, own)
-        for a in (SETCOND, OPEN, CLOSE, READ, SEEK, SLEEP, TSAPPLY):
+        for a in (SETCOND, OPEN, CLOSE, READ, SEEK, SLEEP, TSAPPLY, SHOW):
             m.w16(a, 0x000B); m.w16(a + 2, 0x0009)
         m.w32(SYSMS, 20_000)
-        self.mounted = False
+        m.w32(COUNT, 16 + 17); self.shown, self.seen = [], set()
 
     def insert(self, stick):
         self.stick, self.read = stick, self.at + 5
@@ -114,6 +115,8 @@ class Deck(H.Box):
                 self.fpos = g(5); c.set_gr(0, 0)
             elif p == SLEEP:
                 m.w32(SYSMS, m.r32(SYSMS) + 5)
+            elif p == SHOW:
+                self.shown.append((g(4), g(5), g(6), m.r32(COUNT)))
             elif p == TSAPPLY:
                 m.w8(TS.TS_DATA + 32, m.r8(TS.TS_DATA + 33))
         c.trace = tr
@@ -132,6 +135,7 @@ class Deck(H.Box):
                 self.store()
             for _ in range(4):
                 self.call("ls_tick")
+                self.seen.add(self.get()["look"])           # what the screen showed since power-on
             if self.m.r32(self.on) & 2:                     # the engine has unpacked the look
                 self.m.w32(self.on, 1)
 
@@ -176,6 +180,51 @@ def link(a, b, sec):
         a.run(0.2); b.run(0.2)
 
 
+def rows(d):
+    import utility as U
+    return [bytes(d.m.r8(d.m.r32(d.sy["ut_tab"] + U.REC * i) + k) for k in range(60)).decode("utf-16-le").split("\0")[0]
+            for i in range(U.STOCK_N, d.m.r32(COUNT))]
+
+
+def off_and_looks():
+    """2026-12-23, real decks: the theme stayed with MODS OFF; the 3000 look showed before the saved one"""
+    import utility as U
+    A = dict(wave=2, cues=2, vinyl=1, phase=0, qbv=2, camelot=1, theme=4, look="retro")
+    st = {"rating": [3, 0, 0], "looks": looks()}
+    d = Deck(st); d.run(18); d.set(**A); d.run(1)
+    m = d.m
+    chk("all rows with MODS ON", rows(d) == list(U.ROWS))
+    m.w32(MODEW, 6); m.w32(EDIT, 1); d.mods(1); d.run(1)
+    chk("the list waits until the row is let go of", rows(d) == list(U.ROWS) and not d.shown)
+    m.w32(EDIT, 0); d.run(1)
+    chk("MODS OFF: only the MODS row is left, the bar on it", rows(d) == ["MODS"] and d.shown[:1] == [(10, 6, 1, 17)])
+    chk("MODS OFF: the deck's own colors, no theme", d.get()["theme"] == 0)
+    n = d.writes; d.run(8); chk(" and that is saved once", d.writes == n)
+    q = d.sy["ut_tab"] + U.REC * U.STOCK_N                  # the row as the DJ turns it on again
+    m.w32(q + 12, 1); m.w32(q + 16, 0); chk("the MODS row works from its new place", d.call("ut_commit", q) == 1 and m.r8(MS.MSOFF) == 0)
+    m.w32(q + 16, 0xFFFFFFFF); d.run(1)
+    chk("MODS ON: all rows and all settings are back", rows(d) == list(U.ROWS) and d.get() == A and d.shown[2:3] == [(26, 6, 1, 33)])
+    chk(" painted again once the theme is there", len(d.shown) == 4)
+    m.w32(MODEW, 1); d.mods(1); d.run(1)
+    chk("UTILITY not open: nothing is painted", len(d.shown) == 4 and rows(d) == ["MODS"])
+    d = Deck(st); d.run(25)
+    chk("next session, MODS still OFF: no theme, one row", d.get()["theme"] == 0 and rows(d) == ["MODS"] and d.m.r8(MS.MSOFF) == 1)
+    d.mods(0); d.run(1)
+    chk("MODS ON there: the theme and the rest of last time", d.get() == A and rows(d) == list(U.ROWS))
+    d = Deck(st); d.run(25)
+    chk(f"power on: from the deck's own screen straight to the saved look {sorted(d.seen)}", d.seen == {"classic", "retro"} and d.get() == A)
+    d = Deck(st); d.m.w32(d.on, 0); d.call("ls_tick"); d.m.w32(d.on, 1); d.run(25)      # so on the real firmware
+    chk(" also when the engine is switched on after our first look", d.seen == {"classic", "retro"} and d.get() == A)
+    d.set(look="classic"); d.run(1); d = Deck(st); d.run(25)
+    chk("saved CLASSIC: no other look shows", d.seen == {"classic"})
+    d.set(look="club"); d.run(1); d = Deck(st); d.run(8)
+    chk("saved the mods file's look: there within 8 s", d.get()["look"] == "club")
+    d = Deck({"looks": looks()}); d.run(20)
+    chk("nothing saved anywhere: the mods file's look", d.get()["look"] == "club" and d.writes == 0)
+    d = Deck({"in": False}); d.run(3); d.play(); d.run(1)
+    chk("a track loaded early: it does not wait any longer", d.get()["look"] == "club")
+
+
 def linked():
     A = dict(wave=2, cues=2, vinyl=1, phase=0, qbv=2, camelot=1, theme=4, look="retro")
     B = dict(wave=0, cues=1, vinyl=0, phase=1, qbv=1, camelot=0, theme=2, look="club")
@@ -204,7 +253,7 @@ def linked():
         a.mods(1); run(a, b, 3)
         chk(f"{n}: nor does MODS OFF", b.m.r8(MS.MSOFF) == 0)
         b = Deck(none(), own=3 - pa); run(a, b, 20)
-        chk(f"{n}: the other deck switched on later: gets what is saved now, MODS OFF too", b.m.r8(MS.MSOFF) == 1 and a.get() == dict(now, wave=0)
+        chk(f"{n}: the other deck switched on later: gets what is saved now, MODS OFF too", b.m.r8(MS.MSOFF) == 1 and a.get() == dict(now, wave=0, theme=0)
             and b.get() == a.get())
         a.mods(0); run(a, b, 3); chk(f"{n}: MODS ON again only here", a.get() == now and b.m.r8(MS.MSOFF) == 1)
 
@@ -318,6 +367,7 @@ def main():
     a = Deck(s3); a.run(18); a.set(look="retro", wave=2); a.run(6)
     d = Deck(s3); d.run(60)
     chk("the look is not on the stick: the rest is back, the old look stays", d.get() == dict(first, wave=2))
+    off_and_looks()
     linked()
     print("RESULT:", "PASS" if not H.bad else f"{H.bad} FAILED")
     return H.bad != 0

@@ -3,7 +3,7 @@
  * Replaces the stock 4-box meter rows above the centre waveform with two
  * scrolling beat rulers: orange = master (the LINKED deck, from the
  * link-state bar bytes tapped every frame -- 2026-10-31 deck probes:
- * 0x0A8D042E / 0x0A8BE662, "one own / one linked-deck"), blue = this deck.
+ * 0x0A8D042E / 0x0A8BE660 + player, "one own / one linked-deck"), blue = this deck.
  * Grey ticks = beats, red = downbeats, +-4 beats around a fixed white "now"
  * line at the waveform playhead (x 366).
  *
@@ -363,7 +363,8 @@ static void keys_touch(int off)
 
 void pm_draw(u16 *lay, int stride)
 {
-    /* the row lines (full width), dim when the row has no data */
+    /* the row lines (full width), dim when the row has no data; no upper
+     * row while this deck is the master or no other one has a track */
     int i = -1, frac = 0;
     u32 sms = R32(SYS_MS);                      /* free-running 1 ms */
     if (xp_lastdraw && sms - xp_lastdraw > pm_gmax && sms - xp_lastdraw < 10000)
@@ -378,7 +379,7 @@ void pm_draw(u16 *lay, int stride)
     tap_master(sms);
     box_clear(lay, stride, bg);
     for (int x = X0; x <= X1; x++) {
-        put(lay, stride, x, OY, C_ORD); put(lay, stride, x, OY + 1, C_ORD);
+        if (mt[m_sel].p) { put(lay, stride, x, OY, C_ORD); put(lay, stride, x, OY + 1, C_ORD); }
         u16 b = i >= 0 ? C_BL : C_BLD;
         put(lay, stride, x, BY, b); put(lay, stride, x, BY + 1, b);
     }
@@ -399,7 +400,7 @@ void pm_draw(u16 *lay, int stride)
     draw_master(lay, stride, (int)sms, tick);
     for (int y = TOPY - 1; y <= BOTY + 1; y++)       /* now */
         for (int x = CX - 1; x <= CX + 1; x++) put(lay, stride, x, y, now);
-    for (int y = 0; y < LABEL_H; y++)                /* MASTER CLOCK */
+    for (int y = 0; y < LABEL_H && mt[m_sel].p; y++) /* MASTER CLOCK: not while this deck is the master */
         for (int x = 0; x < LABEL_W; x++) {
             int a = label_alpha[y * LABEL_W + x];
             if (a) put(lay, stride, LABEL_X + x, LABEL_Y + pm_dy + y, blend(C_OR, a));

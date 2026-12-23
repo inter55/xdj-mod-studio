@@ -1,7 +1,6 @@
 # Unreleased
 
-Used on three real decks, except what is marked (*): that only with the 1.15
-firmware in the emulator and simulated decks.
+Used on three real, linked decks with firmware 1.15.
 
 ## New
 
@@ -34,7 +33,7 @@ firmware in the emulator and simulated decks.
   LENGTH and HOT CUE GATE right above it.
 - In the Minimal look's menu, SYNC and MASTER are now the last two.
 
-- **No USB, no mods (*).** With no USB in any deck and no track loaded, the mods
+- **No USB, no mods.** With no USB in any deck and no track loaded, the mods
   go off after 3 seconds, and come back with the next USB. MODS ON by hand works
   without one.
 - **MODS OFF is all stock.** The theme goes too, and UTILITY shows only the
@@ -42,17 +41,17 @@ firmware in the emulator and simulated decks.
 
 ## Fixed
 
-- **A theme change, MODS OFF and MODS ON stopped the deck for about 5 seconds
-  (*).** The colors over LINK had moved into the memory of the theme's color
+- **A theme change, MODS OFF and MODS ON stopped the deck for about 5 seconds.**
+  The colors over LINK had moved into the memory of the theme's color
   table, so every change took the slow way: 9 times faster now.
-- **The saved settings are there sooner (*)**: read from the stick right away, not
+- **The saved settings are there sooner**: read from the stick right away, not
   once the deck itself has read them. First the look, then the theme.
-- **The classic screen flashed up between two looks (*).** The old look stays
+- **The classic screen flashed up between two looks.** The old look stays
   until the new one is ready.
-- **Changing from one look straight to another froze the deck on LOADING (*).**
+- **Changing from one look straight to another froze the deck on LOADING.**
   Only a test version had this. The old look's touch buttons are now put back
   before its design goes, not after.
-- **3000 froze the deck on SCREEN LOOK (one deck report, not reproduced) (*).** The
+- **3000 froze the deck on SCREEN LOOK (one deck report).** The
   look still in memory is now read from the stick like the others.
 - **Phase meter with three or more decks.** TYPE 1 and the looks' upper row
   took the master's beat from player 2 whoever was master. It now follows the

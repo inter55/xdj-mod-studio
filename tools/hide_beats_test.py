@@ -309,7 +309,7 @@ def utility():
     recs = [b.sy["ut_tab"] + U.REC * i for i in range(U.STOCK_N, n)]
     text = lambda a: "".join(iter(lambda i=iter(range(99)): chr(m.r16(a + 2 * next(i))), "\0"))
     names = [text(m.r32(r)) for r in recs]
-    chk(f"UTILITY has the row ({len(names)} mod rows)", names.count("VINYL MIXING MODE") == 1 and len(names) == 18)
+    chk(f"UTILITY has the row ({len(names)} mod rows)", names.count("VINYL MIXING MODE") == 1 and len(names) == 17)
     chk(" the last rows keep their places", names[-2:] == ["QUANTIZE BEAT VALUE", "THEME"])
     r = recs[names.index("VINYL MIXING MODE")]
     m.w16(0x08DD0C6E, 0x000B); m.w16(0x08DD0C70, 0xE001)     # the deck's draw routine: just returns

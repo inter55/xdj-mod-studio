@@ -11,20 +11,21 @@ yet.
   look and on the deck's own screen. The two buttons cannot be touched then
   either; turn SYNC off before you switch it on. The BPM
   column in BROWSE stays. The looks need a new mods file (or LOOKS.BIN) for it.
-- **Your settings are kept.** The mod settings in UTILITY (MODS on/off, screen
-  look, theme, waveform color, phase meter, vinyl mixing mode, vinyl brake
-  length, hot cue gate and colors, quantize beat value, key display, linked
-  decks) come back when the deck starts. A change goes to the deck's own file
-  writer at once, which writes it to the USB stick about a second later, inside
-  the track filter file the deck keeps there (PIONEER/rekordbox/RBFLTR.DAT).
-  Each stick has its own. For the first 10 seconds after a stick without saved
-  settings, or another stick, goes in, a change waits until the deck has read
-  it. The look comes back while no track is playing. The track filter's ON/OFF
-  is not kept.
-- **Linked decks share vinyl mixing mode too**, so SAME SETTINGS now covers
-  all of them (not the track filter). Both decks need this version. On the
-  deck's own (Classic) player screen, a linked deck brings the BPM, SYNC and
-  MASTER back once that screen is left and opened again.
+- **Your settings are back when the deck starts.** All mod settings in UTILITY
+  (MODS on/off, screen look, theme, waveform color, phase meter, vinyl mixing
+  mode, vinyl brake length, hot cue gate and colors, quantize beat value, key
+  display) are saved on the USB stick in the deck. At power-on a deck uses the
+  ones on its own stick; if it has none, it copies the ones saved on a linked
+  deck's stick, once. Nothing comes in any more once a track is loaded or a
+  setting was changed on it.
+  - A change is handed to the deck's own file writer at once, which writes it
+    about a second later, inside the track filter file the deck keeps on the
+    stick (PIONEER/rekordbox/RBFLTR.DAT). For the first 10 seconds after a stick
+    without saved settings, or another stick, goes in, it waits until the deck
+    has read it. The track filter's ON/OFF is not kept.
+  - All decks need this version.
+- **Linked decks no longer follow each other during a set.** A change on one
+  deck stays on that deck; UTILITY › LINKED DECKS is gone.
 - In the Minimal look's menu, SYNC and MASTER are now the last two.
 
 ## Fixed

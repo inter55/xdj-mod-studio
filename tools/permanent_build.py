@@ -432,7 +432,7 @@ def bake_utility(mem, log):
         assert mem.r32(p) == U.STOCK_TAB, hex(p)
         mem.w32(p, s["ut_tab"])
     mem.w32(UT_IMG_COUNT, U.STOCK_N + U.NOURS)
-    if "ut_tick" in s:                      # LINKED DECKS (UT_LINK=1 builds)
+    if "ut_tick" in s:                      # the settings at start-up (UT_LINK=1 builds)
         assert mem.r32(U.TICK) == U.TICK_STOCK
         mem.w32(U.TICK, s["ut_tick"])
     log(f"UTILITY rows ({base:#x}; table pools + count 16 -> {U.STOCK_N + U.NOURS} in the image)")

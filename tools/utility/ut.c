@@ -34,12 +34,12 @@ typedef unsigned int u32;
 
 #define MODEW 0x0BA371D4u               /* 1 player, 2 BROWSE, 6 UTILITY, 7 PERFORM */
 #define NSTOCK 16
-/* UT_LINK (build.sh UT_LINK=1): LINKED DECKS = two linked decks share their
- * mod settings. Not proven on two real decks yet -> off in release builds. */
+/* UT_LINK (build.sh UT_LINK=1): the settings are kept on the stick, and a deck
+ * without any takes a linked deck's when it starts (needs the tick). */
 #ifndef UT_LINK
 #define UT_LINK 0
 #endif
-#define NOURS  (17 + UT_LINK)
+#define NOURS  17
 #define CB_NOP   0x08DD0C6Au
 #define CB_DRAW  0x08DD0C6Eu       /* PLAY MODE draw: label + values[idx] */
 #define CB_BEGIN 0x08DD198Cu
@@ -50,9 +50,6 @@ typedef unsigned int u32;
 /* the TRACK FILTER rows come first so the mod rows keep their places
  * at the end of the list (tests count them from the end) */
 enum { K_TF, K_TBPM, K_TRNG, K_TKEY, K_TCOL, K_TRAT, K_HIDE,
-#if UT_LINK
-       K_LINK,
-#endif
        K_KEYS, K_LOOK, K_MODS, K_WAVE, K_PHASE, K_BRAKE, K_GATE, K_HCCOL, K_QBV, K_THEME };
 #define K_TF_LAST K_TRAT
 
@@ -66,11 +63,6 @@ static const u16 L_HCCOL[] = u"HOT CUE COLORS";
 static const u16 L_QBV[] = u"QUANTIZE BEAT VALUE";
 static const u16 L_THEME[] = u"THEME";
 static const u16 L_LOOK[] = u"SCREEN LOOK";
-#if UT_LINK
-static const u16 L_LINK[] = u"LINKED DECKS";
-static const u16 LD0[] = u"SAME SETTINGS", LD1[] = u"OWN SETTINGS";
-static const u16 *const V_LINK[] = {LD0, LD1};
-#endif
 static const u16 L_KEYS[] = u"KEY DISPLAY";
 static const u16 KD0[] = u"NOTES (F#m)", KD1[] = u"CAMELOT (11A)";
 static const u16 *const V_KEYS[] = {KD0, KD1};
@@ -192,9 +184,6 @@ u32 ut_tab[NSTOCK + NOURS][13] = {
     [NSTOCK + K_TCOL]  = REC(L_TCOL, V_TNONE, 1),
     [NSTOCK + K_TRAT]  = REC(L_TRAT, V_TNONE, 1),
     [NSTOCK + K_HIDE]  = REC(L_HIDE, V_HIDE, 2),
-#if UT_LINK
-    [NSTOCK + K_LINK]  = REC(L_LINK, V_LINK, 2),
-#endif
     [NSTOCK + K_KEYS]  = REC(L_KEYS, V_TNONE, 1),
     [NSTOCK + K_LOOK]  = REC(L_LOOK, V_TNONE, 1),
     [NSTOCK + K_MODS]  = REC(L_MODS, V_MODS, 2),
@@ -248,7 +237,7 @@ static look_t lk[MAXL];
 static u16 lkn[MAXL + 2][17];
 static const u16 *lkv[MAXL + 3], *lkm[MAXL + 3];
 static u32 lk_n, lk_try, lk_msgt, lk_want, lk_err;
-static u32 lp_busy;                     /* LINKED DECKS: a look is being read a piece at a time */
+static u32 lp_busy;                     /* sv_tick: a look is being read a piece at a time */
 static const u16 *lk_msg;
 u32 ut_lst[4];                          /* diagnostics: reads, switches, last error, r15 */
 static const u16 S_CLASSIC[] = u"CLASSIC", S_STOP[] = u"PAUSE TRACK FIRST",
@@ -405,9 +394,6 @@ SMALL static int look_set(u32 *r, u32 v)
     return 1;
 }
 
-#if UT_LINK
-static u32 ls_own;
-#endif                          /* LINKED DECKS: 1 = this deck keeps its own settings */
 static int kind_of(u32 *r)
 {
     return (int)((r - ut_tab[NSTOCK]) / 13);
@@ -430,9 +416,6 @@ static u32 current(int k, u32 *r)
         return v < n ? v : 0;
     }
     switch (k) {
-#if UT_LINK
-    case K_LINK:  return ls_own;
-#endif
     case K_KEYS:
         if (!VE_IN || !VE_CAM) { r[1] = (u32)V_TNONE; r[2] = 1; return 0; }
         r[1] = (u32)V_KEYS; r[2] = 2;
@@ -541,9 +524,6 @@ SMALL int ut_commit(u32 *r)
         return 1;
     }
     switch (k) {
-#if UT_LINK
-    case K_LINK:  ls_own = v; break;
-#endif
     case K_KEYS:  if (!VE_IN || !VE_CAM) return 0; R32(VE_CAM) = v; break;
     case K_LOOK:  if (!look_set(r, v)) return 0; v = r[3]; break;
     case K_MODS:  mods(v); break;
@@ -576,23 +556,39 @@ SMALL int ut_commit(u32 *r)
 }
 
 #if UT_LINK
-/* ------------------------------------------------ LINKED DECKS (2026-12-14)
- * Two linked decks keep the same mod settings: a change on one shows up on
- * the other. Every deck already sends a status message to the others about 5
+/* ------------------------------------------------- SETTINGS AT START-UP --
+ * Once after power-on a deck gets the settings of the last session:
+ *   1. its own stick has saved settings: those;
+ *   2. it has none: the ones saved on a linked deck's stick.
+ * From then on every deck is on its own: a change on one never reaches
+ * another. Nothing comes in any more once a track is loaded or a setting was
+ * changed here, so nothing moves in the middle of a set.
+ *
+ * On the stick. The deck keeps its filter conditions in PIONEER/rekordbox/
+ * RBFLTR.DAT: it reads them when a stick is mounted and writes them about a
+ * second after they change (tools/trackfilter/tf.c). The RATING condition
+ * ("equals") is stored as {stars, 0}; that second number is never looked at.
+ * The settings go there: bits 0..26 (ls_now), 28..31 a check (0 is never
+ * right). We never write a file ourselves. The filter's own rows write
+ * {stars, 0}: ours is put back then. If the deck does not take it, we stop
+ * for good.
+ *
+ * Over LINK. Every deck already sends a status message to the others about 5
  * times a second, built from its own record (0x0A8D0150 + player * 0x11C,
  * sender FUN_08DA32EE), and stores the others' at the same offsets (receiver
- * FUN_08CF66A6). The last 8 bytes (+0x114, +0x118) are always 0 on a 700:
- *   +0x114  'X' 'M' seq16        +0x118  the settings, 26 bits + a 6-bit check
- *           ('X' 'N' = the same with VINYL MIXING MODE on, bit 26 in here)
- * seq goes up with every change made on a deck; the higher one wins (a deck
- * that was just switched on starts at 0 and takes over the other's). Only
- * while every linked player is an XDJ-700. */
+ * FUN_08CF66A6). The last 8 bytes (+0x114, +0x118) are always 0 on a 700. A
+ * deck whose stick has saved settings puts them there:
+ *   +0x114  'X' 'S' 0            +0x118  bits 0..25 + a 6-bit check
+ *           ('X' 'T' = bit 26, VINYL MIXING MODE, is on)
+ * Only while every linked player is an XDJ-700. (2.1's live sharing marked
+ * them 'X' 'M' + a number; the two versions ignore each other.) */
+#define LSMARK 0x5853u
 #define REC_AT(p)  (0x0A8D0150u + (p) * 0x11Cu)
 #define OWN_PL     0x0A8BE5E8u
 u32 ls_prev = 0x08DB5E6Au;              /* the deck's function behind our pool */
-u32 ut_ls[4];                           /* diagnostics: seq, settings, taken over, wanted look */
+u32 ut_ls[2];                           /* diagnostics: taken from a linked deck, sent */
 u32 ut_lsup;                            /* ticks seen (tests: is the screen task still running?) */
-static u32 ls_last, ls_seq, ls_up, ls_wlook, ls_wt, ls_tries, ls_was, ls_took;
+static u32 ls_up, ls_wlook, ls_wt, ls_tries, ls_was;
 static void *lp_h;
 static u32 lp_z[24], lp_off, lp_was;
 
@@ -604,7 +600,7 @@ static u32 look_id(const char *s)       /* 1..254 */
 }
 /* v = the 26 bits, vinyl = 0 / 1 */
 SMALL static u32 ls_check(u32 v, u32 vinyl) { v &= 0x03FFFFFFu; return (v ^ v >> 6 ^ v >> 12 ^ v >> 18 ^ v >> 24 ^ 0x2Au ^ vinyl * 0x15u) & 63u; }
-#define LS_VINYL(w) (((w) >> 16) - 0x584Du)      /* 0 / 1; more = not ours */
+#define LS_VINYL(w) (((w) >> 16) - LSMARK)      /* 0 / 1; more = not ours */
 #define WAVE (*(volatile u8 *)(R8(MSOFF) ? MSSAVE : MODEB))      /* MODS OFF: the one that comes back with ON */
 SMALL static u32 ls_now(void)
 {
@@ -632,7 +628,7 @@ SMALL static void ls_take(u32 v)              /* everything but the look */
     b = v >> 8 & 31u;
     if (h && !h->busy && h->cur != b && b <= h->nt) { h->target = (u8)b; ((fn_t)R32(TS_BASE + 4))(); }
 }
-SMALL static void ls_look(void)               /* the other deck's look, once no track runs */
+SMALL static void ls_look(void)               /* the wanted look, once no track runs */
 {
     u32 i;
     if ((int)(SYSMS - ls_wt) < 1000 || (VE_ON & 2u)) return;
@@ -652,7 +648,7 @@ SMALL static void ls_look(void)               /* the other deck's look, once no 
         lp_h = 0; lp_busy = 1;
         return;
     }
-    if (++ls_tries >= 5u) { ls_wlook = 0; ls_last = ls_now(); }       /* not on the stick: keep ours */
+    if (++ls_tries >= 5u) { ls_wlook = 0; }       /* not on the stick: keep ours */
     else ls_wt = SYSMS + 4000u;
 }
 SMALL static void ls_piece(void)              /* on the private stack: one piece of the look file */
@@ -685,33 +681,28 @@ fail:
     if (lp_h) ((int (*)(void *, void *))0x08DDF992u)(lp_h, 0);
     lp_h = 0; lp_busy = 0;
     VE_ON = lp_was; lk_n = 0; lk_try = 0;   /* the old look is whole: nothing was unpacked */
-    if (++ls_tries >= 5u) { ls_wlook = 0; ls_last = ls_now(); }
+    if (++ls_tries >= 5u) { ls_wlook = 0; }
     else ls_wt = SYSMS + 4000u;
 }
-/* ------------------------------------------- SETTINGS KEPT ON THE STICK --
- * The mod settings of the last session come back when the deck starts. The
- * deck itself keeps its filter conditions in PIONEER/rekordbox/RBFLTR.DAT: it
- * reads them when a stick is mounted and writes them about a second after they
- * change (tools/trackfilter/tf.c). The RATING condition ("equals") is stored
- * as {stars, 0}; that second number is never looked at. The settings go there:
- * bits 0..26 as in LINKED DECKS, 27 OWN SETTINGS, 28..31 a check (0 is never
- * right). We never write a file ourselves. A stick that has nothing of ours,
- * or a check that is wrong: nothing happens. The filter's own rows write
- * {stars, 0}: ours is put back then (and on another stick that has none). If
- * the deck does not take it, we stop for good. */
 #define RATING (0x09603674u + 8u + 0x1Cu * 2u)      /* the deck's condition store (tf.c ENT(2)) */
 #define SV_WAIT 10000u                  /* ms after the mount: the deck has read the file by then */
-u32 ut_sv[3];                           /* diagnostics: restored value, saves, last value saved */
-static u32 sv_dead, sv_done, sv_look, sv_base, sv_mt, sv_in;     /* sv_in: 1 = the first stick, 2 = it was out */
+#define TRACK_LEN 0x0BA3C050u           /* the loaded track's length, 0 = none */
+u32 ut_sv[3];                           /* diagnostics: value brought back, saves, last value saved */
+static u32 sv_dead, sv_look, sv_t0, sv_mt;
+static u32 sv_base;                     /* the settings when last brought back / saved: other ones = changed here */
+static u32 sv_shut;                     /* 1 = a track was loaded or a setting changed: nothing comes in any more */
+static u32 sv_own, sv_peer;             /* 1 = that source has been used */
+static u32 sv_in;                       /* 1 = the first stick, 2 = it was out */
+static u32 sv_ours;                     /* 1 = this stick has our number */
 
 SMALL static u32 rating(u32 i)
 {
     u32 p = R32(RATING + 0x10u);
     return i < R16(RATING + 0xEu) && p >= 0x08000000u && p < 0x10000000u ? R32(p + 4u * i) : 0;
 }
-SMALL static u32 sv_now(void)
+SMALL static u32 sv_seal(u32 v)
 {
-    u32 v = ls_now() | ls_own << 27, c = 9, i;
+    u32 c = 9, i;
     for (i = 0; i < 28; i += 4) c ^= v >> i;
     return v | c << 28;
 }
@@ -726,109 +717,94 @@ SMALL static void sv_write(void)        /* on the private stack */
     u32 b[3], changed = 0, n = R16(RATING + 0xEu);
     b[0] = (u32)(R32(RATING + 4u) == 1u) | 2u << 16;
     b[1] = n ? rating(0) : 3u;          /* 3 stars, not ticked = what the filter screen starts with */
-    b[2] = sv_base;
+    b[2] = ut_sv[2] = sv_seal(sv_base);
     ((int (*)(u32, int, int, u32, u32, u32 *))0x08B34D5Au)(0x300, 7, 0, 12, (u32)b, &changed);
-    ut_sv[1]++; ut_sv[2] = sv_base;
-    sv_dead = rating(1) != sv_base;
+    ut_sv[1]++;
+    sv_dead = rating(1) != b[2];
 }
-/* -> 1: a look is still being brought back, LINKED DECKS waits */
-SMALL static int sv_tick(void)
+/* use these settings (27 bits) -> 1, 0 = not yet */
+SMALL static int sv_take(u32 v)
 {
-    u32 t = SYSMS, v;
-    if (sv_look) {
-        if (ls_wlook && (ls_now() & 255u) == ls_was) ls_look();
-        else ls_wlook = 0;                  /* it is there, or another one was picked here */
-        if (ls_wlook) return 1;
-        sv_look = 0;
-        ls_last = ls_now();
-        sv_base = sv_now();
-        return 1;
+    /* The deck's own screen paints its BPM, SYNC and MASTER again only when it
+     * is opened: while it shows them hidden, they come back once it is left. */
+    if (R8(MSHIDE) && !R8(MSOFF) && ((v >> 23 & 1u) || !(v >> 26 & 1u)) && !(VE_IN && VE_ON)
+        && (R32(MODEW) == 1u || R32(MODEW) == 7u)) return 0;
+    ut_sv[0] = v;
+    ls_take(v);
+    sv_base = ls_now();
+    ls_was = sv_base & 255u;
+    if (VE_IN && ls_was != (v & 255u)) {
+        ls_wlook = (v & 255u) + 1u; ls_wt = SYSMS - 2000u; ls_tries = 0; sv_look = 1;
     }
-    v = sv_now();
-    if (!sv_base) { sv_base = v; sv_mt = t; }
-    if (R32(MNT + 3u * 0xA4u + 8u) != 2u) { sv_mt = t; if (sv_in) sv_in = 2; }
-    else if (!sv_in) sv_in = 1;
-    if (!sv_done && sv_good(rating(1))) {
-        v = rating(1);
-        sv_done = 1; ut_sv[0] = v;
-        if (ls_seq && !(v >> 27 & 1u)) return 0;       /* a linked deck's settings are here already: they win */
-        ls_take(v);
-        ls_seq = 1;                         /* more than a linked deck that has just the mods file's (0) */
-        ls_own = v >> 27 & 1u;
-        ls_was = ls_now() & 255u;
-        ls_last = ls_now();
-        sv_base = sv_now();
-        if (VE_IN && ls_was != (v & 255u)) {
-            ls_wlook = (v & 255u) + 1u; ls_wt = t - 2000u; ls_tries = 0; sv_look = 1;
-        }
-        return 1;
-    }
-    /* at once; only a stick that has just gone in must have been read first (ours in the store = it was) */
-    if ((v != sv_base || (sv_done && !rating(1))) && !sv_dead
-        && (t - sv_mt > SV_WAIT || (sv_in == 1u && sv_good(rating(1))))) {
-        sv_base = v; sv_done = 1;
-        if (rating(1) != v) look_call(sv_write, LSTACK);
-    }
-    return 0;
+    return 1;
 }
 void ls_tick(void)
 {
     static const char NM[8] = "XDJ-700";
-    u32 me = R32(OWN_PL), cur, p, best = 0, i, others = 0;
+    u32 me = R32(OWN_PL), t = SYSMS, v, s, p, i, best = 0, others = 0, ready = 0;
     ut_lsup++;
     if (lp_busy) { look_call(ls_piece, LSTACK); return; }
     if (++ls_up & 3u) return;
-    if (ls_up <= 60u || (VE_IN && (VE_ON & 2u) && !ls_wlook)) { ls_last = ls_now(); return; }     /* just loaded: that is no change */
-    if (sv_tick()) return;
+    if (ls_up <= 60u || (VE_IN && (VE_ON & 2u) && !ls_wlook)) return;       /* still starting */
+    if (R32(TRACK_LEN)) sv_shut = 1;
+    if (sv_look) {                          /* a look is being brought back */
+        if (ls_wlook && (ls_now() & 255u) != ls_was) ls_wlook = sv_look = 0;    /* another one was picked here */
+        else if (sv_shut) ls_wlook = 0;     /* too late for this one: a track is loaded */
+        else if (ls_wlook) ls_look();
+        if (ls_wlook || lp_busy) return;
+        if (sv_look) sv_base = (sv_base & ~255u) | (ls_now() & 255u);
+        sv_look = 0;
+        return;
+    }
+    v = ls_now();
+    if (!sv_t0) { sv_t0 = t | 1u; sv_base = v; sv_mt = t; }
+    s = rating(1);
+    if (!sv_good(s)) s = 0;
+    /* ---- the own stick */
+    if (R32(MNT + 3u * 0xA4u + 8u) != 2u) {
+        sv_mt = t; sv_ours = 0;
+        if (sv_in) sv_in = 2;
+        if (v != sv_base) { sv_shut = 1; sv_base = v; }     /* changed here, nowhere to keep it */
+        s = 0;
+    } else {
+        if (!sv_in) sv_in = 1;
+        /* has the deck read its file? Ours in the store = yes, else wait */
+        ready = t - sv_mt > SV_WAIT || (s && (sv_in == 1u || sv_ours));
+        if (!ready) return;
+        if (s) {
+            if (!sv_own && (!sv_shut || t - sv_t0 < 20000u) && !sv_take(s)) return;
+            if (!sv_own) { sv_own = sv_ours = 1; return; }
+            sv_ours = 1;
+        }
+        if (v != sv_base) sv_shut = 1;
+        if ((v != sv_base || (sv_ours && !s)) && !sv_dead) {
+            sv_base = v; sv_own = sv_ours = 1;
+            if (s != sv_seal(v)) look_call(sv_write, LSTACK);
+            s = sv_dead ? 0 : sv_seal(v);
+        }
+    }
+    /* ---- linked decks */
     if (me < 1u || me > 4u) return;
     for (p = 1; p <= 4; p++) {
-        u32 a = REC_AT(p), v = R32(a + 0x118u), w = R32(a + 0x114u);
+        u32 a = REC_AT(p), w = R32(a + 0x114u);
         if (p == me || !R8(a + 0x0Bu)) continue;
         for (i = 0; i < 8; i++) if (R8(a + 0x0Bu + i) != (u8)NM[i]) break;
         if (i < 8) { others = 2; break; }       /* other gear: say nothing */
         others |= 1u;
-        if (LS_VINYL(w) < 2u && v >> 26 == ls_check(v, LS_VINYL(w)) && (!best || (short)(w - R32(REC_AT(best) + 0x114u)) > 0)) best = p;
+        if (!best && LS_VINYL(w) < 2u && R32(a + 0x118u) >> 26 == ls_check(R32(a + 0x118u), LS_VINYL(w))) best = p;
     }
-    if (ls_own || others != 1u) {
-        if (LS_VINYL(R32(REC_AT(me) + 0x114u)) < 2u) R32(REC_AT(me) + 0x114u) = R32(REC_AT(me) + 0x118u) = 0;
-        if (LS_VINYL(R32(REC_AT(0) + 0x114u)) < 2u) R32(REC_AT(0) + 0x114u) = R32(REC_AT(0) + 0x118u) = 0;
-        if (ls_own) { ls_seq = 0; ls_wlook = 0; ls_last = ls_now(); }
+    if (others == 1u && best && !s && !sv_own && !sv_peer && !sv_shut) {
+        if (sv_take((R32(REC_AT(best) + 0x118u) & 0x03FFFFFFu) | LS_VINYL(R32(REC_AT(best) + 0x114u)) << 26)) { sv_peer = 1; ut_ls[0]++; }
         return;
     }
-    cur = ls_now();
-    if (ls_wlook) {                             /* still our old look: not a change */
-        if ((cur & 255u) == ls_was) cur = (cur & ~255u) | (ls_wlook - 1u);
-        else ls_wlook = 0;                      /* picked here meanwhile, or it is there now */
-    }
-    if (cur != ls_last) {                       /* changed on this deck */
-        ls_seq = (ls_seq + 1u) & 0xFFFFu;
-        if (best && (short)(R32(REC_AT(best) + 0x114u) - ls_seq) >= 0) ls_seq = (R32(REC_AT(best) + 0x114u) + 1u) & 0xFFFFu;
-        ls_last = cur;
-    } else if (best) {
-        u32 w = R32(REC_AT(best) + 0x114u) & 0xFFFFu, v = R32(REC_AT(best) + 0x118u) & 0x03FFFFFFu;
-        int d = (short)(w - ls_seq);
-        v |= LS_VINYL(R32(REC_AT(best) + 0x114u)) << 26;
-        /* The deck's own screen paints its BPM, SYNC and MASTER again only when
-         * it is opened: while it shows them hidden, bringing them back (vinyl
-         * mode or MODS off on the other deck) waits until it is left. */
-        if (R8(MSHIDE) && !R8(MSOFF) && ((v >> 23 & 1u) || !(v >> 26 & 1u)) && !(VE_IN && VE_ON)
-            && (R32(MODEW) == 1u || R32(MODEW) == 7u)) d = -1;
-        if (d > 0 || (d == 0 && v != cur && v != ls_took && best < me)) {
-            ls_was = ls_now() & 255u;
-            ls_take(v); ls_took = v;
-            ls_seq = w;
-            ls_wlook = ls_was == (v & 255u) ? 0 : (v & 255u) + 1u;
-            ls_wt = SYSMS - 2000u; ls_tries = 0;
-            ls_last = (ls_now() & ~255u) | (v & 255u);
-            ut_ls[2]++;
-        }
-    }
-    if (ls_wlook) ls_look();
-    /* slot 0 = this deck's own live status, the one the sender sends
-     * (FUN_08DA32EE); slot `me` is rebuilt from it (2026-12-16 bench: writing
-     * only slot `me`, the other deck heard 0) */
-    R32(REC_AT(0) + 0x118u) = R32(REC_AT(me) + 0x118u) = (ls_last & 0x03FFFFFFu) | ls_check(ls_last, ls_last >> 26) << 26;
-    R32(REC_AT(0) + 0x114u) = R32(REC_AT(me) + 0x114u) = (0x584Du + (ls_last >> 26)) << 16 | ls_seq;
-    ut_ls[0] = ls_seq; ut_ls[1] = ls_last; ut_ls[3] = ls_wlook;
+    /* what is saved on our stick. Slot 0 = this deck's own live status, the one
+     * the sender sends (FUN_08DA32EE); slot `me` is rebuilt from it (2026-12-16
+     * bench: writing only slot `me`, the other deck heard 0) */
+    v = 0; i = 0;
+    if (others == 1u && s) { v = (s & 0x03FFFFFFu) | ls_check(s, s >> 26 & 1u) << 26; i = (LSMARK + (s >> 26 & 1u)) << 16; }
+    else if (LS_VINYL(R32(REC_AT(0) + 0x114u)) >= 2u && LS_VINYL(R32(REC_AT(me) + 0x114u)) >= 2u) return;
+    R32(REC_AT(0) + 0x118u) = R32(REC_AT(me) + 0x118u) = v;
+    R32(REC_AT(0) + 0x114u) = R32(REC_AT(me) + 0x114u) = i;
+    ut_ls[1] = v;
 }
 #endif /* UT_LINK */

@@ -68,6 +68,7 @@ u32 ve_clk_s = 0xFFFFFFFFu, ve_clk_sys;
 /* where the deck keeps tempo range / player / track number (deck-probed;
  * 0 = unknown: the field stays blank). Layout: address | width<<28 */
 u32 ve_a_range = 0x2B6C4014u, ve_a_player = 0x4A8BE5E8u, ve_a_trackno = 0x49D246D4u;
+#define MTAP_FN COLD
 #include "../phasemeter/mtap.h"
 
 #ifdef VE_DBG
@@ -1155,27 +1156,27 @@ static void draw_field(const field_t *f, const now_t *n)
             fill_rect(x, f->by0, x + w, f->by1 - 1, c);
             if (i != b - 1) fill_rect(x + 1, f->by0 + 1, x + w - 1, f->by1 - 2, (u16)(c >> 2 & 0x39E7u));
         }
-    } else if (f->kind == 4 && f->nseg) {       /* the linked deck's ruler */
+    } else if (f->kind == 4) {                  /* live beat ruler (nseg: the linked deck's): ticks scroll past the playhead */
         bg_rect(f->bx0, f->by0, f->bx1, f->by1);
         fill_rect(f->bx0, f->y, f->bx1, f->y + 2, f->seg[0].col);
-        int sp = f->seg[1].wcol, b0 = 0, x0 = master_x(R32(UNCACHED(SYSMS)), sp, &b0);
-        if (x0 == -9999) return;
-        for (int k = -16; k <= 16; k++) {
-            int x = f->x + x0 + k * sp, bar = ((b0 + k) & 3) == 0;
-            if (x < f->bx0 || x >= f->bx1) continue;
-            int y0 = f->ax ? f->y : f->y - 6, y1 = f->ax ? f->y + 7 : f->y + 1;
-            fill_rect(x, y0, x + (bar ? 2 : 1), y1, bar ? f->seg[1].col : f->seg[0].wcol);
-        }
-    } else if (f->kind == 4) {                  /* live beat ruler: ticks scroll past the playhead */
-        bg_rect(f->bx0, f->by0, f->bx1, f->by1);
-        fill_rect(f->bx0, f->y, f->bx1, f->y + 2, f->seg[0].col);
-        int fr, i = beat_frac(n->wpos_ms, &fr), sp = f->seg[1].wcol;
-        if (i < 0 || sp < 4) return;
+        int sp = f->seg[1].wcol, i = 0, x0, own = !f->nseg;
         u32 cnt = R32(UNCACHED(BEATCNT));
+        if (own) {
+            x0 = beat_frac(n->wpos_ms, &i);
+            if (x0 < 0 || sp < 4) return;
+            int fr = i;
+            i = x0; x0 = -(fr * sp >> 8);
+        } else {
+            x0 = master_x(R32(UNCACHED(SYSMS)), sp, &i);
+            if (x0 == -9999) return;
+        }
         for (int k = -16; k <= 16; k++) {
-            int x = f->x + (k * sp) - (fr * sp >> 8);
-            if (x < f->bx0 || x >= f->bx1 || i + k < 0 || (u32)(i + k) >= cnt) continue;
-            int bar = R32(UNCACHED(BEATTAB + 8u * (u32)(i + k) + 4u)) == 1;
+            int x = f->x + x0 + k * sp, j = i + k, bar = (j & 3) == 0;
+            if (x < f->bx0 || x >= f->bx1) continue;
+            if (own) {
+                if (j < 0 || (u32)j >= cnt) continue;
+                bar = R32(UNCACHED(BEATTAB + 8u * (u32)j + 4u)) == 1;
+            }
             int y0 = f->ax ? f->y : f->y - 6, y1 = f->ax ? f->y + 7 : f->y + 1;
             fill_rect(x, y0, x + (bar ? 2 : 1), y1, bar ? f->seg[1].col : f->seg[0].wcol);
         }
@@ -1325,6 +1326,14 @@ COLD static int same_track(u32 ctx)
     return any && agree >= 380;                 /* nothing loaded = all zero on both sides */
 }
 
+/* a detail section (150 entries a second) of the loaded track: as many entries
+ * as the player's own length word says, +-1 s */
+COLD static int fits(u32 a, u32 esz)
+{
+    const u8 *p = (const u8 *)a;
+    int d = (int)((be32(p + 8) - be32(p + 4)) / esz) - (int)R32(UNCACHED(LEN150));
+    return d > -150 && d < 150;
+}
 /* a track from the other deck: the LINK colour mod (tools/linkrgb.py) fetches
  * its PWV4 / PWV5 into the snapshot slots; ours only if the length fits */
 COLD static int link_there(void)
@@ -1332,9 +1341,7 @@ COLD static int link_there(void)
     if (R32(UNCACHED(RGB_SLOT5)) != TAG_PWV5 || R32(UNCACHED(RGB_SLOT4)) != TAG_PWV4) return 0;
     const u8 *p = (const u8 *)UNCACHED(RGB_SLOT5);
     u32 hl = be32(p + 4), len = be32(p + 8);
-    if (hl < 12 || hl >= len || len > 0x40000u) return 0;
-    int d = (int)((len - hl) / 2u) - (int)R32(UNCACHED(LEN150));
-    return d > -150 && d < 150;
+    return hl >= 12 && hl < len && len <= 0x40000u && fits((u32)p, 2);
 }
 /* UTILITY > WAVEFORM COLOR in a look: 3-BAND = the look's own colours; RGB and
  * BLUE come from the track's private copy (tools/rgb_detail.py COPY5, also
@@ -1343,58 +1350,61 @@ static u32 wm;                                   /* 0 3-band, 1 RGB, 2 blue */
 static u32 src_kind;                             /* 1 = this deck's stick, 2 = LINK colours */
 COLD static u32 src_sec(u32 ctx, u32 tag)
 {
-    if (src_kind == 1) return find_sec(ctx, tag);
-    if (src_kind == 2) {                         /* LINK: what tools/linkrgb.py fetched */
-        u32 a = tag == TAG_PWV5 ? RGB_SLOT5 : tag == TAG_PWV4 ? RGB_SLOT4 :
-                tag == TAG_PWV6 ? RGB_SLOT6 : tag == TAG_PWV7 ? RGB_SLOT7 : 0;
+    u32 a = 0;
+    if (src_kind == 1) a = find_sec(ctx, tag);
+    else if (src_kind == 2) {                    /* LINK: what tools/linkrgb.py fetched */
+        a = tag == TAG_PWV5 ? RGB_SLOT5 : tag == TAG_PWV4 ? RGB_SLOT4 :
+            tag == TAG_PWV6 ? RGB_SLOT6 : RGB_SLOT7;
         /* the plain address: copy_sec's ok_ptr refuses P2 (0xA...) ones, so
          * until 2026-12-16 the looks never used a LINK fetch at all */
-        return a && R32(a) == tag ? a : 0;
+        if (R32(a) != tag) a = 0;
     }
-    return 0;
+    /* the deck reads a track's .DAT (overview, what same_track looks at) and
+     * its .EXT (these) one after the other: for a moment the big waveform's
+     * data can still be the track before */
+    if (a && ((tag == TAG_PWV7 && !fits(a, 3)) || (tag == TAG_PWV5 && !fits(a, 2)))) a = 0;
+    return a;
 }
-COLD static u32 sec_sig(u32 ctx)                      /* what there is to load, as one number */
+/* a section as one number, from its length and 64 words all over it: the same
+ * data at another address stays the same */
+COLD static u32 sec_sum(u32 h, u32 a)
 {
-    static const u32 T[4] = {TAG_PWV7, TAG_PWV5, TAG_PWV6, TAG_PWV4};
-    u32 h = src_kind;
-    for (int i = 0; i < 4; i++) {
-        u32 a = src_sec(ctx, T[i]);
-        h = h * 33u + a;
-        if (a) h = h * 33u + be32((const u8 *)a + 8);
-    }
-    return h;
+    h *= 33u;
+    if (!a) return h;
+    u32 n = be32((const u8 *)a + 8), st = (n >> 8) << 2;
+    if (!ok_ptr(a & 0x1FFFFFFFu, n)) return h;
+    for (u32 i = 0; i < 64; i++, a += st) h = h * 33u + R32(a);
+    return h + n;
 }
 
 COLD static void track_update(void)
 {
+    static const u32 T[4] = {TAG_PWV7, TAG_PWV5, TAG_PWV6, TAG_PWV4};
     static u32 again, sig;
-    u32 h = 5381u, z, mo, cx = R32(CTX_TAB);
-    /* RGB / BLUE draw from the private copy, which the stock overview fills
-     * only when it repaints: right after a load it is often still empty, so
-     * the look showed 3-BAND until MENU (GitHub #20, 2026-12-16). Fill it
-     * from this deck's own stick when the cache holds the loaded track. */
-    if (!link_there() && same_track(cx)) {
-        copy_sec(find_sec(cx, TAG_PWV5), RGB_SLOT5, 0x40000u, 2, &z);
-        copy_sec(find_sec(cx, TAG_PWV4), RGB_SLOT4, 0x2000u, 6, &z);
-    }
-    mo = R8(MODEB) > 1u || !link_there() ? 0u : R8(MODEB) ? 1u : 2u;
-    if (mo != wm) { wm = mo; ve_trk_ver++; }
-    for (u32 i = 0; i < 200; i++) h = h * 33u + R32(UNCACHED(PREVIEW + 4 * i));
+    u32 h = R32(UNCACHED(LEN150)), z, q, i, ctx = R32(CTX_TAB), old = src_kind;
+    for (i = 0; i < 200; i++) h = h * 33u + R32(UNCACHED(PREVIEW + 4 * i));
     /* the overview is filled in BEFORE the deck has read the track's colour
      * sections: one early "no" used to leave the stock blue waveform up for the
-     * whole track (2026-12-13) -> ask again every 16th screen until it is there */
-    int retry = h == ve_trk_hash;
-    if (retry && ((ve_ok7 && ve_ok6) || (++again & 15))) return;
-    u32 ctx = R32(CTX_TAB);
+     * whole track (2026-12-13), and one early "yes" the track before's (2.1.1)
+     * -> look again every few screens, also after both waveforms are there */
+    int retry = h == ve_trk_hash, have = retry && ve_ok7 && ve_ok6;
+    if (retry && (++again & (have ? 31u : 3u))) return;
     src_kind = same_track(ctx) ? 1 : link_there() ? 2 : 0;
-    if (retry) {
-        if (!src_kind) return;
-        u32 q = sec_sig(ctx);
-        if (q == sig) return;                        /* tried that very data already */
-        sig = q;
-        if (!(src_sec(ctx, TAG_PWV7) || src_sec(ctx, TAG_PWV5)) ||
-            !(src_sec(ctx, TAG_PWV6) || src_sec(ctx, TAG_PWV4))) return;
-    } else sig = 0;
+    if (have && src_kind != 1 && src_kind != old) { src_kind = old; return; }    /* browsing: the cache is another track's now */
+    for (q = src_kind, i = 0; i < 4; i++) q = sec_sum(q, src_sec(ctx, T[i]));
+    if (!(src_sec(ctx, TAG_PWV7) || src_sec(ctx, TAG_PWV5)) ||
+        !(src_sec(ctx, TAG_PWV6) || src_sec(ctx, TAG_PWV4))) src_kind = 0;       /* not (all) there yet */
+    if (retry && (!src_kind || q == sig)) { if (have) src_kind = old; return; }
+    sig = q;
+    /* RGB / BLUE draw from the private copy, which the stock overview fills
+     * only when it repaints: right after a load it is often still empty, so
+     * the look showed 3-BAND until MENU (GitHub #20, 2026-12-16), or still the
+     * last track's (2.1.1). Fill it from this deck's own stick. */
+    if (src_kind == 1 && (q = src_sec(ctx, TAG_PWV5)) && be32((const u8 *)q + 8) <= 0x40000u) {
+        copy_sec(q, RGB_SLOT5, 0x40000u, 2, &z);
+        R32(UNCACHED(RGB_SLOT4)) = 0;            /* never this track's big waveform over the last one's overview */
+        copy_sec(src_sec(ctx, TAG_PWV4), RGB_SLOT4, 0x2000u, 6, &z);
+    }
     ve_ok7 = ve_ok6 = ve_src7 = ve_src6 = 0;
     if (src_kind) {
         u32 n7 = copy_sec(src_sec(ctx, TAG_PWV7), VE_S7, VE_S7_MAX, 3, &s7_sh);
@@ -3030,6 +3040,10 @@ void ve_flush(u32 dev, u32 req)
     }
     lay_k = k;
     track_update();
+    {   /* WAVEFORM COLOR as it can be drawn now (wm) */
+        u32 mo = R8(MODEB) > 1u || !link_there() ? 0u : R8(MODEB) ? 1u : 2u;
+        if (mo != wm) { wm = mo; ve_trk_ver++; }
+    }
     art_update();
     tap_master(R32(UNCACHED(SYSMS)));
     zones(1);

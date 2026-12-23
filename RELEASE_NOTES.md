@@ -1,3 +1,24 @@
+# Unreleased
+
+Checked with simulated tracks and a simulated linked deck, not on a real deck
+yet.
+
+## Fixed
+
+- **Waveforms not matching the audio, or each other.** Right after a track
+  change the deck still holds the last track's waveform data for a moment. The
+  screens could copy it then and keep it for the whole track, on the big
+  waveform, the overview or both. The data's length is now checked against the
+  loaded track, and looked at again while the track is loaded. In RGB and BLUE a
+  track as long as the one before (within a second) could keep the old waveform;
+  that is fixed too. The classic screen's 3-BAND waveform has the same check.
+- **Phase meter: the other deck's row was missing** until that deck had played
+  two beats. It now shows as soon as a track is loaded there.
+- **Phase meter: the other deck's row drifted and jumped**, up to half a beat.
+- **3-BAND over LINK** shows as soon as its data has arrived.
+
+---
+
 # XDJ Mod Studio v2.1.1
 
 Fixes for the first 2.1 reports. Thank you for writing in.

@@ -73,6 +73,9 @@ class Deck(H.Box):
         return self.stick["rating"][1] if self.stick.get("rating") else 0
 
     def store(self):                                       # the deck's condition store, from the stick's file
+        # as the firmware leaves it (2026-12-23, emulator): with a library on the stick every condition is set up, with
+        # or without a filter file; without one the store stays all 0
+        self.m.w32(ST + 8 + 56 + 0x18, 0x08B36138 if self.stick.get("library", True) else 0)
         r = self.stick.get("rating")
         if r is not None:
             self.m.w32(ST + 8 + 56 + 4, r[2]); self.m.w16(ST + 8 + 56 + 0xE, 2); self.m.w32(ST + 8 + 56 + 0x10, VALS)
@@ -298,6 +301,16 @@ def main():
     d = Deck({"looks": looks()}, takes=False); d.run(18); d.set(vinyl=1); d.run(6)
     for v in (0, 1): d.set(vinyl=v); d.run(5)
     chk(f"a deck that does not take it: tried once, then left alone ({d.writes})", d.writes == 1)
+    d = Deck({"looks": looks(), "library": False}); d.run(18); d.set(vinyl=1); d.run(6)
+    chk("a stick without a library: the deck has no filter store, nothing is tried", d.writes == 0)
+    d.m.w32(MNT + 3 * 0xA4 + 8, 0); d.run(3); good = {"rating": [3, 0, 0], "looks": looks()}
+    d.insert(good); d.run(15); d.set(cues=1); d.run(1)
+    chk(" and a good stick after it is saved to", d.writes == 1 and d.ours())
+    FW = 0x0981A298                                         # the writer's own record: +0x44 1 = waiting
+    d.m.w32(FW, 0xFD031002); d.m.w32(FW + 0x44, 1); d.set(cues=0); d.run(1)
+    chk("the deck's file writer is woken", d.writes == 2 and d.m.r32(FW + 0x44) == 2)
+    d.m.w32(FW + 0x44, 1); d.run(3); chk(" only for a change", d.m.r32(FW + 0x44) == 1)
+    d.m.w32(FW, 0); d.set(cues=1); d.run(1); chk(" and only if it is there", d.writes == 3 and d.m.r32(FW + 0x44) == 1)
     d = Deck({"in": False}); d.run(18); d.set(vinyl=1); d.run(20)
     chk("no stick: nothing written", d.writes == 0)
     s3 = {"rating": list(stick["rating"])}                  # LOOKS.BIN gone

@@ -569,8 +569,8 @@ SMALL int ut_commit(u32 *r)
  * changed here, so nothing moves in the middle of a set.
  *
  * On the stick. The deck keeps its filter conditions in PIONEER/rekordbox/
- * RBFLTR.DAT: it reads them when a stick is mounted and writes them about a
- * second after they change (tools/trackfilter/tf.c). The RATING condition
+ * RBFLTR.DAT: it reads them when a stick with a library is mounted and
+ * writes them when they changed (sv_write wakes its writer). The RATING condition
  * ("equals") is stored as {stars, 0}; that second number is never looked at.
  * VINYL BRAKE LENGTH and HOT CUE GATE are left out on purpose: they change how
  * the deck answers the hands, so each session starts with the mods file's.
@@ -689,6 +689,7 @@ fail:
     else ls_wt = SYSMS + 4000u;
 }
 #define RATING (0x09603674u + 8u + 0x1Cu * 2u)      /* the deck's condition store (tf.c ENT(2)) */
+#define FW_TASK 0x0981A298u             /* the filter file writer's own record */
 #define SV_WAIT 10000u                  /* ms after the mount: the deck has read the file by then */
 #define TRACK_LEN 0x0BA3C050u           /* the loaded track's length, 0 = none */
 u32 ut_sv[3];                           /* diagnostics: value brought back, saves, last value saved */
@@ -725,6 +726,10 @@ SMALL static void sv_write(void)        /* on the private stack */
     ((int (*)(u32, int, int, u32, u32, u32 *))0x08B34D5Au)(0x300, 7, 0, 12, (u32)b, &changed);
     ut_sv[1]++;
     sv_dead = rating(1) != b[2];
+    /* The writer (FilterFileWrite_TASK 0x08B38820) looks for changes every 5 s
+     * only. While it waits its state is 1, looked at every 50 ms, and any other
+     * value sends it off at once; 2 is its own "at work". */
+    if (!sv_dead && R32(FW_TASK) == 0xFD031002u && R32(FW_TASK + 0x44u) == 1u) R32(FW_TASK + 0x44u) = 2u;
 }
 /* use these settings (27 bits) -> 1, 0 = not yet */
 SMALL static int sv_take(u32 v)
@@ -766,7 +771,7 @@ void ls_tick(void)
     if (!sv_good(s)) s = 0;
     /* ---- the own stick */
     if (R32(MNT + 3u * 0xA4u + 8u) != 2u) {
-        sv_mt = t; sv_ours = 0;
+        sv_mt = t; sv_ours = sv_dead = 0;
         if (sv_in) sv_in = 2;
         if (v != sv_base) { sv_shut = 1; sv_base = v; }     /* changed here, nowhere to keep it */
         s = 0;
@@ -781,7 +786,7 @@ void ls_tick(void)
             sv_ours = 1;
         }
         if (v != sv_base) sv_shut = 1;
-        if ((v != sv_base || (sv_ours && !s)) && !sv_dead) {
+        if ((v != sv_base || (sv_ours && !s)) && !sv_dead && R32(RATING + 0x18u)) {   /* 0 = no store yet */
             sv_base = v; sv_own = sv_ours = 1;
             if (s != sv_seal(v)) look_call(sv_write, LSTACK);
             s = sv_dead ? 0 : sv_seal(v);

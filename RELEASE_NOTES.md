@@ -17,11 +17,12 @@ yet.
   ones on its own stick; if it has none, it copies the ones saved on a linked
   deck's stick, once. Nothing comes in any more once a track is loaded or a
   setting was changed on it.
-  - A change is handed to the deck's own file writer at once, which writes it
-    about a second later, inside the track filter file the deck keeps on the
-    stick (PIONEER/rekordbox/RBFLTR.DAT). For the first 10 seconds after a stick
-    without saved settings, or another stick, goes in, it waits until the deck
-    has read it. The track filter's ON/OFF is not kept.
+  - A change is on the stick about a quarter of a second later (measured with
+    the 1.15 firmware in the emulator), inside the track filter file the deck
+    keeps there (PIONEER/rekordbox/RBFLTR.DAT). The stick needs a rekordbox
+    library. For the first 10 seconds after a stick without saved settings, or
+    another stick, goes in, it waits until the deck has read it. The track
+    filter's ON/OFF is not kept.
   - VINYL BRAKE LENGTH and HOT CUE GATE are not kept or copied: they start as
     the mods file has them, so a long brake or a gated pad never surprises you.
   - All decks need this version.

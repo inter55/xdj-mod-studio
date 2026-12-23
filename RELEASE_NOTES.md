@@ -10,8 +10,17 @@ yet.
   and the SYNC and MASTER buttons off the player and PERFORM screens, in every
   look and on the deck's own screen. The two buttons cannot be touched then
   either; turn SYNC off before you switch it on. Each deck has its own setting
-  (LINKED DECKS does not share it), and it is OFF again after power-off. The BPM
+  (LINKED DECKS does not share it). The BPM
   column in BROWSE stays. The looks need a new mods file (or LOOKS.BIN) for it.
+- **Your settings are kept.** The mod settings in UTILITY (screen look, theme,
+  waveform color, phase meter, vinyl mixing mode, vinyl brake length, hot cue
+  gate and colors, quantize beat value, key display, linked decks) come back
+  when the deck starts. They are saved on the USB stick a few seconds after a
+  change, inside the track filter file the deck itself keeps there
+  (PIONEER/rekordbox/RBFLTR.DAT), so each stick has its own. The look comes back
+  while no track is playing. MODS › OFF and TRACK FILTER ON/OFF are not kept. A
+  deck without its own stick keeps nothing itself; with LINKED DECKS › SAME
+  SETTINGS it gets the other deck's (not vinyl mixing mode).
 - In the Minimal look's menu, SYNC and MASTER are now the last two.
 
 ## Fixed

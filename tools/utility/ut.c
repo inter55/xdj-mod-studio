@@ -29,6 +29,9 @@ typedef unsigned int u32;
 #error address defines missing (tools/utility/build.sh)
 #endif
 
+#define R16(a) (*(volatile u16 *)(a))
+#define SMALL __attribute__((optimize("Os"), noinline))   /* room is short here, speed is not */
+
 #define NSTOCK 16
 /* UT_LINK (build.sh UT_LINK=1): LINKED DECKS = two linked decks share their
  * mod settings. Not proven on two real decks yet -> off in release builds. */
@@ -277,7 +280,7 @@ static void *lk_open(void)
     }
     return 0;
 }
-static int lk_read(void *h, u32 to, u32 n)
+SMALL static int lk_read(void *h, u32 to, u32 n)
 {
     while (n) {
         u32 cap = lk_net ? 2048u : 16384u;
@@ -296,7 +299,7 @@ static int lk_seek(void *h, u32 at)
 }
 static u32 lk_sum(const u8 *b, u32 n) { u32 s = 5381u; while (n--) s = s * 33u + *b++; return s; }
 
-static void lk_index(void)                  /* on the private stack */
+SMALL static void lk_index(void)                  /* on the private stack */
 {
     u32 hd[4], i;
     void *h = lk_open();
@@ -311,7 +314,7 @@ static void lk_index(void)                  /* on the private stack */
     }
     ((int (*)(void *, void *))0x08DDF992u)(h, 0);
 }
-static void lk_commit(const u32 *z, u32 n, u32 sum)    /* PACKED holds n bytes: check, then tell the engine */
+SMALL static void lk_commit(const u32 *z, u32 n, u32 sum)    /* PACKED holds n bytes: check, then tell the engine */
 {
     u32 i;
     lk_err = 3;
@@ -325,7 +328,7 @@ static void lk_commit(const u32 *z, u32 n, u32 sum)    /* PACKED holds n bytes: 
     for (i = 0; i < 4; i++) VE_LZ[18 - 6 * i] = z[18 - 6 * i];
     lk_err = 0;
 }
-static void lk_load(void)                   /* on the private stack; the engine is off */
+SMALL static void lk_load(void)                   /* on the private stack; the engine is off */
 {
     look_t *e = &lk[lk_want];
     u32 z[24], n = e->len - 96u;
@@ -378,7 +381,7 @@ static u32 look_list(u32 *r, int editing)
     return cur;
 }
 static int look_say(const u16 *s) { lk_msg = s; lk_msgt = SYSMS; return 1; }
-static int look_set(u32 *r, u32 v)
+SMALL static int look_set(u32 *r, u32 v)
 {
     u32 was;
     if (!VE_IN || (VE_ON & 2u) || lp_busy) return 0;
@@ -498,7 +501,7 @@ int ut_draw(u32 *r, u32 ui)
     return ret;
 }
 
-static void mods(u32 off)
+SMALL static void mods(u32 off)
 {
     volatile u8 *save = (volatile u8 *)MSSAVE;
     if (off == R8(MSOFF))
@@ -519,7 +522,7 @@ static void mods(u32 off)
 
 typedef void (*fn_t)(void);
 
-int ut_commit(u32 *r)
+SMALL int ut_commit(u32 *r)
 {
     int k = kind_of(r);
     u32 v = r[4];
@@ -598,7 +601,7 @@ static u32 look_id(const char *s)       /* 1..254 */
     return h % 254u + 1u;
 }
 static u32 ls_check(u32 v) { v &= 0x03FFFFFFu; return (v ^ v >> 6 ^ v >> 12 ^ v >> 18 ^ v >> 24 ^ 0x2Au) & 63u; }
-static u32 ls_now(void)
+SMALL static u32 ls_now(void)
 {
     struct ts_hdr *h = themes();
     u32 v = VE_IN && VE_ON ? look_id(ut_look) : 0;
@@ -608,7 +611,7 @@ static u32 ls_now(void)
     v |= (u32)(R8(MSOFF) != 0) << 23 | (TW_IN ? R32(TW_QV) & 3u : 0) << 24;
     return v;
 }
-static void ls_take(u32 v)              /* everything but the look */
+SMALL static void ls_take(u32 v)              /* everything but the look */
 {
     struct ts_hdr *h = themes();
     u32 b = v >> 16 & 7u;
@@ -623,7 +626,7 @@ static void ls_take(u32 v)              /* everything but the look */
     b = v >> 8 & 31u;
     if (h && !h->busy && h->cur != b && b <= h->nt) { h->target = (u8)b; ((fn_t)R32(TS_BASE + 4))(); }
 }
-static void ls_look(void)               /* the other deck's look, once no track runs */
+SMALL static void ls_look(void)               /* the other deck's look, once no track runs */
 {
     u32 i;
     if ((int)(SYSMS - ls_wt) < 1000 || (VE_ON & 2u)) return;
@@ -646,7 +649,7 @@ static void ls_look(void)               /* the other deck's look, once no track 
     if (++ls_tries >= 5u) { ls_wlook = 0; ls_last = ls_now(); }       /* not on the stick: keep ours */
     else ls_wt = SYSMS + 4000u;
 }
-static void ls_piece(void)              /* on the private stack: one piece of the look file */
+SMALL static void ls_piece(void)              /* on the private stack: one piece of the look file */
 {
     look_t *e = &lk[lk_want];
     u32 n = e->len - 96u, k;
@@ -679,6 +682,89 @@ fail:
     if (++ls_tries >= 5u) { ls_wlook = 0; ls_last = ls_now(); }
     else ls_wt = SYSMS + 4000u;
 }
+/* ------------------------------------------- SETTINGS KEPT ON THE STICK --
+ * The mod settings of the last session come back when the deck starts. The
+ * deck itself keeps its filter conditions in PIONEER/rekordbox/RBFLTR.DAT: it
+ * reads them when a stick is mounted and writes them about a second after they
+ * change (tools/trackfilter/tf.c). The RATING condition ("equals") is stored
+ * as {stars, 0}; that second number is never looked at. The settings go there:
+ * bits 0..25 as in LINKED DECKS, 26 VINYL MIXING MODE, 27 OWN SETTINGS, 28..31
+ * a check (0 is never right). We never write a file ourselves. A stick that
+ * has nothing of ours, or a check that is wrong: nothing happens.
+ * The filter's own rows write {stars, 0}: ours is put back then (and on another
+ * stick that has none). If the deck does not take it, we stop for good.
+ * MODS = OFF is not kept, and nothing is saved while they are off. */
+#define RATING (0x09603674u + 8u + 0x1Cu * 2u)      /* the deck's condition store (tf.c ENT(2)) */
+#define SV_WAIT 10000u                  /* ms after the mount: the deck has read the file by then */
+u32 ut_sv[3];                           /* diagnostics: restored value, saves, last value saved */
+static u32 sv_dead, sv_done, sv_look, sv_base, sv_last, sv_t, sv_mt;
+
+SMALL static u32 rating(u32 i)
+{
+    u32 p = R32(RATING + 0x10u);
+    return i < R16(RATING + 0xEu) && p >= 0x08000000u && p < 0x10000000u ? R32(p + 4u * i) : 0;
+}
+SMALL static u32 sv_now(void)
+{
+    u32 v = ls_now() | (u32)(R8(MSHIDE) != 0) << 26 | ls_own << 27, c = 9, i;
+    for (i = 0; i < 28; i += 4) c ^= v >> i;
+    return v | c << 28;
+}
+SMALL static int sv_good(u32 v)
+{
+    u32 c = 9, i;
+    for (i = 0; i < 32; i += 4) c ^= v >> i;
+    return v && !(c & 15u);
+}
+SMALL static void sv_write(void)        /* on the private stack */
+{
+    u32 b[3], changed = 0, n = R16(RATING + 0xEu);
+    b[0] = (u32)(R32(RATING + 4u) == 1u) | 2u << 16;
+    b[1] = n ? rating(0) : 3u;          /* 3 stars, not ticked = what the filter screen starts with */
+    b[2] = sv_base;
+    ((int (*)(u32, int, int, u32, u32, u32 *))0x08B34D5Au)(0x300, 7, 0, 12, (u32)b, &changed);
+    ut_sv[1]++; ut_sv[2] = sv_base;
+    sv_dead = rating(1) != sv_base;
+}
+/* -> 1: a look is still being brought back, LINKED DECKS waits */
+SMALL static int sv_tick(void)
+{
+    u32 t = SYSMS, v;
+    if (R8(MSOFF)) return 0;
+    if (sv_look) {
+        if (ls_wlook && (ls_now() & 255u) == ls_was) ls_look();
+        else ls_wlook = 0;                  /* it is there, or another one was picked here */
+        if (ls_wlook) return 1;
+        sv_look = 0;
+        ls_last = ls_now();
+        sv_base = sv_last = sv_now();
+        return 1;
+    }
+    v = sv_now();
+    if (!sv_base) { sv_base = sv_last = v; sv_mt = t; }
+    if (R32(MNT + 3u * 0xA4u + 8u) != 2u) sv_mt = t;
+    if (!sv_done && sv_good(rating(1))) {
+        v = rating(1);
+        sv_done = 1; ut_sv[0] = v;
+        R8(MSHIDE) = (u8)(v >> 26 & 1u);
+        if (ls_seq && !(v >> 27 & 1u)) return 0;       /* a linked deck's settings are here already: they win */
+        ls_take(v & 0x037FFFFFu);
+        ls_own = v >> 27 & 1u;
+        ls_was = ls_now() & 255u;
+        ls_last = ls_now();
+        sv_base = sv_last = sv_now();
+        if (VE_IN && ls_was != (v & 255u)) {
+            ls_wlook = (v & 255u) + 1u; ls_wt = t - 2000u; ls_tries = 0; sv_look = 1;
+        }
+        return 1;
+    }
+    if (v != sv_last) { sv_last = v; sv_t = t; }
+    if ((v != sv_base || (sv_done && !rating(1))) && !sv_dead && t - sv_t > 2000u && t - sv_mt > SV_WAIT) {
+        sv_base = v; sv_done = 1;
+        if (rating(1) != v) look_call(sv_write, LSTACK);
+    }
+    return 0;
+}
 void ls_tick(void)
 {
     static const char NM[8] = "XDJ-700";
@@ -687,6 +773,7 @@ void ls_tick(void)
     if (lp_busy) { look_call(ls_piece, LSTACK); return; }
     if (++ls_up & 3u) return;
     if (ls_up <= 60u || (VE_IN && (VE_ON & 2u) && !ls_wlook)) { ls_last = ls_now(); return; }     /* just loaded: that is no change */
+    if (sv_tick()) return;
     if (me < 1u || me > 4u) return;
     for (p = 1; p <= 4; p++) {
         u32 a = REC_AT(p), v = R32(a + 0x118u), w = R32(a + 0x114u);

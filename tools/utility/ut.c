@@ -237,29 +237,33 @@ static struct ts_hdr *themes(void)
 #define POSL     (*(volatile u32 *)0xAC0E6D18u)
 #define MAXL 24
 typedef struct { char name[16]; u32 at, len, sum, rsv; } look_t;
-static look_t lk[MAXL];
-static u16 lkn[MAXL + 2][17];
-static const u16 *lkv[MAXL + 3], *lkm[MAXL + 3];
+/* in the engine's area, between its scratch (ends 0x09A3D900) and LSTACK (1.2 KB used): no room behind the code */
+#define lk  ((look_t *)0x09A3D900u)                      /* MAXL */
+#define lkn ((u16 (*)[17])0x09A3DC00u)                   /* MAXL + 2 */
+#define lkv ((const u16 **)0x09A3DF80u)                  /* MAXL + 3 */
+#define lkm ((const u16 **)0x09A3E000u)                  /* MAXL + 3 */
 static u32 lk_n, lk_try, lk_msgt, lk_want, lk_err;
-static u32 lp_busy;                     /* sv_tick: a look is being read a piece at a time */
+static u32 lp_busy;                     /* ls_tick: a look is being read a piece at a time */
+static u32 lp_was, ls_wlook, sv_look;
+static void *lp_h;
 static const u16 *lk_msg;
 u32 ut_lst[4];                          /* diagnostics: reads, switches, last error, r15 */
 static const u16 S_CLASSIC[] = u"CLASSIC", S_STOP[] = u"PAUSE TRACK FIRST",
-    S_STICK[] = u"NOT ON STICK", S_READ[] = u"READ ERROR";
+    S_STICK[] = u"NOT ON STICK", S_READ[] = u"READ ERROR", S_LOAD[] = u"LOADING";
 
 /* own stick first, then a linked player's (LINK: the file comes over the
  * network, device type 5; read and seek with the deck's generic media calls) */
 static int lk_net;
-static void *lk_open(void)
+static const u16 P_LOOKS[] = u"C:/XDJMODS/LOOKS.BIN", P_FILTER[] = u"C:/PIONEER/rekordbox/RBFLTR.DAT";
+SMALL static void *lk_open(const u16 *P, u32 last)       /* last = 0: the own stick only */
 {
-    static const u16 P[] = u"C:/XDJMODS/LOOKS.BIN";
     static const u32 MODE_R = 'r';
-    u16 p[sizeof P / 2];
-    for (u32 pl = 0; pl <= 4; pl++) {
+    u16 p[sizeof P_FILTER / 2];
+    for (u32 pl = 0; pl <= last; pl++) {
         u32 i, a = MNT + pl * 0x3FCu + 3u * 0xA4u, f, k, l = R8(a + 4u), t = 0;
         void *h;
         if (R32(a + 8u) != 2u || l < 'A' || l > 'Z') continue;
-        for (i = 0; i < sizeof P / 2; i++) p[i] = P[i];
+        for (i = 0; (p[i] = P[i]) != 0; i++) ;
         p[0] = (u16)l;
         h = ((void *(*)(const u16 *, const void *, void *))0x08DDF53Cu)(p, &MODE_R, 0);
         if (!h) continue;
@@ -296,7 +300,7 @@ static u32 lk_sum(const u8 *b, u32 n) { u32 s = 5381u; while (n--) s = s * 33u +
 SMALL static void lk_index(void)                  /* on the private stack */
 {
     u32 hd[4], i;
-    void *h = lk_open();
+    void *h = lk_open(P_LOOKS, 4);
     lk_n = 0;
     if (!h) return;
     ut_lst[0]++;
@@ -321,18 +325,6 @@ SMALL static void lk_commit(const u32 *z, u32 n, u32 sum)    /* PACKED holds n b
     for (i = 0; i < 24; i++) if (i % 6) VE_LZ[i] = z[i];
     for (i = 0; i < 4; i++) VE_LZ[18 - 6 * i] = z[18 - 6 * i];
     lk_err = 0;
-}
-SMALL static void lk_load(void)                   /* on the private stack; the engine is off */
-{
-    look_t *e = &lk[lk_want];
-    u32 z[24], n = e->len - 96u;
-    void *h = lk_open();
-    lk_err = 1;
-    if (!h) return;
-    lk_err = 2;
-    if (lk_seek(h, e->at) == 0 && lk_read(h, (u32)z, 96u) && lk_read(h, PACKED, n))
-        lk_commit(z, n, e->sum);
-    ((int (*)(void *, void *))0x08DDF992u)(h, 0);
 }
 extern void look_call(void (*fn)(void), u32 top);
 
@@ -379,28 +371,27 @@ SMALL static u32 look_list(u32 *r, int editing)
  * file showed first, for seconds (deck, 2026-12-23). */
 static u32 bt;
 static int look_say(const u16 *s) { lk_msg = s; lk_msgt = SYSMS; return 1; }
+/* Read look i, a piece a pass (ls_piece). In UTILITY the old look stays on
+ * until the new one is unpacked: the waveform buffer the file goes through is
+ * not on that screen. (deck, 2026-12-23: the classic screen flashed up) */
+SMALL static void lp_go(u32 i)
+{
+    lk_want = i; lp_was = VE_ON;
+    if (R32(MODEW) != 6u) VE_ON = 0;
+    nap();                                  /* a screen being drawn right now is finished */
+    lp_h = 0; lp_busy = 1;
+}
 SMALL static int look_set(u32 *r, u32 v)
 {
-    u32 was;
     if (!VE_IN || (VE_ON & 2u) || lp_busy) return 0;
-    bt = 2;
+    bt = 2; ls_wlook = sv_look = 0;
     if (v == 0) { VE_ON = 0; return 1; }
-    if (v > lk_n || same(lk[v - 1].name, ut_look)) { VE_ON = 1; return 1; }   /* still in memory */
+    if (v > lk_n) { VE_ON = 1; return 1; }  /* only in memory */
+    /* The one in memory is read again too, like any other. (deck, 2026-12-23:
+     * switched straight on from memory, the 3000 look froze the deck) */
     if (moving()) return look_say(S_STOP);
-    lk_want = v - 1; was = VE_ON;
-    VE_ON = 0;
-    nap();                                  /* a screen being drawn right now is finished */
-    look_call(lk_load, LSTACK);
-    ut_lst[2] = lk_err;
-    if (lk_err) {                           /* nothing was unpacked: the old look is whole */
-        VE_ON = was;
-        lk_n = 0; lk_try = 0;               /* another stick? read its list again */
-        return look_say(lk_err == 1 ? S_STICK : S_READ);
-    }
-    for (int i = 0; i < 16; i++) ut_look[i] = lk[lk_want].name[i];
-    VE_ON = 2u | VE_BAD << 2;               /* the engine goes on once all is unpacked */
-    ut_lst[1]++;
-    return 1;
+    lp_go(v - 1);
+    return look_say(S_LOAD);
 }
 
 static int kind_of(u32 *r)
@@ -600,9 +591,10 @@ SMALL int ut_commit(u32 *r)
 u32 ls_prev = 0x08DB5E6Au;              /* the deck's function behind our pool */
 u32 ut_ls[2];                           /* diagnostics: taken from a linked deck, sent */
 u32 ut_lsup;                            /* ticks seen (tests: is the screen task still running?) */
-static u32 ls_up, ls_wlook, ls_wt, ls_tries, ls_was;
-static void *lp_h;
-static u32 lp_z[24], lp_off, lp_was;
+static u32 ls_up, ls_wt, ls_tries, ls_was;
+static u32 lp_z[24], lp_off;
+static u32 lk_show;                     /* 1 = UTILITY's list is to be painted in the new look */
+static u32 th_want;                     /* the saved theme + 1, until the look is there */
 
 static u32 look_id(const char *s)       /* 1..254 */
 {
@@ -617,14 +609,31 @@ SMALL static u32 ls_check(u32 v, u32 vinyl) { v &= 0x03FFFFFFu; return (v ^ v >>
 static u32 md_off, md_theme;            /* MODS as last seen here; the theme that comes back with them */
 static void theme(struct ts_hdr *h, u32 b)
 {
+    th_want = 0;
     if (h->cur != b) { h->target = (u8)b; ((fn_t)R32(TS_BASE + 4))(); }
 }
 /* MODS OFF / ON, whichever menu it came from: the theme goes with it (its
  * colours are painted into the deck's pictures, no byte to look at), and
  * UTILITY has only the MODS row while it is OFF. The list's place: 0x0BA37314
  * first row shown, 0x0BA37214 line of the bar (0..6), 0x0BA37250 editing. */
+#define TRACK_LEN 0x0BA3C050u           /* the loaded track's length, 0 = none */
 #define UCOUNT  0x0E736750u
 #define UT_SHOW ((void (*)(u32, u32, u32))0x08DD2212u)  /* first row, line, 1 = paint it all */
+static void ut_paint(void) { if (R32(MODEW) == 6u) UT_SHOW(R32(0x0BA37314u), R32(0x0BA37214u), 1u); }
+/* No stick in any deck and no track loaded: MODS OFF by itself (nothing is
+ * saved), back when a stick is in. MODS can still be turned on by hand. */
+static u32 uo, uo_t;
+SMALL static void uo_follow(void)
+{
+    u32 pl;
+    for (pl = 0; pl <= 4; pl++) if (R32(MNT + pl * 0x3FCu + 3u * 0xA4u + 8u) == 2u) break;
+    if (pl <= 4) {
+        uo_t = SYSMS;
+        if (uo) { uo = 0; mods(0); }
+    } else if (!uo_t) return;                    /* never saw one: the mods came over the cable */
+    else if (R32(TRACK_LEN)) uo_t = SYSMS;
+    else if (!uo && SYSMS - uo_t > 3000u && !R8(MSOFF)) { uo = 1; mods(1); }
+}
 SMALL static void md_follow(void)
 {
     u32 off = R8(MSOFF) != 0, n = NSTOCK + (off ? 1u : NOURS), *r = ut_tab[NSTOCK];
@@ -642,16 +651,16 @@ SMALL static void md_follow(void)
     if (h && off) md_theme = h->cur;
     md_off = off;
     if (h) theme(h, off ? 0 : md_theme);
-    if (R32(MODEW) == 6u) UT_SHOW(R32(0x0BA37314u), R32(0x0BA37214u), 1u);     /* the THEME row has another value now */
+    ut_paint();                              /* the THEME row has another value now */
 }
 SMALL static u32 ls_now(void)
 {
     struct ts_hdr *h = themes();
     u32 v = VE_IN && (VE_ON || bt == 1u) ? look_id(ut_look) : 0;
-    v |= (h ? (md_off ? md_theme : h->cur) & 31u : 0) << 8 | (u32)(WAVE & 3u) << 13 | (u32)(R8(MSHIDE) != 0) << 26;
+    v |= (h ? (md_off ? md_theme : th_want ? th_want - 1u : h->cur) & 31u : 0) << 8 | (u32)(WAVE & 3u) << 13 | (u32)(R8(MSHIDE) != 0) << 26;
     v |= (u32)(PM_IN && R32(PM_MODE) == 1u) << 15;         /* 16..19 free */
     v |= (R8(MSHCCOL) & 3u) << 20 | (u32)(VE_IN && VE_CAM && R32(VE_CAM) == 1u) << 22;
-    v |= (u32)(R8(MSOFF) != 0) << 23 | (TW_IN ? R32(TW_QV) & 3u : 0) << 24;
+    v |= (u32)(R8(MSOFF) != 0 && !uo) << 23 | (TW_IN ? R32(TW_QV) & 3u : 0) << 24;
     return v;
 }
 SMALL static void ls_take(u32 v)              /* everything but the look */
@@ -669,7 +678,7 @@ SMALL static void ls_take(u32 v)              /* everything but the look */
     if (h && !h->busy && b <= h->nt) {
         md_off = R8(MSOFF);
         if (md_off) { md_theme = b; b = 0; }
-        theme(h, b);
+        th_want = b + 1u;                       /* after the look (ls_tick) */
     }
 }
 SMALL static void ls_look(void)               /* the wanted look, once no track runs */
@@ -687,9 +696,7 @@ SMALL static void ls_look(void)               /* the wanted look, once no track 
         /* 2.1.1: the file can come over LINK in 2 KB pieces -- reading it all
          * here stopped this deck's screen for many seconds (looked frozen).
          * ls_tick now reads one piece a pass (ls_piece). */
-        lk_want = i; lp_was = VE_ON; VE_ON = 0;
-        nap();                              /* a screen being drawn right now is finished */
-        lp_h = 0; lp_busy = 1;
+        lp_go(i);
         return;
     }
     if (++ls_tries >= 5u) { ls_wlook = 0; }       /* not on the stick: keep ours */
@@ -699,8 +706,14 @@ SMALL static void ls_piece(void)              /* on the private stack: one piece
 {
     look_t *e = &lk[lk_want];
     u32 n = e->len - 96u, k;
+    lk_msgt = SYSMS;                            /* LOADING */
+    if (R32(MODEW) != 6u && VE_ON == 1u) {      /* UTILITY left: the look wants its buffer. Off, and again */
+        VE_ON = 0; nap();
+        if (lp_h) ((int (*)(void *, void *))0x08DDF992u)(lp_h, 0);
+        lp_h = 0;
+    }
     if (!lp_h) {
-        lp_h = lk_open(); lp_off = 0; lk_err = 1;
+        lp_h = lk_open(P_LOOKS, 4); lp_off = 0; lk_err = 1;
         if (!lp_h) goto fail;
         lk_err = 2;
         if (lk_seek(lp_h, e->at) != 0 || !lk_read(lp_h, (u32)lp_z, 96u)) goto fail;
@@ -714,26 +727,31 @@ SMALL static void ls_piece(void)              /* on the private stack: one piece
     ((int (*)(void *, void *))0x08DDF992u)(lp_h, 0);
     lp_h = 0; lp_busy = 0;
     lk_commit(lp_z, n, e->sum);
-    ut_lst[2] = lk_err;
-    if (lk_err) { VE_ON = lp_was; lk_n = 0; lk_try = 0; ls_wlook = 0; return; }
+    if (lk_err) { ls_tries = 9; goto fail; }
+    ut_lst[2] = 0;
     for (int i = 0; i < 16; i++) ut_look[i] = e->name[i];
     VE_ON = 2u | VE_BAD << 2;               /* the engine goes on once all is unpacked */
     ut_lst[1]++; ls_wlook = 0; bt = 2;
+    lk_msg = 0; lk_show = 1;
     return;
 fail:
     ut_lst[2] = lk_err;
     if (lp_h) ((int (*)(void *, void *))0x08DDF992u)(lp_h, 0);
     lp_h = 0; lp_busy = 0;
-    VE_ON = lp_was; lk_n = 0; lk_try = 0;   /* the old look is whole: nothing was unpacked */
+    /* The old look is whole: nothing was unpacked. On again if it was, or if it is the one that was wanted. */
+    VE_ON = (lp_was & 1u) | (u32)same(e->name, ut_look) ? 2u | VE_BAD << 2 : 0;
+    lk_n = 0; lk_try = 0; lk_show = 1;
+    if (!ls_wlook) look_say(lk_err == 1 ? S_STICK : S_READ);
+    else if (same(e->name, ut_look)) { ls_wlook = 0; bt = 2; }
     if (++ls_tries >= 5u) { ls_wlook = 0; }
     else ls_wt = SYSMS + 4000u;
 }
 #define RATING (0x09603674u + 8u + 0x1Cu * 2u)      /* the deck's condition store (tf.c ENT(2)) */
 #define FW_TASK 0x0981A298u             /* the filter file writer's own record */
 #define SV_WAIT 10000u                  /* ms after the mount: the deck has read the file by then */
-#define TRACK_LEN 0x0BA3C050u           /* the loaded track's length, 0 = none */
 u32 ut_sv[3];                           /* diagnostics: value brought back, saves, last value saved */
-static u32 sv_dead, sv_look, sv_t0, sv_mt;
+static u32 sv_dead, sv_t0, sv_mt;
+static u32 sv_f, sv_ftry;                /* the number in the stick's filter file; times looked for */
 static u32 sv_base;                     /* the settings when last brought back / saved: other ones = changed here */
 static u32 sv_shut;                     /* 1 = a track was loaded or a setting changed: nothing comes in any more */
 static u32 sv_own, sv_peer;             /* 1 = that source has been used */
@@ -771,6 +789,26 @@ SMALL static void sv_write(void)        /* on the private stack */
      * value sends it off at once; 2 is its own "at work". */
     if (!sv_dead && R32(FW_TASK) == 0xFD031002u && R32(FW_TASK + 0x44u) == 1u) R32(FW_TASK + 0x44u) = 2u;
 }
+/* The deck itself reads the filter file only about 7 s after the start; the
+ * stick is there long before. "FMAI" head, then "FCND" blocks {id, u32 head
+ * size, u32 size, u32 number, ...}, big-endian; 7 = RATING: {.., stars, ours} */
+SMALL static u32 be(const u8 *p) { return (u32)p[0] << 24 | (u32)p[1] << 16 | (u32)p[2] << 8 | p[3]; }
+SMALL static void sv_file(void)         /* on the private stack */
+{
+    u8 b[512];
+    u32 n, i;
+    void *h = lk_open(P_FILTER, 0);
+    sv_f = 0;
+    if (!h) return;
+    if (!lk_net && lk_read(h, (u32)b, 12u) && be(b) == 0x464D4149u && (n = be(b + 8)) > 12u && n <= sizeof b
+        && lk_read(h, (u32)b + 12u, n - 12u))
+        for (i = be(b + 4); i + 28u <= n; i += be(b + i + 8)) {
+            if (be(b + i) != 0x46434E44u || be(b + i + 8) < 16u) break;
+            if (be(b + i + 12) == 7u && be(b + i + 8) >= 28u) sv_f = be(b + i + 24);
+        }
+    ((int (*)(void *, void *))0x08DDF992u)(h, 0);
+    if (!sv_good(sv_f)) sv_f = 0;
+}
 /* use these settings (27 bits) -> 1, 0 = not yet */
 SMALL static int sv_take(u32 v)
 {
@@ -795,8 +833,10 @@ void ls_tick(void)
     if (ls_up < 60u && bt != 2u && VE_IN && VE_ON == 1u) { VE_ON = 0; bt = 1; }  /* (the mods file may switch it on after us) */
     if (lp_busy) { look_call(ls_piece, LSTACK); return; }
     if (++ls_up & 3u) return;
+    uo_follow();
     md_follow();
-    if (ls_up <= 60u || (VE_IN && (VE_ON & 2u) && !ls_wlook)) return;       /* still starting */
+    if (lk_show && !(VE_ON & 2u) && !R32(0x0BA37250u)) { lk_show = 0; ut_paint(); return; }
+    if (ls_up <= 16u || (VE_IN && (VE_ON & 2u) && !ls_wlook)) return;       /* still starting */
     if (R32(TRACK_LEN)) sv_shut = 1;
     if (sv_look) {                          /* a look is being brought back */
         if (ls_wlook && (ls_now() & 255u) != ls_was) ls_wlook = sv_look = 0;    /* another one was picked here */
@@ -807,9 +847,11 @@ void ls_tick(void)
         sv_look = 0;
         return;
     }
+    struct ts_hdr *h = themes();
+    if (th_want && h && !h->busy) { theme(h, th_want - 1u); return; }   /* the look is on the screen: its colors */
     v = ls_now();
     if (!sv_t0) { sv_t0 = t | 1u; sv_base = v; sv_mt = t; }
-    if (bt == 1u && (sv_own | sv_peer | sv_shut || (int)(t - sv_t0) > 12000)) { VE_ON = 1; bt = 2; }    /* nothing else to wait for */
+    if (bt == 1u && (sv_own | sv_peer | sv_shut || (int)(t - sv_t0) > 5000)) { VE_ON = 1; bt = 2; }    /* nothing else to wait for */
     s = rating(1);
     if (!sv_good(s)) s = 0;
     /* ---- the own stick */
@@ -820,6 +862,11 @@ void ls_tick(void)
         s = 0;
     } else {
         if (!sv_in) sv_in = 1;
+        if (!sv_own && !sv_shut && sv_in == 1u && sv_ftry < 3u) {  /* the start: at once, from the file */
+            if (!sv_f) { sv_ftry++; look_call(sv_file, LSTACK); }
+            if (sv_f && sv_take(sv_f)) { sv_own = 1; sv_ftry = 9; }
+            if (sv_f) return;
+        }
         /* has the deck read its file? Ours in the store = yes, else wait */
         ready = t - sv_mt > SV_WAIT || (s && (sv_in == 1u || sv_ours));
         if (!ready) return;

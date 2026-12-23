@@ -1,7 +1,7 @@
 # Unreleased
 
-Used on three real decks up to the settings memory; the last four fixes below
-marked (*) only with the 1.15 firmware in the emulator and simulated decks.
+Used on three real decks, except what is marked (*): that only with the 1.15
+firmware in the emulator and simulated decks.
 
 ## New
 
@@ -34,18 +34,30 @@ marked (*) only with the 1.15 firmware in the emulator and simulated decks.
   LENGTH and HOT CUE GATE right above it.
 - In the Minimal look's menu, SYNC and MASTER are now the last two.
 
-- **MODS OFF is all stock (*).** The theme goes too, and UTILITY shows only the
+- **No USB, no mods (*).** With no USB in any deck and no track loaded, the mods
+  go off after 3 seconds, and come back with the next USB. MODS ON by hand works
+  without one.
+- **MODS OFF is all stock.** The theme goes too, and UTILITY shows only the
   MODS row. MODS ON brings back every row, the theme and all settings.
 
 ## Fixed
 
-- **Phase meter with three or more decks (*).** TYPE 1 and the looks' upper row
+- **A theme change, MODS OFF and MODS ON stopped the deck for about 5 seconds
+  (*).** The colors over LINK had moved into the memory of the theme's color
+  table, so every change took the slow way: 9 times faster now.
+- **The saved settings are there sooner (*)**: read from the stick right away, not
+  once the deck itself has read them. First the look, then the theme.
+- **The classic screen flashed up between two looks (*).** The old look stays
+  until the new one is ready.
+- **3000 froze the deck on SCREEN LOOK (one deck report, not reproduced) (*).** The
+  look still in memory is now read from the stick like the others.
+- **Phase meter with three or more decks.** TYPE 1 and the looks' upper row
   took the master's beat from player 2 whoever was master. It now follows the
   deck that is master, on the beat as soon as the master changes.
-- **No upper row on the deck that is master (*).**
-- **The mods file's look no longer shows before yours at power-on (*).** The deck
+- **No upper row on the deck that is master.**
+- **The mods file's look no longer shows before yours at power-on.** The deck
   keeps its own screen until it knows which look to bring back; with nothing
-  saved anywhere the mods file's look comes after about 12 seconds.
+  saved anywhere the mods file's look comes after about 5 seconds.
 - **Waveforms not matching the audio, or each other.** Right after a track
   change the deck still holds the last track's waveform data for a moment. The
   screens could copy it then and keep it for the whole track, on the big

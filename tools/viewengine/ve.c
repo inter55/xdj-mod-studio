@@ -2878,9 +2878,9 @@ static void unpack_screens(void)
         u32 dst = ve_lz[k][2];
         if (lz_one(k)) { if (k == 3) ; else if (k == 2) ve_blob8 = dst; else if (k) ve_blob7 = dst; else ve_blob = dst; ve_lz_done++; }
         else ve_lz_bad++;
-        cb = 0; rg_valid = 0;
-        return;                                 /* one per screen refresh */
     }
+    cb = 0; rg_valid = 0;                       /* (the packed data went through the waveform buffer) */
+    if ((ve_on & 3u) == 2u) ve_on = ve_lz_bad == ve_on >> 2;       /* a look from the stick: on if all four are good */
 }
 
 static u32 design(void)                     /* the design the deck's screen calls for, 0 = none */
@@ -3021,8 +3021,7 @@ int ve_txt_c(u32 dst, u32 col)
 void ve_flush(u32 dev, u32 req)
 {
     (void)dev;
-    if (ve_lz[0][0] | ve_lz[1][0] | ve_lz[2][0] | ve_lz[3][0]) unpack_screens();
-    else if ((ve_on & 3u) == 2u) ve_on = ve_lz_bad == ve_on >> 2;       /* a look from the stick: on once all four are good */
+    if ((ve_lz[0][0] | ve_lz[1][0] | ve_lz[2][0] | ve_lz[3][0]) || (ve_on & 3u) == 2u) unpack_screens();
     use_design();
     {   /* colours + letters for the TRACK FILTER screen (tools/trackfilter/tfs.c) */
         u32 pg = ve_blob8 ? R32(ve_blob8 + 4u) : 0, on = ve_on == 1u && !R8(MSOFF) && pg > 64u;

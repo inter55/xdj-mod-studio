@@ -61,7 +61,7 @@ class Deck(H.Box):
         for a in (SETCOND, OPEN, CLOSE, READ, SEEK, SLEEP, TSAPPLY, SHOW):
             m.w16(a, 0x000B); m.w16(a + 2, 0x0009)
         m.w32(SYSMS, 20_000)
-        m.w32(COUNT, 16 + 17); self.shown, self.seen = [], set()
+        m.w32(COUNT, 16 + 17); self.shown, self.seen, self.hist = [], set(), []
 
     def insert(self, stick):
         self.stick, self.read = stick, self.at + 5
@@ -72,6 +72,13 @@ class Deck(H.Box):
 
     def ours(self):
         return self.stick["rating"][1] if self.stick.get("rating") else 0
+
+    def filter_file(self):                                 # as the deck writes it (1.15 in the emulator, 2026-12-23)
+        r = self.stick.get("rating")
+        if r is None or not self.stick.get("file", True): return None
+        c = lambda n, head, *v: struct.pack(f">4s4I{len(v)}I", b"FCND", 20, 20 + 4 * len(v), n, head, *v)      # noqa: E731
+        b = c(6, 0x00060002, 12220, 13780) + c(12, 0x00110004, 16, 15, 14, 18) + c(7, 2 | r[2] << 24, r[0], r[1]) + c(15, 0x00110001, 0)
+        return struct.pack(">4s3I", b"FMAI", 0x74, 0x74 + len(b), 0).ljust(0x70, b" ") + struct.pack(">I", 4) + b
 
     def store(self):                                       # the deck's condition store, from the stick's file
         # as the firmware leaves it (2026-12-23, emulator): with a library on the stick every condition is set up, with
@@ -105,11 +112,15 @@ class Deck(H.Box):
                     self.stick["rating"] = [m.r32(b + 4), m.r32(b + 8), m.r8(b) & 1]
                     self.store()
             elif p == OPEN:
-                self.fpos = 0
+                self.fpos, path, q = 0, "", g(4)
+                while m.r16(q): path += chr(m.r16(q)); q += 2
+                f = path[3:]
+                if f == "PIONEER/rekordbox/RBFLTR.DAT": self.file = self.filter_file()
+                else: self.file = self.stick.get("looks") if f == "XDJMODS/LOOKS.BIN" else None
                 m.w32(HANDLE, HANDLE + 64); m.w8(HANDLE + 64 + 17, 0); m.w16(0x0C8D8028 + 0x20 * 12, 3)
-                c.set_gr(0, HANDLE if "looks" in self.stick else 0)
+                c.set_gr(0, HANDLE if self.file else 0)
             elif p == READ:
-                d = self.stick["looks"][self.fpos:self.fpos + g(6)]
+                d = self.file[self.fpos:self.fpos + g(6)]
                 m.put(g(4), d); self.fpos += len(d); c.set_gr(0, len(d))
             elif p == SEEK:
                 self.fpos = g(5); c.set_gr(0, 0)
@@ -135,9 +146,9 @@ class Deck(H.Box):
                 self.store()
             for _ in range(4):
                 self.call("ls_tick")
-                self.seen.add(self.get()["look"])           # what the screen showed since power-on
-            if self.m.r32(self.on) & 2:                     # the engine has unpacked the look
-                self.m.w32(self.on, 1)
+                if self.m.r32(self.on) & 2: self.m.w32(self.on, 1)      # the engine has unpacked the look
+                g = self.get(); self.seen.add(g["look"])     # what the screen showed since power-on
+                if not self.hist or self.hist[-1][1:] != (g["look"], g["theme"]): self.hist.append((self.at / 5, g["look"], g["theme"]))
 
     def mods(self, off):                                    # UTILITY > MODS, through the row itself
         import utility as U
@@ -223,6 +234,35 @@ def off_and_looks():
     chk("nothing saved anywhere: the mods file's look", d.get()["look"] == "club" and d.writes == 0)
     d = Deck({"in": False}); d.run(3); d.play(); d.run(1)
     chk("a track loaded early: it does not wait any longer", d.get()["look"] == "club")
+    # 2026-12-23, second round: the start is quick, the look comes before the theme, no classic screen between two looks
+    st = {"rating": [3, 0, 0], "looks": looks()}; d = Deck(st); d.run(18); d.set(**A); d.run(1)
+    d = Deck(st); d.run(25); t = [x for x in d.hist if x[1:] == ("retro", 4)][0][0]
+    chk(f"the start: classic, the look, then its theme {d.hist}", [x[1:] for x in d.hist] == [("classic", 0), ("retro", 0), ("retro", 4)])
+    chk(f" done {t - 4:.1f} s after the stick is there", t - 4 < 2.5)
+    q = d.sy["ut_tab"] + U.REC * (U.STOCK_N + U.ROWS.index("SCREEN LOOK"))
+    def pick(v):
+        d.m.w32(MODEW, 6); d.m.w32(q + 8, 3); d.m.w32(q + 12, 9); d.m.w32(q + 16, v); d.hist, d.shown = [], []
+        d.call("ut_commit", q); d.m.w32(q + 16, 0xFFFFFFFF); d.run(3)
+        return [x[1] for x in d.hist]
+    chk("another look in UTILITY: the old one stays until it is there", pick(1) == ["retro", "club"] and len(d.shown) >= 1)
+    pick(0); r0 = d.m.r32(d.sy["ut_lst"] + 4)
+    chk("CLASSIC, then the look that is still in memory: read again like the others", pick(1) == ["classic", "club"] and d.m.r32(d.sy["ut_lst"] + 4) == r0 + 1)
+    keep, st["looks"] = st["looks"], st["looks"][:-60] + b"x" + st["looks"][-59:]
+    chk("a damaged look: the old one stays", pick(2)[-1] == "club" and d.get()["look"] == "club")
+    del st["looks"]; pick(0); chk("the file is gone: the one in memory still works", pick(1)[-1] == "club")
+    st["looks"] = keep; d = Deck(st, look=b"other"); d.run(18); pick(0); d.m.w32(q + 16, 2); d.call("ut_commit", q); d.call("ls_tick"); d.m.w32(MODEW, 1); d.run(3)
+    chk("UTILITY left while it loads: still comes", d.get()["look"] == "retro")
+    # all USB sticks out
+    d.run(1); d = Deck(st); d.run(25); on = d.get(); kept = list(st["rating"])
+    d.play(); d.m.w32(MNT + 3 * 0xA4 + 8, 0); d.run(10)
+    chk("USB out while a track is loaded: the mods stay", d.get() == on and d.m.r8(MS.MSOFF) == 0)
+    d.m.w32(0x0BA3C050, 0); d.run(6)
+    chk("no USB, no track: the mods go off, the theme too", d.m.r8(MS.MSOFF) == 1 and d.get()["theme"] == 0 and rows(d) == ["MODS"])
+    d.mods(0); d.run(8); chk(" MODS ON by hand stays on", d.m.r8(MS.MSOFF) == 0 and d.get() == on)
+    d.insert(st); d.run(12); d.m.w32(MNT + 3 * 0xA4 + 8, 0); d.run(6); off = d.m.r8(MS.MSOFF)
+    d.insert(st); d.run(12); chk("USB in again: everything is back, nothing was saved", off == 1 and d.get() == on and st["rating"] == kept and d.m.r8(MS.MSOFF) == 0)
+    d.m.w32(MNT + 3 * 0xA4 + 8, 0); d.m.w32(MNT + 2 * 0x3FC + 3 * 0xA4 + 8, 2); d.run(10)
+    chk("another deck still has a USB: the mods stay on", d.m.r8(MS.MSOFF) == 0)
 
 
 def linked():
@@ -308,6 +348,10 @@ def linked():
 
 
 def main():
+    if sys.argv[1:]:                                        # a part by itself: looks, linked
+        {"looks": off_and_looks, "linked": linked}[sys.argv[1]]()
+        print("RESULT:", "PASS" if not H.bad else f"{H.bad} FAILED")
+        return H.bad != 0
     stick = {"rating": [4, 0, 1], "looks": looks()}         # the DJ's own filter: 4 stars, ticked
     d = Deck(stick)
     first = d.get()

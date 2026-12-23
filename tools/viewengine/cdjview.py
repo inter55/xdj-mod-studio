@@ -65,6 +65,11 @@ class _Rec:
         self.rec.append({"kind": "text", "box": tuple(int(v) for v in box), "xy": (float(x), float(y)),
                          "anchor": anchor, "segs": [(s, z, w, c, wc) for s, z, w, c, wc in segs]})
 
+    def patch(self, draw):
+        """draw() = part of the BPM / the beat rulers in the still picture:
+        UTILITY > BPM + PHASE METER = HIDE paints it over"""
+        self.rec.append(S.patch(self.img, draw))
+
     def stock(self, what, box):
         self.rec.append({"kind": "stock", "what": what, "box": tuple(int(v) for v in box)})
         self.have[what] = tuple(int(v) for v in box)
@@ -452,10 +457,10 @@ def build_3000(perf=False):
     d.rectangle((62, 76, 78, 94), fill=ORANGE)
     R.text((62, 76, 78, 94), (70, 85), [("peer", 14, 500, BG, None)], "mm")
     R.text((84, 76, 132, 95), (84, 85), [("peerbpm", 15, 500, ORANGE, None)], "lm")
-    V.text(d, (134, 86), "BPM", B(MIN), fill=ORANGE, anchor="lm")
+    R.patch(lambda: V.text(d, (134, 86), "BPM", B(MIN), fill=ORANGE, anchor="lm"))
     R.text((84, 98, 132, 117), (84, 108), [("cuebars", 15, 500, (90, 160, 255), None)], "lm")
     V.text(d, (134, 109), "Bars", B(MIN), fill=(90, 160, 255), anchor="lm")
-    d.line((218, 74, 218, 118), fill=WHITE, width=2)
+    R.patch(lambda: d.line((218, 74, 218, 118), fill=WHITE, width=2))
     R.rec.append({"kind": "ruler", "box": (168, 78, 631, 92), "line": 87, "play": 218, "step": 28,
                   "down": False, "master": True, "c": ORANGE, "tick": LAB, "bar": RED})
     R.rec.append({"kind": "ruler", "box": (168, 104, 631, 118), "line": 106, "play": 218, "step": 28,
@@ -504,7 +509,7 @@ def build_3000(perf=False):
     V.text(d, (277, 325), "REMAIN", B(MIN + 1), fill=LAB)
     V.text(d, (500, 325), "TEMPO", B(MIN + 1), fill=LAB)
     d.rectangle((670, 324, 792, 382), outline=ORANGE)
-    V.text(d, (677, 328), "BPM", B(MIN + 1), fill=ORANGE)
+    R.patch(lambda: V.text(d, (677, 328), "BPM", B(MIN + 1), fill=ORANGE))
     R.clear((268, 336, 444, 384), BG)
     R.text((338, 322, 400, 338), (340, 325), [("loop", MIN + 1, 500, ORANGE, None)], "la")
     R.text((268, 336, 444, 384), (273, 377), [("time", 46, 300, WHITE, RED),
@@ -588,10 +593,10 @@ def build_1500x(perf=False):
     d.rectangle((62, 59, 78, 77), fill=ORANGE)
     R.text((62, 59, 78, 77), (70, 68), [("peer", 14, 500, BG, None)], "mm")
     R.text((86, 59, 138, 78), (86, 68), [("peerbpm", 16, 500, ORANGE, None)], "lm")
-    V.text(d, (142, 69), "BPM", B(MIN), fill=ORANGE, anchor="lm")
+    R.patch(lambda: V.text(d, (142, 69), "BPM", B(MIN), fill=ORANGE, anchor="lm"))
     R.text((86, 80, 138, 99), (86, 90), [("cuebars", 16, 500, OWN, None)], "lm")
     V.text(d, (142, 91), "Bars", B(MIN), fill=OWN, anchor="lm")
-    d.line((400, 56, 400, 102), fill=WHITE)
+    R.patch(lambda: d.line((400, 56, 400, 102), fill=WHITE))
 
     row = ("vinyl brake", "memory", "call <", "call >", "rekordbox", "link")
     if perf:
@@ -661,7 +666,7 @@ def build_1500x(perf=False):
     V.rbox(d, (549, 354, 593, 388), outline=(120, 122, 128), rad=4)
     R.text((551, 356, 592, 387), (571, 373), [("mt", 17, 500, ORANGE, (120, 122, 128))], "mm")
     V.rbox(d, (602, 345, 790, 396), outline=EDGE, rad=4)
-    V.text(d, (640, 348), "BPM", B(MIN + 1), fill=LAB, anchor="ma")
+    R.patch(lambda: V.text(d, (640, 348), "BPM", B(MIN + 1), fill=LAB, anchor="ma"))
     R.text((604, 364, 675, 394), (654, 389), [("bpm", 30, 400, WHITE, None),
                                               ("bpm2", 18, 400, WHITE, None)], "ps")
     R.button("sync", (678, 353, 727, 388), gbtn("SYNC", font=B(14)))

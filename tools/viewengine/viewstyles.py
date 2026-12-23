@@ -181,7 +181,13 @@ class Style(J.Skin):
         self.d = R.d
         return R
 
-    def label(self, xy, s, z=12, col=None, anchor="la"):
+    def label(self, xy, s, *a, **k):
+        if s == "BPM":                                 # UTILITY > BPM + PHASE METER hides it
+            self.R.patch(lambda: self._label(xy, s, *a, **k))
+        else:
+            self._label(xy, s, *a, **k)
+
+    def _label(self, xy, s, z=12, col=None, anchor="la"):
         self.text(self.d, xy, s, self.F(z, 600), col or self.LAB, anchor)
 
     def navkey(self, dd, r, s):
@@ -337,7 +343,7 @@ class Style(J.Skin):
         self.label((96, y + 31), "TO CUE", 12, self.LAB, "lm")
         self.ruler(y + 12, px, 150, 792, True, o2)
         self.ruler(y + 28, px, 150, 792, False, self.WHITE)
-        d.line((px, y, px, y + 38), fill=self.HIGH, width=2)
+        self.R.patch(lambda: d.line((px, y, px, y + 38), fill=self.HIGH, width=2))
 
     def info(self, y):
         """the row of numbers under the pads (78 px)"""
@@ -478,7 +484,7 @@ class Retro(Style):
                             else S.Painter.F(self.p, size, weight))
         return self.p._f[k]
 
-    def label(self, xy, s, z=12, col=None, anchor="la"):
+    def _label(self, xy, s, z=12, col=None, anchor="la"):
         self.text(self.d, xy, s, self.F(11, 700), col or self.LAB, anchor)
 
     def key3(self, dd, r, on=None):
@@ -613,7 +619,7 @@ class Retro(Style):
         self.label((108, y + 31), "TO CUE", 11, None, "lm")
         self.ruler(y + 12, px, 160, 784, True, self.ACC)
         self.ruler(y + 28, px, 160, 784, False, self.LAB)
-        d.line((px, y, px, y + 38), fill=self.HIGH, width=2)
+        self.R.patch(lambda: d.line((px, y, px, y + 38), fill=self.HIGH, width=2))
 
     def perform(self):
         R, d = self.start(), self.d

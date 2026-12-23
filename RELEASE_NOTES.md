@@ -3,6 +3,15 @@
 Checked with simulated tracks and a simulated linked deck, not on a real deck
 yet.
 
+## New
+
+- **Mix by ear, like vinyl.** UTILITY › BPM + PHASE METER › HIDE takes the BPM
+  numbers (this deck's and the linked one's), the beat rulers and the beat
+  blocks off the player and PERFORM screens, in every look and on the deck's own
+  screen. SHOW brings them back. Each deck has its own setting (LINKED DECKS does
+  not share it), and it is SHOW again after power-off. The BPM column in BROWSE
+  stays. The looks need a new mods file (or LOOKS.BIN) to lose the word "BPM" too.
+
 ## Fixed
 
 - **Waveforms not matching the audio, or each other.** Right after a track

@@ -1133,7 +1133,7 @@ COLD static void disc(int cx, int cy, int r, u16 c, int ring, u16 rc)
         }
 }
 
-static void draw_field(const field_t *f, const now_t *n)
+COLD static void draw_field(const field_t *f, const now_t *n)   /* (the pixels: draw_text, fill_rect, bg_rect) */
 {
     if (f->kind == 1) {
         bg_rect(f->bx0, f->by0, f->bx1, f->by1);
@@ -1744,14 +1744,35 @@ static int menu_hit(int x0, int y0, int x1, int y1)
     u32 ma = ve_menu ? menu_at() : 0;
     return ma && x1 > MI(ma, 4) && x0 <= MI(ma, 6) && y1 > MI(ma, 5) && y0 <= MI(ma, 7);
 }
-static int field_hid(const field_t *f)
+/* UTILITY > BPM + PHASE METER = HIDE (MSHIDE): BPM numbers, beat rulers and
+ * beat dots are left out; kind 6 = something of theirs in the still picture
+ * (the word "BPM", the line through the rulers), painted over then */
+COLD static int gone(const field_t *f)
 {
-    if (!ve_menu) return 0;
+    u32 k = f->kind, s = f->seg[0].src;
+    return R8(MSHIDE) && (k == 3 || k == 4 || k == 6 || (k == 1 && (s - 10u < 2u || s == 21u)));
+}
+COLD static void field_box(const field_t *f, int *b)
+{
+    b[0] = f->bx0; b[1] = f->by0; b[2] = f->bx1; b[3] = f->by1;
     if (f->kind == 3) {                         /* dots: x, y = the first one's centre */
         int hh = f->by1 ? f->by1 : f->bx0;
-        return menu_hit(f->x - f->bx0, f->y - hh, f->x + 3 * f->bx1 + f->bx0 + 1, f->y + hh + 1);
+        b[0] = f->x - f->bx0 - 1; b[1] = f->y - hh - 1; b[2] = f->x + 3 * f->bx1 + f->bx0 + 2; b[3] = f->y + hh + 2;
     }
-    return menu_hit(f->bx0, f->by0, f->bx1, f->by1);
+}
+COLD static void put_away(const field_t *f)
+{
+    int b[4];
+    field_box(f, b);
+    bg_rect(b[0], b[1], b[2], b[3]);
+    if (f->kind == 6) fill_rect(b[0], b[1], b[2], b[3], f->seg[0].col);
+}
+COLD static int field_hid(const field_t *f)
+{
+    int b[4];
+    if (!ve_menu) return 0;
+    field_box(f, b);
+    return menu_hit(b[0], b[1], b[2], b[3]);
 }
 
 /* point the stock centre-waveform present list at the ring */
@@ -2854,6 +2875,25 @@ static u32 design(void)                     /* the design the deck's screen call
     if (mw == 7u) return ve_blob7;
     return 0;
 }
+static u8 hid_drawn[NSLOT];                     /* MSHIDE as this layer was drawn: a change = all of it again */
+/* the live values that changed since this layer was drawn last */
+COLD static __attribute__((noinline)) void fields_update(int k, const field_t *fs, int nf, const now_t *n)
+{
+    for (int i = 0; i < nf; i++) {
+        if (fs[i].tab) continue;                /* a pad's text: panel_update */
+        if (pv_fx && fs[i].by1 > FX_Y0 && fs[i].by0 < fx_y1()) continue;
+        if (field_hid(&fs[i]) || fs[i].by0 < (int)pg_cover || (fs[i].kind == 3 && pg_cover)) continue;
+        const field_t *f = &fs[i];
+        int g = gone(f);
+        u32 h = g ? 0xFFFFFFFEu : field_key(f, n);
+        if (h == lay_last[k][i]) continue;
+        if (g) put_away(f);
+        else draw_field(f, n);
+        lay_last[k][i] = h;
+        ve_fields++;
+    }
+}
+
 static int active(void) { return cb && design() == cb && blob_ok(); }
 static void zones(int on);
 COLD static void use_design(void)                /* display flush only */
@@ -3051,6 +3091,7 @@ void ve_flush(u32 dev, u32 req)
     now(&n);
     const field_t *fs = (const field_t *)(cb + HDR(H_FIELDS));
     int nf = (int)HDR(H_NF);
+    if (hid_drawn[k] != R8(MSHIDE)) { hid_drawn[k] = R8(MSHIDE); lay_drawn[k] = 0; }
     if (!lay_drawn[k]) {
         if (pg_cover < 480u) bg_rect(0, (int)pg_cover, 800, 480);
         if (pv_fx) fill_rect(0, FX_Y0, 800, fx_y1(), 0);
@@ -3088,16 +3129,7 @@ void ve_flush(u32 dev, u32 req)
     if (warn_line) warn_line--;
     if (ov_ok()) ov_update(k, &n);
     if (HDR(H_PANEL)) panel_update(k, fs, nf, &n);
-    for (int i = 0; i < nf; i++) {
-        if (fs[i].tab) continue;                /* a pad's text: panel_update */
-        if (pv_fx && fs[i].by1 > FX_Y0 && fs[i].by0 < fx_y1()) continue;
-        if (field_hid(&fs[i]) || fs[i].by0 < (int)pg_cover || (fs[i].kind == 3 && pg_cover)) continue;
-        u32 h = field_key(&fs[i], &n);
-        if (h == lay_last[k][i]) continue;
-        draw_field(&fs[i], &n);
-        lay_last[k][i] = h;
-        ve_fields++;
-    }
+    fields_update(k, fs, nf, &n);
     ve_draws++;
 }
 

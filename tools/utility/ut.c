@@ -25,7 +25,7 @@ typedef unsigned int u32;
     || !defined(TW_HEAD) || !defined(TW_QV) || !defined(BRAKE_LIT) || !defined(MSBRAKE) || !defined(MSGATE) \
     || !defined(TS_BASE) || !defined(TS_DATA) || !defined(BRAKE_STOCK) \
     || !defined(PM_MODE) || !defined(PM_PREV) || !defined(TF_HEAD) \
-    || !defined(TF_CFG) || !defined(TF_PREV) || !defined(MSHCCOL)
+    || !defined(TF_CFG) || !defined(TF_PREV) || !defined(MSHCCOL) || !defined(MSHIDE)
 #error address defines missing (tools/utility/build.sh)
 #endif
 
@@ -35,7 +35,7 @@ typedef unsigned int u32;
 #ifndef UT_LINK
 #define UT_LINK 0
 #endif
-#define NOURS  (16 + UT_LINK)
+#define NOURS  (17 + UT_LINK)
 #define CB_NOP   0x08DD0C6Au
 #define CB_DRAW  0x08DD0C6Eu       /* PLAY MODE draw: label + values[idx] */
 #define CB_BEGIN 0x08DD198Cu
@@ -45,7 +45,7 @@ typedef unsigned int u32;
 
 /* the TRACK FILTER rows come first so the mod rows keep their places
  * at the end of the list (tests count them from the end) */
-enum { K_TF, K_TBPM, K_TRNG, K_TKEY, K_TCOL, K_TRAT,
+enum { K_TF, K_TBPM, K_TRNG, K_TKEY, K_TCOL, K_TRAT, K_HIDE,
 #if UT_LINK
        K_LINK,
 #endif
@@ -55,6 +55,7 @@ enum { K_TF, K_TBPM, K_TRNG, K_TKEY, K_TCOL, K_TRAT,
 static const u16 L_MODS[] = u"MODS";
 static const u16 L_WAVE[] = u"WAVEFORM COLOR";
 static const u16 L_PHASE[] = u"PHASE METER";
+static const u16 L_HIDE[] = u"BPM + PHASE METER";
 static const u16 L_BRAKE[] = u"VINYL BRAKE LENGTH";
 static const u16 L_GATE[] = u"HOT CUE GATE";
 static const u16 L_HCCOL[] = u"HOT CUE COLORS";
@@ -95,6 +96,11 @@ static const u16 *const V_HCCOL[] = {S_HC8, S_HCA, S_HCS};
  * TYPE 2 = the deck's own meter. pm_mode 1 / 0. */
 static const u16 S_T1[] = u"TYPE 1", S_T2[] = u"TYPE 2";
 static const u16 *const V_PHASE[] = {S_T1, S_T2};
+/* HIDE = mix by ear, like vinyl: no BPM and no beat meter on the player and
+ * PERFORM screens, in the looks and on the deck's own (byte MSHIDE). Each
+ * deck keeps its own: LINKED DECKS does not share it. */
+static const u16 S_SHOW[] = u"SHOW", S_HIDE[] = u"HIDE";
+static const u16 *const V_HIDE[] = {S_SHOW, S_HIDE};
 /* QUANTIZE BEAT VALUE: tools/tweaks tw_qv (0 = 1 beat .. 3 = 1/8) */
 static const u16 Q1[] = u"1 BEAT", Q2[] = u"1/2 BEAT", Q4[] = u"1/4 BEAT", Q8[] = u"1/8 BEAT";
 static const u16 *const V_QBV[] = {Q1, Q2, Q4, Q8};
@@ -182,6 +188,7 @@ u32 ut_tab[NSTOCK + NOURS][13] = {
     [NSTOCK + K_TKEY]  = REC(L_TKEY, V_TNONE, 1),
     [NSTOCK + K_TCOL]  = REC(L_TCOL, V_TNONE, 1),
     [NSTOCK + K_TRAT]  = REC(L_TRAT, V_TNONE, 1),
+    [NSTOCK + K_HIDE]  = REC(L_HIDE, V_HIDE, 2),
 #if UT_LINK
     [NSTOCK + K_LINK]  = REC(L_LINK, V_LINK, 2),
 #endif
@@ -432,6 +439,10 @@ static u32 current(int k, u32 *r)
     case K_WAVE:  { u32 v = R8(MODEB); return v < 3 ? v : 0; }
     case K_BRAKE: { u32 v = R8(MSBRAKE); return v < 6 ? v : 0; }
     case K_GATE:  return R8(MSGATE) ? 1 : 0;
+    case K_HIDE:                             /* the phase meter module or a look has to do it */
+        if (!PM_IN && !VE_IN) { r[1] = (u32)V_TNONE; r[2] = 1; return 0; }
+        r[1] = (u32)V_HIDE; r[2] = 2;
+        return R8(MSHIDE) ? 1 : 0;
     case K_HCCOL: { u32 v = R8(MSHCCOL); return v < 3 ? v : 0; }
     case K_QBV:
         if (!TW_IN) { r[1] = (u32)V_TNONE; r[2] = 1; return 0; }
@@ -536,6 +547,7 @@ int ut_commit(u32 *r)
     case K_WAVE:  R8(MODEB) = (u8)v; break;
     case K_BRAKE: R8(MSBRAKE) = (u8)v; R32(BRAKE_LIT) = BK[v]; break;
     case K_GATE:  R8(MSGATE) = (u8)v; break;
+    case K_HIDE:  if (!PM_IN && !VE_IN) return 0; R8(MSHIDE) = (u8)v; break;
     case K_HCCOL: R8(MSHCCOL) = (u8)v; break;
     case K_QBV:
         if (!TW_IN)

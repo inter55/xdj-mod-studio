@@ -13,7 +13,10 @@ cd "$ROOT/tools/phasemeter"
 TS_DATA=$("$ROOT/.venv/bin/python" -c "
 import sys; sys.path[:0] = ['$ROOT/tools', '$ROOT', '$ROOT/mods']
 import theme_switch as TS; print(hex(TS.TS_DATA))")
-"$SH/sh-elf-gcc" -DTS_DATA=${TS_DATA}u -m4-nofpu -mdiv=call-div1 -ml -O2 -Wall -ffreestanding -fno-builtin \
+MSHIDE=$("$ROOT/.venv/bin/python" -c "
+import sys; sys.path[:0] = ['$ROOT/tools', '$ROOT', '$ROOT/mods']
+import mysettings as M; print(hex(M.MSHIDE))")
+"$SH/sh-elf-gcc" -DTS_DATA=${TS_DATA}u -DMSHIDE=${MSHIDE:?}u -m4-nofpu -mdiv=call-div1 -ml -O2 -Wall -ffreestanding -fno-builtin \
   -ffunction-sections -fdata-sections -nostdlib -Wl,--gc-sections -Wl,-e,_pm_entry \
   -Wl,--section-start=.entry=$BASE -Wl,-Ttext=$(printf '0x%X' $((BASE + 0x40))) \
   -o "$OUT/pm.elf" pmhook.S pm.c -lgcc

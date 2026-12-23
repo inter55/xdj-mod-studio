@@ -278,6 +278,17 @@ def _weight(f, w):
         pass
 
 
+def patch(img, draw):
+    """run draw() (something of the BPM / the beat rulers in the still picture)
+    -> the record that lets the deck paint it over: UTILITY > BPM + PHASE METER"""
+    from PIL import ImageChops
+    was = img.copy()
+    draw()
+    box = ImageChops.difference(was, img).getbbox()
+    assert box, "nothing drawn"
+    return {"kind": "patch", "box": box, "c": was.getpixel(box[:2])}
+
+
 class Painter:
     def __init__(self, spec, img):
         self.s = spec
@@ -325,6 +336,12 @@ class Painter:
             x += d.textlength(c, font=f) + track
 
     def label(self, xy, s, fill=None, anchor="la"):
+        if s == "bpm" and self.rec is not None:
+            self.rec.append(patch(self.img, lambda: self._label(xy, s, fill, anchor)))
+        else:
+            self._label(xy, s, fill, anchor)
+
+    def _label(self, xy, s, fill, anchor):
         caps = self.s["caps"]
         self.T(xy, s.upper() if caps else s.capitalize(), self.F(9 if caps else 10, 600),
                fill=fill or self.c["dim"], anchor=anchor, track=1.2 if caps else 0.3)

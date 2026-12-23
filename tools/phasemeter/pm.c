@@ -29,7 +29,8 @@
  *   - the request is the full-screen UI quad (same test as perform_pads),
  *   - the main screen (mode word [0x0BA371D4] == 1) or the PERFORM screen
  *     (== 7, same meter 103 px higher) is up,
- *   - MODS are on and PM_MODE == 1,
+ *   - MODS are on and PM_MODE == 1 (or MSHIDE: then it blanks the meter and
+ *     the BPM instead, UTILITY > BPM + PHASE METER),
  *   - the meter is actually visible (stock box border pixel, or our own
  *     sentinel pixel) -> an open Browse list / popup is never painted over.
  * Data: beat grid = the player's own table for the loaded track
@@ -73,6 +74,17 @@ typedef unsigned int u32;
 #ifndef MSOFF
 #define MSOFF      0x081DBDF1u   /* MY SETTINGS: 1 = MODS OFF */
 #endif
+
+#ifndef MSHIDE
+#error MSHIDE (tools/phasemeter/build.sh)
+#endif
+/* the digits of the deck's BPM cell, same place on the main and the PERFORM
+ * screen (studio/app.py BPM_BOX); the cell's own top-left pixel is plain
+ * background in every theme */
+#define BPM_X0 700
+#define BPM_X1 780
+#define BPM_Y0 403
+#define BPM_Y1 434
 
 /* geometry (measured on the emulated deck) */
 #define X0 260
@@ -316,6 +328,26 @@ static int beat_at(u32 ms, int *frac)
     return lo;
 }
 
+static void box_clear(u16 *lay, int stride, u16 bg)
+{
+    for (int y = TOPY; y <= BOTY; y++)
+        for (int x = X0 - 2; x <= X1 + 2; x++) put(lay, stride, x, y, bg);
+    /* clear the label area too: the stock "MASTER PLAYER" label + icon
+     * (linked deck master) may have been drawn there before we stripped it */
+    for (int y = 0; y < LABEL_H; y++)
+        for (int x = -8; x < LABEL_W; x++)
+            if (LABEL_X + x < X0 - 2) put(lay, stride, LABEL_X + x, LABEL_Y + pm_dy + y, bg);
+}
+
+/* UTILITY > BPM + PHASE METER = HIDE */
+static void hide(u16 *lay, int stride)
+{
+    u16 bg = lay[BPM_Y0 * stride + BPM_X0];
+    box_clear(lay, stride, lit() ? flip(0) : (u16)0);
+    for (int y = BPM_Y0; y <= BPM_Y1; y++)
+        for (int x = BPM_X0; x <= BPM_X1; x++) put(lay, stride, x, y, bg);
+}
+
 void pm_draw(u16 *lay, int stride)
 {
     /* the row lines (full width), dim when the row has no data */
@@ -331,8 +363,7 @@ void pm_draw(u16 *lay, int stride)
     u16 now = L ? flip(C_WH) : C_WH;
     if (pm_n) i = beat_at(ms, &frac);
     tap_master(sms);
-    for (int y = TOPY; y <= BOTY; y++)
-        for (int x = X0 - 2; x <= X1 + 2; x++) put(lay, stride, x, y, bg);
+    box_clear(lay, stride, bg);
     for (int x = X0; x <= X1; x++) {
         put(lay, stride, x, OY, C_ORD); put(lay, stride, x, OY + 1, C_ORD);
         u16 b = i >= 0 ? C_BL : C_BLD;
@@ -355,11 +386,6 @@ void pm_draw(u16 *lay, int stride)
     draw_master(lay, stride, (int)sms, tick);
     for (int y = TOPY - 1; y <= BOTY + 1; y++)       /* now */
         for (int x = CX - 1; x <= CX + 1; x++) put(lay, stride, x, y, now);
-    /* clear the label area first: the stock "MASTER PLAYER" label + icon
-     * (linked deck master) may have been drawn there before we stripped it */
-    for (int y = 0; y < LABEL_H; y++)
-        for (int x = -8; x < LABEL_W; x++)
-            if (LABEL_X + x < X0 - 2) put(lay, stride, LABEL_X + x, LABEL_Y + pm_dy + y, bg);
     for (int y = 0; y < LABEL_H; y++)                /* MASTER CLOCK */
         for (int x = 0; x < LABEL_W; x++) {
             int a = label_alpha[y * LABEL_W + x];
@@ -419,6 +445,11 @@ static void seen(volatile u32 *c, u32 n)
 u32 pm_visfail, pm_vispx;   /* gate failures + last (476,OY)<<16|(200,BY) */
 #define BOX_X0 252
 #define BOX_X1 480
+/* wholly inside the BPM digits, while they are hidden */
+static int in_bpm(int x0, int y0, int x1, int y1)
+{
+    return R8(MSHIDE) && x0 >= BPM_X0 - 2 && x1 <= BPM_X1 + 3 && y0 >= BPM_Y0 - 3 && y1 <= BPM_Y1 + 3;
+}
 static void strip_stock(u32 req)
 {
     u32 l = R32(req), end = R32(req - 4);
@@ -456,7 +487,8 @@ static void strip_stock(u32 req)
             int inlabel = (int)x0 >= LABEL_X - 8 && (int)x1 <= BOX_X1 &&
                           (int)y0 >= LABEL_Y + pm_dy - 2 && (int)y1 <= LABEL_Y + pm_dy + LABEL_H + 2;
             if (((int)x0 >= BOX_X0 && (int)x1 <= BOX_X1 &&
-                 (int)y0 >= TOPY - 6 && (int)y1 <= BOTY + 6) || inlabel) {
+                 (int)y0 >= TOPY - 6 && (int)y1 <= BOTY + 6) || inlabel ||
+                in_bpm((int)x0, (int)y0, (int)x1, (int)y1)) {
                 for (u32 k = 0; k < 8; k++) { pm_last[k] = w[i + k]; w[i + k] = 0x08000000u; }
                 pm_stripped++;
             } else if (touch) {
@@ -472,7 +504,7 @@ static void strip_stock(u32 req)
             int l = (short)(w[i + 3] >> 16), r = (short)(w[i + 3] & 0xFFFF);
             int u = (short)(w[i + 4] >> 16), d = (short)(w[i + 4] & 0xFFFF);
             int x0 = ax - l, x1 = ax + r, y0 = ay - u, y1 = ay + d;
-            if (x0 >= BOX_X0 && x1 <= BOX_X1 && y0 >= TOPY - 6 && y1 <= BOTY + 6) {
+            if ((x0 >= BOX_X0 && x1 <= BOX_X1 && y0 >= TOPY - 6 && y1 <= BOTY + 6) || (op == 0xA2 && in_bpm(x0, y0, x1, y1))) {
                 for (u32 k = 0; k < 6; k++) w[i + k] = 0x08000000u;
                 pm_nfill++;
             } else if (x1 >= BOX_X0 && x0 <= BOX_X1 && y1 >= TOPY - 6 && y0 <= BOTY + 6) {
@@ -562,7 +594,7 @@ static void scan_other(u32 req)
 void pm_hook(u32 dev, u32 req)
 {
     (void)dev;
-    if (pm_mode != 1 || R8(MSOFF)) return;
+    if ((pm_mode != 1 && !R8(MSHIDE)) || R8(MSOFF)) return;
     /* a new look (tools/viewengine) owns the screen right now: it has its
      * own beat ruler. Word set in front of us in the same flush. */
     if ((R32(0x09A0BFF8u) & 0xFFFF0000u) == 0x56450000u) { pm_layer = 0; return; }
@@ -599,6 +631,7 @@ void pm_hook(u32 dev, u32 req)
         pm_vispx = (u32)lay[OY * stride + 476] << 16 | lay[BY * stride + 200];
         return;
     }
+    if (R8(MSHIDE)) { hide(lay, stride); pm_layer = w[14]; return; }
     /* re-copy when the deck's table changed (new track, or a LINK track's
      * grid arriving after its overview); retried every frame until valid */
     if (!pm_n || !grid_current()) snapshot_grid();

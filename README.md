@@ -52,6 +52,7 @@ deck will accept. Keep both to hand.
 | 8 hot cues | pages A–C / D–F / G–H: tap the HOT CUE tab or swipe across the pads; REC records one cue; the overview markers read D E F / G H |
 | Live themes | pick on the deck: UTILITY › THEME; OFF restores the stock colours exactly |
 | Mod settings in UTILITY | hold MENU, end of the list: mods on/off, waveform style, screen look, key display, vinyl brake, hot cue gate and colours, theme |
+| Mix by ear | hides the BPM and the beat meters on the player and PERFORM screens, like playing vinyl: UTILITY › BPM + PHASE METER |
 | Vinyl brake length | UTILITY › VINYL BRAKE LENGTH, 0.5×–15× |
 | Track filter | BPM range, key, colour, rating, my tag, like the XDJ-1000MK2 |
 | FLAC and Ogg Opus playback | files list, load and play like any other track |

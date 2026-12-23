@@ -8,7 +8,7 @@ UTILITY (hold MENU) is a scrolling list: 16 stock rows from a table of
 52-byte records (fw 1.15 RAM copy 0x0E736410, count word 0x0E736750). The
 module (tools/utility/ut.c, built by tools/utility/build.sh at UT_BASE)
 holds a 21-record copy: the 16 stock records + MODS, WAVEFORM COLOR, VINYL
-BRAKE LENGTH, HOT CUE GATE, THEME. The firmware reaches the table through
+BRAKE LENGTH, HOT CUE GATE, THEME ... The firmware reaches the table through
 four literal-pool words; they are pointed at the copy, THEN the count goes
 16 -> 22 (revert: count first). The rows edit the same state bytes the
 old MY SETTINGS rows used (retired in 1.0: UTILITY scrolls, the 7-row
@@ -28,7 +28,7 @@ STOCK_TAB, STOCK_N = 0x0E736410, 16
 COUNT = 0x0E736750
 POOLS = (0x08DD23F4, 0x08DD272C, 0x08DD2A58, 0x08DD2AEC)
 REC = 52
-NOURS = 16 + (os.environ.get("UT_LINK", "1") == "1")   # LINKED DECKS row (on by default since 2026-12-16; UT_LINK=0 = without)
+NOURS = 17 + (os.environ.get("UT_LINK", "1") == "1")   # LINKED DECKS row (on by default since 2026-12-16; UT_LINK=0 = without)
 TICK, TICK_STOCK = 0x08D79160, 0x08DB5E6A      # LINKED DECKS: one call per pass of the screen task's loop
 
 

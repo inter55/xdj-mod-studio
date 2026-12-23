@@ -75,12 +75,12 @@ else:
 run(60e6)
 name = lambda: bytes(mem.r8(s["ve_name"] + i) for i in range(16)).split(b"\0")[0].decode()      # noqa: E731
 st = lambda: [mem.r32(us["ut_lst"] + 4 * i) for i in range(3)]        # noqa: E731
-rec = us["ut_tab"] + (U.STOCK_N + 8) * U.REC
+rec = us["ut_tab"] + (U.STOCK_N + U.ROWS.index("SCREEN LOOK")) * U.REC
 pos = [0]
 
 
 def utility():
-    run(200e6, ["MenuUtility"]); run(60e6); turn(U.STOCK_N + U.NOURS + 2); turn(-8)
+    run(200e6, ["MenuUtility"]); run(60e6); turn(U.STOCK_N + U.NOURS + 2); turn(U.ROWS.index("SCREEN LOOK") - U.NOURS + 1)
 
 
 def pick(want, after=400e6):

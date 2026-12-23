@@ -28,7 +28,11 @@ STOCK_TAB, STOCK_N = 0x0E736410, 16
 COUNT = 0x0E736750
 POOLS = (0x08DD23F4, 0x08DD272C, 0x08DD2A58, 0x08DD2AEC)
 REC = 52
-NOURS = 17
+# our rows from the top (ut.c's enum); the list stops at its end, so the last are the quickest to reach
+ROWS = ("TRACK FILTER", "FILTER BPM", "FILTER BPM RANGE", "FILTER RELATED KEY", "FILTER COLOR", "FILTER RATING",
+        "HOT CUE COLORS", "KEY DISPLAY", "WAVEFORM COLOR", "PHASE METER", "THEME", "SCREEN LOOK",
+        "QUANTIZE BEAT VALUE", "HOT CUE GATE", "VINYL BRAKE LENGTH", "VINYL MIXING MODE", "MODS")
+NOURS = len(ROWS)
 TICK, TICK_STOCK = 0x08D79160, 0x08DB5E6A      # the settings at start-up (ut.c ls_tick): one call per pass of the screen task's loop
 
 
@@ -151,8 +155,9 @@ def emu():
     print("our draws:", d0)
     ok &= chk("our rows drawn", d0 > 0)
 
-    def edit(row_from_end, steps, tag, settle=25_000_000):
-        """cursor at the last row; go up, push, turn, push"""
+    def edit(row, steps, tag, settle=25_000_000):
+        """cursor at the last row; go up to that row, push, turn, push"""
+        row_from_end = NOURS - 1 - ROWS.index(row)
         turn(-row_from_end)
         key("RotaryPush")
         turn(steps)
@@ -161,55 +166,53 @@ def emu():
         fb_png(m, f"{out}/d_{tag}_done.png")
         turn(row_from_end)
 
-    # rows from the end: THEME 0, QUANTIZE BEAT VALUE 1, HOT CUE COLORS 2,
-    # GATE 3, BRAKE 4, PHASE 5, WAVEFORM 6, MODS 7
     if themes:
         import theme_switch as TS
         cur = lambda: mem.r8(TS.TS_DATA + 32)
-        edit(0, 2, "theme", settle=700_000_000)
+        edit("THEME", 2, "theme", settle=700_000_000)
         print("THEME cur:", cur(), "name", bytes(mem.r8(MS.MSTNAME + i) for i in range(12)))
         ok &= chk("theme 2 applied", cur() == 2)
-        edit(0, -2, "themeoff", settle=700_000_000)
+        edit("THEME", -2, "themeoff", settle=700_000_000)
         print("THEME cur:", cur())
         ok &= chk("theme off", cur() == 0)
     w0 = mem.r8(RO.MODE_ADDR)
-    edit(6, 1, "wave")
+    edit("WAVEFORM COLOR", 1, "wave")
     print("WAVEFORM:", w0, "->", mem.r8(RO.MODE_ADDR), "commits", mem.r32(s["ut_commits"]))
     ok &= chk("waveform +1", mem.r8(RO.MODE_ADDR) == (w0 + 1) % 3)
-    edit(4, 2, "brake")
+    edit("VINYL BRAKE LENGTH", 2, "brake")
     print("BRAKE:", mem.r8(MS.MSBRAKE), mem.r32(MS.BRAKE_LIT))
     ok &= chk("brake 4X", mem.r8(MS.MSBRAKE) == 2 and mem.r32(MS.BRAKE_LIT) == 4 * MS.BRAKE_STOCK)
-    edit(3, 1, "gate")
+    edit("HOT CUE GATE", 1, "gate")
     pms = {l.split()[2].lstrip("_"): int(l.split()[0], 16)
            for l in open("build/phasemeter/pm.syms")}
     if mem.r32(pms["pm_prev"]):
-        edit(5, 1, "phase2")
+        edit("PHASE METER", 1, "phase2")
         print("PHASE METER mode:", mem.r32(pms["pm_mode"]))
         ok &= chk("phase meter TYPE 2 (stock)", mem.r32(pms["pm_mode"]) == 0)
-        edit(5, -1, "phase1")
+        edit("PHASE METER", -1, "phase1")
         ok &= chk("phase meter TYPE 1", mem.r32(pms["pm_mode"]) == 1)
     else:
         print("phase meter not installed: row says NOT INSTALLED")
     print("GATE:", mem.r8(MS.MSGATE))
     ok &= chk("gate on", mem.r8(MS.MSGATE) == 1)
-    edit(2, 2, "hccol")                     # HOT CUE COLORS: 8 COLORS -> ALL STOCK
+    edit("HOT CUE COLORS", 2, "hccol")                     # HOT CUE COLORS: 8 COLORS -> ALL STOCK
     print("HOT CUE COLORS:", mem.r8(MS.MSHCCOL))
     ok &= chk("hot cue colors ALL STOCK", mem.r8(MS.MSHCCOL) == 2)
-    edit(2, -2, "hccol0")
+    edit("HOT CUE COLORS", -2, "hccol0")
     ok &= chk("hot cue colors 8 COLORS", mem.r8(MS.MSHCCOL) == 0)
     tws = {l.split()[2].lstrip("_"): int(l.split()[0], 16)
            for l in open("build/tweaks/tw.syms")}
-    edit(1, 2, "qbv")                       # QUANTIZE BEAT VALUE: 1 BEAT -> 1/4
+    edit("QUANTIZE BEAT VALUE", 2, "qbv")                       # QUANTIZE BEAT VALUE: 1 BEAT -> 1/4
     print("QUANTIZE BEAT VALUE:", mem.r32(tws["tw_qv"]))
     ok &= chk("quantize beat value 1/4", mem.r32(tws["tw_qv"]) == 2)
-    edit(1, -2, "qbv0")
+    edit("QUANTIZE BEAT VALUE", -2, "qbv0")
     ok &= chk("quantize beat value 1 beat", mem.r32(tws["tw_qv"]) == 0)
     wave = mem.r8(RO.MODE_ADDR)
-    edit(7, 1, "mods")
+    edit("MODS", 1, "mods")
     print("MODS:", mem.r8(MS.MSOFF), "mode", mem.r8(RO.MODE_ADDR), "K", mem.r32(MS.BRAKE_LIT))
     ok &= chk("mods off", mem.r8(MS.MSOFF) == 1 and mem.r8(RO.MODE_ADDR) == 0
               and mem.r32(MS.BRAKE_LIT) == MS.BRAKE_STOCK)
-    edit(7, -1, "modson")
+    edit("MODS", -1, "modson")
     print("MODS:", mem.r8(MS.MSOFF), "mode", mem.r8(RO.MODE_ADDR), "K", mem.r32(MS.BRAKE_LIT))
     ok &= chk("mods back on", mem.r8(MS.MSOFF) == 0 and mem.r8(RO.MODE_ADDR) == wave
               and mem.r32(MS.BRAKE_LIT) == 4 * MS.BRAKE_STOCK)

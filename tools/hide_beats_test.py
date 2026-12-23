@@ -310,7 +310,21 @@ def utility():
     text = lambda a: "".join(iter(lambda i=iter(range(99)): chr(m.r16(a + 2 * next(i))), "\0"))
     names = [text(m.r32(r)) for r in recs]
     chk(f"UTILITY has the row ({len(names)} mod rows)", names.count("VINYL MIXING MODE") == 1 and len(names) == 17)
-    chk(" the last rows keep their places", names[-2:] == ["QUANTIZE BEAT VALUE", "THEME"])
+    chk(" all rows in the order utility.py says", tuple(names) == U.ROWS)
+    kinds = [b.call("kind_of", r)[0] for r in recs]
+    chk(" each row is its own", kinds == list(range(len(names))))
+    # a value chosen in a row reaches that row's setting and no other
+    import rgb_overview as RO
+    cells = {"HOT CUE COLORS": MS.MSHCCOL, "WAVEFORM COLOR": RO.MODE_ADDR, "HOT CUE GATE": MS.MSGATE,
+             "VINYL BRAKE LENGTH": MS.MSBRAKE, "MODS": MS.MSOFF}
+    for nm, ad in cells.items():
+        old = {k: m.r8(x) for k, x in cells.items()}
+        r = recs[names.index(nm)]
+        m.w32(r + 16, 1); b.call("ut_commit", r); m.w32(r + 16, 0xFFFFFFFF)
+        new = {k: m.r8(x) for k, x in cells.items()}
+        chk(f"{nm}: its own setting {old[nm]} -> {new[nm]}", new[nm] == 1 and (nm == "MODS" or {k for k in cells if new[k] != old[k]} == {nm}))
+        m.w32(r + 16, 0); b.call("ut_commit", r); m.w32(r + 16, 0xFFFFFFFF)
+        chk(f" {nm}: and back", m.r8(ad) == 0)
     r = recs[names.index("VINYL MIXING MODE")]
     m.w16(0x08DD0C6E, 0x000B); m.w16(0x08DD0C70, 0xE001)     # the deck's draw routine: just returns
     b.call("ut_draw", r, 0)

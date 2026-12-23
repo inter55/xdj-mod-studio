@@ -27,6 +27,10 @@ yet.
   - All decks need this version.
 - **Linked decks no longer follow each other during a set.** A change on one
   deck stays on that deck; UTILITY › LINKED DECKS is gone.
+- **The mod rows in UTILITY are in a new order**: track filter first, then the
+  screen, then what you use while playing. The list stops at its end, so turn
+  the knob all the way and you are on MODS, with VINYL MIXING MODE, VINYL BRAKE
+  LENGTH and HOT CUE GATE right above it.
 - In the Minimal look's menu, SYNC and MASTER are now the last two.
 
 ## Fixed

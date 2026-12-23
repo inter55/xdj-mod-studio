@@ -142,7 +142,7 @@ def main():
         run(20_000_000)
 
     def theme(k):
-        run(200_000_000, ["MenuUtility"]); run(60_000_000); turn(U.STOCK_N + U.NOURS + 2)  # THEME row (last)
+        run(200_000_000, ["MenuUtility"]); run(60_000_000); turn(U.STOCK_N + U.NOURS + 2); turn(U.ROWS.index("THEME") - U.NOURS + 1)
         if os.environ.get("DBG"): fb_png(m, pre + f"_dbg_row{k}.png")
         key("RotaryPush")
         if os.environ.get("DBG"): fb_png(m, pre + f"_dbg_push{k}.png")

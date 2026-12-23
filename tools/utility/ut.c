@@ -49,8 +49,12 @@ typedef unsigned int u32;
 
 /* the TRACK FILTER rows come first so the mod rows keep their places
  * at the end of the list (tests count them from the end) */
-enum { K_TF, K_TBPM, K_TRNG, K_TKEY, K_TCOL, K_TRAT, K_HIDE,
-       K_KEYS, K_LOOK, K_MODS, K_WAVE, K_PHASE, K_BRAKE, K_GATE, K_HCCOL, K_QBV, K_THEME };
+/* The order on the deck (tools/utility.py ROWS has the names). The list stops
+ * at its end, so the last rows are the quickest to reach: what is used while
+ * playing goes there. The six filter rows stay first (K_TF_LAST). */
+enum { K_TF, K_TBPM, K_TRNG, K_TKEY, K_TCOL, K_TRAT,            /* finding tracks */
+       K_HCCOL, K_KEYS, K_WAVE, K_PHASE, K_THEME, K_LOOK,       /* the screen */
+       K_QBV, K_GATE, K_BRAKE, K_HIDE, K_MODS };                /* playing */
 #define K_TF_LAST K_TRAT
 
 static const u16 L_MODS[] = u"MODS";
@@ -183,17 +187,17 @@ u32 ut_tab[NSTOCK + NOURS][13] = {
     [NSTOCK + K_TKEY]  = REC(L_TKEY, V_TNONE, 1),
     [NSTOCK + K_TCOL]  = REC(L_TCOL, V_TNONE, 1),
     [NSTOCK + K_TRAT]  = REC(L_TRAT, V_TNONE, 1),
-    [NSTOCK + K_HIDE]  = REC(L_HIDE, V_HIDE, 2),
+    [NSTOCK + K_HCCOL] = REC(L_HCCOL, V_HCCOL, 3),
     [NSTOCK + K_KEYS]  = REC(L_KEYS, V_TNONE, 1),
-    [NSTOCK + K_LOOK]  = REC(L_LOOK, V_TNONE, 1),
-    [NSTOCK + K_MODS]  = REC(L_MODS, V_MODS, 2),
     [NSTOCK + K_WAVE]  = REC(L_WAVE, V_WAVE, 3),
     [NSTOCK + K_PHASE] = REC(L_PHASE, V_PHASE, 2),
-    [NSTOCK + K_BRAKE] = REC(L_BRAKE, V_BRAKE, 6),
-    [NSTOCK + K_GATE]  = REC(L_GATE, V_GATE, 2),
-    [NSTOCK + K_HCCOL] = REC(L_HCCOL, V_HCCOL, 3),
-    [NSTOCK + K_QBV]   = REC(L_QBV, V_TNONE, 1),
     [NSTOCK + K_THEME] = REC(L_THEME, V_TNONE, 1),
+    [NSTOCK + K_LOOK]  = REC(L_LOOK, V_TNONE, 1),
+    [NSTOCK + K_QBV]   = REC(L_QBV, V_TNONE, 1),
+    [NSTOCK + K_GATE]  = REC(L_GATE, V_GATE, 2),
+    [NSTOCK + K_BRAKE] = REC(L_BRAKE, V_BRAKE, 6),
+    [NSTOCK + K_HIDE]  = REC(L_HIDE, V_HIDE, 2),
+    [NSTOCK + K_MODS]  = REC(L_MODS, V_MODS, 2),
 };
 u32 ut_draws, ut_commits;                 /* diagnostics */
 

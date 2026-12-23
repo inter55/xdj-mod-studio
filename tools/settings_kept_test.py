@@ -144,7 +144,7 @@ class Deck(H.Box):
     def get(self):
         m = self.m
         nm = bytes(m.r8(self.name + i) for i in range(16)).split(b"\0")[0].decode()
-        return dict(wave=m.r8(RO.MODE_ADDR), brake=m.r8(MS.MSBRAKE), gate=m.r8(MS.MSGATE), cues=m.r8(MS.MSHCCOL),
+        return dict(wave=m.r8(RO.MODE_ADDR), cues=m.r8(MS.MSHCCOL),
                     vinyl=m.r8(MS.MSHIDE), phase=m.r32(self.pm["pm_mode"]), qbv=m.r32(self.tw["tw_qv"]),
                     camelot=m.r32(self.cam), theme=m.r8(TS.TS_DATA + 32),
                     look=nm if m.r32(self.on) else "classic")
@@ -174,8 +174,8 @@ def link(a, b, sec):
 
 
 def linked():
-    A = dict(wave=2, brake=3, gate=1, cues=2, vinyl=1, phase=0, qbv=2, camelot=1, theme=4, look="retro")
-    B = dict(wave=0, brake=1, gate=0, cues=1, vinyl=0, phase=1, qbv=1, camelot=0, theme=2, look="club")
+    A = dict(wave=2, cues=2, vinyl=1, phase=0, qbv=2, camelot=1, theme=4, look="retro")
+    B = dict(wave=0, cues=1, vinyl=0, phase=1, qbv=1, camelot=0, theme=2, look="club")
 
     def usb(**k):                                           # a stick with these settings saved on it
         st = {"rating": [3, 0, 0], "looks": looks()}
@@ -192,12 +192,12 @@ def linked():
         chk(f"{n}, both switched on: both have its settings", a.get() == A and b.get() == A)
         st, kept = a.stick, list(a.stick["rating"])
         a.play(); b.play()
-        b.set(vinyl=0, brake=5); run(a, b, 6)
+        b.set(vinyl=0, qbv=3); run(a, b, 6)
         chk(f"{n}: a change on the deck without USB stays there, the USB keeps its own",
-            a.get() == A and b.get() == dict(A, vinyl=0, brake=5) and st["rating"] == kept)
-        a.set(gate=0, wave=1, theme=1, look="classic"); run(a, b, 6)
-        now = dict(A, gate=0, wave=1, theme=1, look="classic")
-        chk(f"{n}: a change on the deck with the USB does not reach the other", b.get() == dict(A, vinyl=0, brake=5) and a.get() == now)
+            a.get() == A and b.get() == dict(A, vinyl=0, qbv=3) and st["rating"] == kept)
+        a.set(cues=0, wave=1, theme=1, look="classic"); run(a, b, 6)
+        now = dict(A, cues=0, wave=1, theme=1, look="classic")
+        chk(f"{n}: a change on the deck with the USB does not reach the other", b.get() == dict(A, vinyl=0, qbv=3) and a.get() == now)
         a.mods(1); run(a, b, 3)
         chk(f"{n}: nor does MODS OFF", b.m.r8(MS.MSOFF) == 0)
         b = Deck(none(), own=3 - pa); run(a, b, 20)
@@ -222,16 +222,31 @@ def linked():
         b.run(20); b.play(); run(a, b, 20)
         chk("but not once it has a track loaded", b.get() == first)
         a, b = Deck(usb(**A), own=pa), Deck(none(), own=3 - pa)
-        b.run(20); b.set(brake=2); run(a, b, 20)
-        chk("nor once a setting was changed on it", b.get() == dict(first, brake=2))
+        b.run(20); b.set(qbv=1); run(a, b, 20)
+        chk("nor once a setting was changed on it", b.get() == dict(first, qbv=1))
 
         a, b = Deck(usb(**A), own=pa), Deck(none(), own=3 - pa)
         run(a, b, 25); b.play()
         other = usb(**B); was = list(other["rating"])
         b.insert(other); run(a, b, 15)
         chk("a USB put in during the set: nothing changes, its saved settings stay", b.get() == A and other["rating"] == was)
-        b.set(brake=4); run(a, b, 1)
+        b.set(qbv=3); run(a, b, 1)
         chk("a change made after that is saved on it", b.writes == 1 and other["rating"] != was and a.get() == A)
+    # VINYL BRAKE LENGTH and HOT CUE GATE: every session starts with the mods file's
+    hands = lambda d: (d.m.r8(MS.MSBRAKE), d.m.r8(MS.MSGATE))                               # noqa: E731
+    st = usb(**A); a, b = Deck(st, own=1), Deck(none(), own=2)
+    b.m.w8(MS.MSBRAKE, 1); link(a, b, 25)                   # 1 = what its mods file has
+    chk("brake length and gate are left alone at start-up", hands(a) == (0, 0) and hands(b) == (1, 0) and b.get() == A)
+    was = list(st["rating"]); a.set(brake=4, gate=1); link(a, b, 5)
+    chk("changing them saves nothing and stays on that deck", a.writes == 0 and st["rating"] == was and hands(a) == (4, 1) and hands(b) == (1, 0))
+    a.set(cues=1); link(a, b, 1)
+    c = Deck(st); c.run(25)
+    chk("saved with another change: still not brought back", a.writes == 1 and c.get() == dict(A, cues=1) and hands(c) == (0, 0))
+    a = Deck(st); a.run(5); a.set(brake=4); a.mods(1); a.mods(0)
+    chk("MODS OFF and ON: the brake length of this session is back", hands(a)[0] == 4 and a.m.r32(MS.BRAKE_LIT) == 15 * MS.BRAKE_STOCK)
+    c, d = Deck(usb(**A), own=1), Deck(none(), own=2)
+    d.run(10); d.set(brake=2); link(c, d, 25)
+    chk("a deck where only the brake was changed still takes the saved settings", d.get() == A and hands(d)[0] == 2)
     # a deck still on 2.1's live sharing
     a = Deck(none(), own=2)
     for i, ch in enumerate(b"XDJ-700\0"): a.m.w8(REC + 0x11C + 0x0B + i, ch)
@@ -246,7 +261,7 @@ def main():
     first = d.get()
     d.run(20)
     chk("a new stick, nothing changed: nothing written", d.writes == 0 and d.get() == first)
-    mine = dict(wave=2, brake=3, gate=1, cues=2, vinyl=1, phase=0, qbv=2, camelot=1, theme=4, look="retro")
+    mine = dict(wave=2, cues=2, vinyl=1, phase=0, qbv=2, camelot=1, theme=4, look="retro")
     d.set(**mine)
     d.run(0.4); chk(f"handed to the deck's writer at once ({d.writes})", d.writes == 1)
     chk("the DJ's own filter is untouched", stick["rating"][0] == 4 and stick["rating"][2] == 1)
@@ -258,9 +273,9 @@ def main():
     chk(f"every setting is back: {d.get()}", d.get() == mine)
     chk("bringing them back writes nothing", d.writes == 0)
     d.set(vinyl=0, look="classic"); d.run(6)
-    d = Deck(stick); d.run(5.4); d.set(gate=0); d.run(0.4)
+    d = Deck(stick); d.run(5.4); d.set(cues=0); d.run(0.4)
     chk("a change right after the start is saved at once too (the stick has been read)", d.writes == 1)
-    d.set(gate=1); d.run(1)
+    d.set(cues=2); d.run(1)
     d = Deck(stick); d.run(25)
     chk("next session: vinyl mode off and the classic screen are kept too", d.get() == dict(mine, vinyl=0, look="classic"))
 

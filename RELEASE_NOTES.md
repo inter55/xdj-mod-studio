@@ -11,10 +11,9 @@ yet.
   look and on the deck's own screen. The two buttons cannot be touched then
   either; turn SYNC off before you switch it on. The BPM
   column in BROWSE stays. The looks need a new mods file (or LOOKS.BIN) for it.
-- **Your settings are back when the deck starts.** All mod settings in UTILITY
+- **Your settings are back when the deck starts.** The mod settings in UTILITY
   (MODS on/off, screen look, theme, waveform color, phase meter, vinyl mixing
-  mode, vinyl brake length, hot cue gate and colors, quantize beat value, key
-  display) are saved on the USB stick in the deck. At power-on a deck uses the
+  mode, hot cue colors, quantize beat value, key display) are saved on the USB stick in the deck. At power-on a deck uses the
   ones on its own stick; if it has none, it copies the ones saved on a linked
   deck's stick, once. Nothing comes in any more once a track is loaded or a
   setting was changed on it.
@@ -23,6 +22,8 @@ yet.
     stick (PIONEER/rekordbox/RBFLTR.DAT). For the first 10 seconds after a stick
     without saved settings, or another stick, goes in, it waits until the deck
     has read it. The track filter's ON/OFF is not kept.
+  - VINYL BRAKE LENGTH and HOT CUE GATE are not kept or copied: they start as
+    the mods file has them, so a long brake or a gated pad never surprises you.
   - All decks need this version.
 - **Linked decks no longer follow each other during a set.** A change on one
   deck stays on that deck; UTILITY › LINKED DECKS is gone.

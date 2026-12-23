@@ -568,6 +568,8 @@ SMALL int ut_commit(u32 *r)
  * RBFLTR.DAT: it reads them when a stick is mounted and writes them about a
  * second after they change (tools/trackfilter/tf.c). The RATING condition
  * ("equals") is stored as {stars, 0}; that second number is never looked at.
+ * VINYL BRAKE LENGTH and HOT CUE GATE are left out on purpose: they change how
+ * the deck answers the hands, so each session starts with the mods file's.
  * The settings go there: bits 0..26 (ls_now), 28..31 a check (0 is never
  * right). We never write a file ourselves. The filter's own rows write
  * {stars, 0}: ours is put back then. If the deck does not take it, we stop
@@ -607,7 +609,7 @@ SMALL static u32 ls_now(void)
     struct ts_hdr *h = themes();
     u32 v = VE_IN && VE_ON ? look_id(ut_look) : 0;
     v |= (h ? h->cur & 31u : 0) << 8 | (u32)(WAVE & 3u) << 13 | (u32)(R8(MSHIDE) != 0) << 26;
-    v |= (u32)(PM_IN && R32(PM_MODE) == 1u) << 15 | (R8(MSBRAKE) & 7u) << 16 | (u32)(R8(MSGATE) != 0) << 19;
+    v |= (u32)(PM_IN && R32(PM_MODE) == 1u) << 15;         /* 16..19 free */
     v |= (R8(MSHCCOL) & 3u) << 20 | (u32)(VE_IN && VE_CAM && R32(VE_CAM) == 1u) << 22;
     v |= (u32)(R8(MSOFF) != 0) << 23 | (TW_IN ? R32(TW_QV) & 3u : 0) << 24;
     return v;
@@ -615,13 +617,11 @@ SMALL static u32 ls_now(void)
 SMALL static void ls_take(u32 v)              /* everything but the look */
 {
     struct ts_hdr *h = themes();
-    u32 b = v >> 16 & 7u;
+    u32 b;
     mods(v >> 23 & 1u);
     if ((v >> 13 & 3u) < 3u) WAVE = (u8)(v >> 13 & 3u);
     R8(MSHIDE) = (u8)(v >> 26 & 1u);
     if (PM_IN) R32(PM_MODE) = v >> 15 & 1u;
-    if (b < 6) { R8(MSBRAKE) = (u8)b; if (!R8(MSOFF)) R32(BRAKE_LIT) = BK[b]; }
-    R8(MSGATE) = (u8)(v >> 19 & 1u);
     if ((v >> 20 & 3u) < 3u) R8(MSHCCOL) = (u8)(v >> 20 & 3u);
     if (VE_IN && VE_CAM) R32(VE_CAM) = v >> 22 & 1u;
     if (TW_IN) R32(TW_QV) = v >> 24 & 3u;

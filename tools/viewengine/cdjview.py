@@ -67,7 +67,7 @@ class _Rec:
 
     def patch(self, draw):
         """draw() = part of the BPM / the beat rulers in the still picture:
-        UTILITY > BPM + PHASE METER = HIDE paints it over"""
+        UTILITY > VINYL MIXING MODE paints it over"""
         self.rec.append(S.patch(self.img, draw))
 
     def stock(self, what, box):
@@ -78,7 +78,10 @@ class _Rec:
         """draw(d, rect, lit): the unlit look into the still picture, the lit
         look recorded as a picture the deck swaps in"""
         r = tuple(int(v) for v in r)
-        draw(self.d, r, False)
+        if which in ("sync", "master"):
+            self.patch(lambda: draw(self.d, r, False))
+        else:
+            draw(self.d, r, False)
         sub = Image.new("RGB", (r[2] - r[0] + 1, r[3] - r[1] + 1), (0, 0, 0))
         sub.paste(self.img.crop((r[0], r[1], r[2] + 1, r[3] + 1)), (0, 0))
         sd = ImageDraw.Draw(sub)
@@ -454,7 +457,7 @@ def build_3000(perf=False):
     # phase rows: orange = the linked deck (number + tempo), blue = this deck
     # (bars.beat to the next hot cue, like the CDJ; --.- with none ahead)
     R.clear((60, 72, 631, 120), BG)
-    d.rectangle((62, 76, 78, 94), fill=ORANGE)
+    R.patch(lambda: d.rectangle((62, 76, 78, 94), fill=ORANGE))
     R.text((62, 76, 78, 94), (70, 85), [("peer", 14, 500, BG, None)], "mm")
     R.text((84, 76, 132, 95), (84, 85), [("peerbpm", 15, 500, ORANGE, None)], "lm")
     R.patch(lambda: V.text(d, (134, 86), "BPM", B(MIN), fill=ORANGE, anchor="lm"))
@@ -508,7 +511,7 @@ def build_3000(perf=False):
     R.button("slip", (150, 354, 238, 381), wide("SLIP"))
     V.text(d, (277, 325), "REMAIN", B(MIN + 1), fill=LAB)
     V.text(d, (500, 325), "TEMPO", B(MIN + 1), fill=LAB)
-    d.rectangle((670, 324, 792, 382), outline=ORANGE)
+    R.patch(lambda: d.rectangle((670, 324, 792, 382), outline=ORANGE))
     R.patch(lambda: V.text(d, (677, 328), "BPM", B(MIN + 1), fill=ORANGE))
     R.clear((268, 336, 444, 384), BG)
     R.text((338, 322, 400, 338), (340, 325), [("loop", MIN + 1, 500, ORANGE, None)], "la")
@@ -575,7 +578,7 @@ def build_1500x(perf=False):
     V.text(d, (164, 29), "|", V.tfont(16), fill=DIM)
     R.text((176, 28, 226, 48), (178, 29), [("bpm", 16, 400, WHITE, None),
                                            ("bpm2", 16, 400, WHITE, None)], "la")
-    V.text(d, (232, 29), "|", V.tfont(16), fill=DIM)
+    R.patch(lambda: V.text(d, (232, 29), "|", V.tfont(16), fill=DIM))
     R.text((244, 28, 380, 48), (246, 29), [("key", 16, 400, WHITE, None), ("keyfrom", 13, 400, LAB, None)], "la")
     tw, gap, right = 60, 4, 700
     xf = right - 5 * tw - 4 * gap
@@ -590,7 +593,7 @@ def build_1500x(perf=False):
     # phase rows: orange = the linked deck (number + tempo), blue = this deck
     # (bars.beat to the next hot cue, like the CDJ; --.- with none ahead)
     R.clear((0, 52, 799, 104), BG)           # (the 1500X's on-screen BACK key: the 700 has a real one)
-    d.rectangle((62, 59, 78, 77), fill=ORANGE)
+    R.patch(lambda: d.rectangle((62, 59, 78, 77), fill=ORANGE))
     R.text((62, 59, 78, 77), (70, 68), [("peer", 14, 500, BG, None)], "mm")
     R.text((86, 59, 138, 78), (86, 68), [("peerbpm", 16, 500, ORANGE, None)], "lm")
     R.patch(lambda: V.text(d, (142, 69), "BPM", B(MIN), fill=ORANGE, anchor="lm"))
@@ -665,7 +668,7 @@ def build_1500x(perf=False):
     R.control("range", (500, 354, 545, 388))
     V.rbox(d, (549, 354, 593, 388), outline=(120, 122, 128), rad=4)
     R.text((551, 356, 592, 387), (571, 373), [("mt", 17, 500, ORANGE, (120, 122, 128))], "mm")
-    V.rbox(d, (602, 345, 790, 396), outline=EDGE, rad=4)
+    R.patch(lambda: V.rbox(d, (602, 345, 790, 396), outline=EDGE, rad=4))
     R.patch(lambda: V.text(d, (640, 348), "BPM", B(MIN + 1), fill=LAB, anchor="ma"))
     R.text((604, 364, 675, 394), (654, 389), [("bpm", 30, 400, WHITE, None),
                                               ("bpm2", 18, 400, WHITE, None)], "ps")

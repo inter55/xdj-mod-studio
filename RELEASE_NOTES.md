@@ -5,12 +5,14 @@ yet.
 
 ## New
 
-- **Mix by ear, like vinyl.** UTILITY › BPM + PHASE METER › HIDE takes the BPM
-  numbers (this deck's and the linked one's), the beat rulers and the beat
-  blocks off the player and PERFORM screens, in every look and on the deck's own
-  screen. SHOW brings them back. Each deck has its own setting (LINKED DECKS does
-  not share it), and it is SHOW again after power-off. The BPM column in BROWSE
-  stays. The looks need a new mods file (or LOOKS.BIN) to lose the word "BPM" too.
+- **Vinyl mixing mode.** UTILITY › VINYL MIXING MODE › ON takes the BPM (this
+  deck's and the linked one's) with its frame, the beat rulers, the beat blocks
+  and the SYNC and MASTER buttons off the player and PERFORM screens, in every
+  look and on the deck's own screen. The two buttons cannot be touched then
+  either; turn SYNC off before you switch it on. Each deck has its own setting
+  (LINKED DECKS does not share it), and it is OFF again after power-off. The BPM
+  column in BROWSE stays. The looks need a new mods file (or LOOKS.BIN) for it.
+- In the Minimal look's menu, SYNC and MASTER are now the last two.
 
 ## Fixed
 

@@ -480,8 +480,13 @@ def build(img, p, have, bgrgb, accent=(240, 120, 30), page=None):
             atlases[akey[key]][3] |= set(CHARSET[src])
             segs.append((SRC[src], akey[key], c565(col), c565(wcol) if wcol else 0xFFFF))
         fields.append(("text", rec, segs))
-    # last: they paint over what the rulers put back (UTILITY > BPM + PHASE METER)
-    fields += [("patch", rec) for rec in p.rec if rec["kind"] == "patch"]
+    # last: they paint over what the rulers put back (UTILITY > VINYL MIXING MODE); one
+    # inside another (a label in its frame) goes with that one
+    pat = [rec for rec in p.rec if rec["kind"] == "patch"]
+    within = lambda a, b: a[0] >= b[0] and a[1] >= b[1] and a[2] <= b[2] and a[3] <= b[3]      # noqa: E731
+    fields += [("patch", rec) for i, rec in enumerate(pat)
+               if not any(within(rec["box"], q["box"]) and (rec["box"] != q["box"] or j < i)
+                          for j, q in enumerate(pat) if j != i)]
     assert len(fields) <= 64, "too many live parts for the engine (ve.c lay_last)"
     # atlas bytes
     abin = []
@@ -514,7 +519,7 @@ def build(img, p, have, bgrgb, accent=(240, 120, 30), page=None):
             fbin += b"\0" * 8
         elif f[0] == "cover":                      # the loaded track's cover (kind 5)
             fbin += struct.pack("<BBBBhhhhhh", 5, 0, 0, 0, 0, 0, *f[1]["box"]) + b"\0" * 20
-        elif f[0] == "patch":                      # part of the still picture that HIDE paints over (kind 6)
+        elif f[0] == "patch":                      # part of the still picture that VINYL MIXING MODE paints over (kind 6)
             fbin += struct.pack("<BBBBhhhhhh", 6, 0, 0, 0, 0, 0, *f[1]["box"])
             fbin += struct.pack("<BBHH", 0, 0, c565(f[1]["c"]), 0) + b"\0" * 14
         elif f[0] == "ruler":                      # live beat ruler (kind 4)

@@ -182,7 +182,7 @@ class Style(J.Skin):
         return R
 
     def label(self, xy, s, *a, **k):
-        if s == "BPM":                                 # UTILITY > BPM + PHASE METER hides it
+        if s == "BPM":                                 # UTILITY > VINYL MIXING MODE hides it
             self.R.patch(lambda: self._label(xy, s, *a, **k))
         else:
             self._label(xy, s, *a, **k)
@@ -335,7 +335,7 @@ class Style(J.Skin):
         """the linked deck's row over ours: number, BPM, ruler"""
         d, px = self.d, int(W * self.PLAYHEAD)
         o2 = self.ACC
-        self.box(d, (8, y + 2, 25, y + 19), o2, None, min(self.RAD, 3))
+        self.R.patch(lambda: self.box(d, (8, y + 2, 25, y + 19), o2, None, min(self.RAD, 3)))
         self.num((8, y + 2, 25, y + 19), (17, y + 11), [("peer", 14, 600, self.INK, None)], "mm")
         self.num((32, y + 1, 92, y + 20), (32, y + 11), [("peerbpm", 15, 500, o2, None)], "lm")
         self.num((32, y + 21, 92, y + 40), (32, y + 31), [("cuebars", 15, 500, self.WHITE, None)], "lm")
@@ -429,8 +429,8 @@ class Minimal(Style):
 
     def main(self):
         self.start()
-        self.topbar(("tag list", "info", "menu", "sync", "master", "quantize", "slip", "vinyl brake",
-                     "memory", "call <", "call >", "rekordbox", "link"), False, ("browse", "perform"))
+        self.topbar(("tag list", "info", "menu", "quantize", "slip", "vinyl brake", "memory",
+                     "call <", "call >", "rekordbox", "link", "sync", "master"), False, ("browse", "perform"))
         self.wave(64, 330)
         self.num((20, 334, 80, 350), (22, 336), [("loop", 13, 600, self.WARN, None)], "la")
         self.num((18, 344, 330, 418), (20, 406), [("time", 72, 300, self.WHITE, self.WARN),
@@ -529,7 +529,10 @@ class Retro(Style):
         put(self.img, xy, s, self.F(size, 7), self.GHOST, anchor)
 
     def lcd(self, box, xy, src, size, sample, col=None, warn=None, anchor="ls", more=()):
-        self.ghost(xy, sample, size, anchor)
+        if src == "bpm":
+            self.R.patch(lambda: self.ghost(xy, sample, size, anchor))
+        else:
+            self.ghost(xy, sample, size, anchor)
         self.num(box, xy, [(src, size, 7, col or self.WHITE, warn), *more], anchor)
 
     def topbar(self, names, perf, nav=NAV):
@@ -578,7 +581,7 @@ class Retro(Style):
         R.control("time", (10, 258, 328, 340))
         self.label((346, 260), "BPM")
         self.lcd((342, 274, 472, 340), (470, 334), "bpm", 58, "888", anchor="rs")
-        self.ghost((474, 334), ".8", 40)
+        R.patch(lambda: self.ghost((474, 334), ".8", 40))
         self.num((472, 290, 560, 338), (474, 334), [("bpm2", 40, 7, self.WHITE, None)])
         self.label((616, 260), "TEMPO")
         self.ghost((764, 310), "+88.88", 32, "rs")
@@ -611,7 +614,7 @@ class Retro(Style):
 
     def phase(self, y, small=False):
         d, px = self.d, int(W * self.PLAYHEAD)
-        d.rectangle((16, y + 2, 34, y + 19), fill=self.ACC)
+        self.R.patch(lambda: d.rectangle((16, y + 2, 34, y + 19), fill=self.ACC))
         self.num((16, y + 2, 34, y + 19), (25, y + 11), [("peer", 12, 700, self.INK, None)], "mm")
         self.num((42, y + 1, 104, y + 20), (42, y + 11), [("peerbpm", 16, 1, self.ACC, None)], "lm")
         self.num((42, y + 21, 104, y + 40), (42, y + 31), [("cuebars", 16, 1, self.WHITE, None)], "lm")
@@ -653,7 +656,7 @@ class Retro(Style):
         self.num((430, y + 44, 476, y + 62), (432, y + 46), [("mt", 16, 1, self.ACC, self.DIMC)], "la")
         self.label((496, y), "BPM")
         self.lcd((490, y + 14, 573, y + 58), (572, y + 54), "bpm", 38, "888", anchor="rs")
-        self.ghost((574, y + 54), ".8", 26)
+        R.patch(lambda: self.ghost((574, y + 54), ".8", 26))
         self.num((573, y + 26, 618, y + 58), (574, y + 54), [("bpm2", 26, 7, self.WHITE, None)])
         self.key("sync", (626, y + 2, 704, y + 60))
         self.key("master", (710, y + 2, 788, y + 60))

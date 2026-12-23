@@ -29,8 +29,8 @@
  *   - the request is the full-screen UI quad (same test as perform_pads),
  *   - the main screen (mode word [0x0BA371D4] == 1) or the PERFORM screen
  *     (== 7, same meter 103 px higher) is up,
- *   - MODS are on and PM_MODE == 1 (or MSHIDE: then it blanks the meter and
- *     the BPM instead, UTILITY > BPM + PHASE METER),
+ *   - MODS are on and PM_MODE == 1 (or MSHIDE, UTILITY > VINYL MIXING MODE:
+ *     then it blanks the meter, the BPM, SYNC and MASTER instead),
  *   - the meter is actually visible (stock box border pixel, or our own
  *     sentinel pixel) -> an open Browse list / popup is never painted over.
  * Data: beat grid = the player's own table for the loaded track
@@ -78,13 +78,14 @@ typedef unsigned int u32;
 #ifndef MSHIDE
 #error MSHIDE (tools/phasemeter/build.sh)
 #endif
-/* the digits of the deck's BPM cell, same place on the main and the PERFORM
- * screen (studio/app.py BPM_BOX); the cell's own top-left pixel is plain
- * background in every theme */
-#define BPM_X0 700
-#define BPM_X1 780
-#define BPM_Y0 403
-#define BPM_Y1 434
+/* VINYL MIXING MODE: SYNC, MASTER and the BPM cell, same place on the main and
+ * the PERFORM screen (tools/screen_spec.py CONTROLS, studio/app.py BPM_BOX):
+ * x0 y0 x1 y1, a pixel more all round for the edges. PLAIN = a pixel between
+ * them, the screen's own background in every theme */
+static const short GONE[3][4] = {{641, 340, 710, 395}, {714, 340, 783, 395}, {698, 402, 784, 457}};
+#define PLAIN_X 712
+#define PLAIN_Y 398
+#define ZONES 0x080D5D38u        /* touch zones, 0x14 B {x, y, w, h, handler} (ve.c) */
 
 /* geometry (measured on the emulated deck) */
 #define X0 260
@@ -339,13 +340,25 @@ static void box_clear(u16 *lay, int stride, u16 bg)
             if (LABEL_X + x < X0 - 2) put(lay, stride, LABEL_X + x, LABEL_Y + pm_dy + y, bg);
 }
 
-/* UTILITY > BPM + PHASE METER = HIDE */
+/* UTILITY > VINYL MIXING MODE */
 static void hide(u16 *lay, int stride)
 {
-    u16 bg = lay[BPM_Y0 * stride + BPM_X0];
+    u16 bg = lay[PLAIN_Y * stride + PLAIN_X];
     box_clear(lay, stride, lit() ? flip(0) : (u16)0);
-    for (int y = BPM_Y0; y <= BPM_Y1; y++)
-        for (int x = BPM_X0; x <= BPM_X1; x++) put(lay, stride, x, y, bg);
+    for (int i = 0; i < 3; i++)
+        for (int y = GONE[i][1]; y < GONE[i][3]; y++)
+            for (int x = GONE[i][0]; x < GONE[i][2]; x++) put(lay, stride, x, y, bg);
+}
+/* no touch on the SYNC / MASTER that are not there. Only at their stock place:
+ * a look (ve.c zones) moves them and does the same itself */
+static void keys_touch(int off)
+{
+    for (u32 i = 0; i < 2; i++) {
+        volatile u32 *z = (volatile u32 *)UNCACHED(ZONES + 0x14u * (11u + i));
+        if (z[0] != (i ? 715u : 642u) || z[1] != 341u) continue;
+        if (off && z[2] == 67u && z[3] == 53u) z[2] = z[3] = 0;
+        else if (!off && !z[2] && !z[3]) { z[2] = 67u; z[3] = 53u; }
+    }
 }
 
 void pm_draw(u16 *lay, int stride)
@@ -445,10 +458,13 @@ static void seen(volatile u32 *c, u32 n)
 u32 pm_visfail, pm_vispx;   /* gate failures + last (476,OY)<<16|(200,BY) */
 #define BOX_X0 252
 #define BOX_X1 480
-/* wholly inside the BPM digits, while they are hidden */
-static int in_bpm(int x0, int y0, int x1, int y1)
+/* wholly inside something VINYL MIXING MODE takes away */
+static int in_gone(int x0, int y0, int x1, int y1)
 {
-    return R8(MSHIDE) && x0 >= BPM_X0 - 2 && x1 <= BPM_X1 + 3 && y0 >= BPM_Y0 - 3 && y1 <= BPM_Y1 + 3;
+    if (R8(MSHIDE))
+        for (int i = 0; i < 3; i++)
+            if (x0 >= GONE[i][0] - 1 && x1 <= GONE[i][2] + 1 && y0 >= GONE[i][1] - 1 && y1 <= GONE[i][3] + 1) return 1;
+    return 0;
 }
 static void strip_stock(u32 req)
 {
@@ -488,7 +504,7 @@ static void strip_stock(u32 req)
                           (int)y0 >= LABEL_Y + pm_dy - 2 && (int)y1 <= LABEL_Y + pm_dy + LABEL_H + 2;
             if (((int)x0 >= BOX_X0 && (int)x1 <= BOX_X1 &&
                  (int)y0 >= TOPY - 6 && (int)y1 <= BOTY + 6) || inlabel ||
-                in_bpm((int)x0, (int)y0, (int)x1, (int)y1)) {
+                in_gone((int)x0, (int)y0, (int)x1, (int)y1)) {
                 for (u32 k = 0; k < 8; k++) { pm_last[k] = w[i + k]; w[i + k] = 0x08000000u; }
                 pm_stripped++;
             } else if (touch) {
@@ -504,7 +520,7 @@ static void strip_stock(u32 req)
             int l = (short)(w[i + 3] >> 16), r = (short)(w[i + 3] & 0xFFFF);
             int u = (short)(w[i + 4] >> 16), d = (short)(w[i + 4] & 0xFFFF);
             int x0 = ax - l, x1 = ax + r, y0 = ay - u, y1 = ay + d;
-            if ((x0 >= BOX_X0 && x1 <= BOX_X1 && y0 >= TOPY - 6 && y1 <= BOTY + 6) || (op == 0xA2 && in_bpm(x0, y0, x1, y1))) {
+            if ((x0 >= BOX_X0 && x1 <= BOX_X1 && y0 >= TOPY - 6 && y1 <= BOTY + 6) || (op == 0xA2 && in_gone(x0, y0, x1, y1))) {
                 for (u32 k = 0; k < 6; k++) w[i + k] = 0x08000000u;
                 pm_nfill++;
             } else if (x1 >= BOX_X0 && x0 <= BOX_X1 && y1 >= TOPY - 6 && y0 <= BOTY + 6) {
@@ -594,6 +610,7 @@ static void scan_other(u32 req)
 void pm_hook(u32 dev, u32 req)
 {
     (void)dev;
+    keys_touch(R8(MSHIDE) && !R8(MSOFF));
     if ((pm_mode != 1 && !R8(MSHIDE)) || R8(MSOFF)) return;
     /* a new look (tools/viewengine) owns the screen right now: it has its
      * own beat ruler. Word set in front of us in the same flush. */

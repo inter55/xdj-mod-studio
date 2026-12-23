@@ -1744,13 +1744,13 @@ static int menu_hit(int x0, int y0, int x1, int y1)
     u32 ma = ve_menu ? menu_at() : 0;
     return ma && x1 > MI(ma, 4) && x0 <= MI(ma, 6) && y1 > MI(ma, 5) && y0 <= MI(ma, 7);
 }
-/* UTILITY > BPM + PHASE METER = HIDE (MSHIDE): BPM numbers, beat rulers and
- * beat dots are left out; kind 6 = something of theirs in the still picture
- * (the word "BPM", the line through the rulers), painted over then */
+/* UTILITY > VINYL MIXING MODE (MSHIDE): BPM numbers, beat rulers, beat dots
+ * and SYNC / MASTER (off_ctl) are left out; kind 6 = something of theirs in the
+ * still picture (the BPM's frame, the unlit buttons), painted over then */
 COLD static int gone(const field_t *f)
 {
     u32 k = f->kind, s = f->seg[0].src;
-    return R8(MSHIDE) && (k == 3 || k == 4 || k == 6 || (k == 1 && (s - 10u < 2u || s == 21u)));
+    return R8(MSHIDE) && (k == 3 || k == 4 || k == 6 || (k == 1 && (s - 10u < 2u || s - 20u < 2u)));
 }
 COLD static void field_box(const field_t *f, int *b)
 {
@@ -1960,6 +1960,9 @@ static u32 nctl(void)
 }
 static const ctl_t *ctl(u32 i) { return (const ctl_t *)(cb + HDR(H_CTL) + 4u + 24u * i); }
 
+/* SYNC (11) and MASTER (12): not there in VINYL MIXING MODE */
+COLD static int off_ctl(const ctl_t *c) { return R8(MSHIDE) && c->zone - 11u < 2u; }
+
 extern u32 ve_nprev;
 extern void ve_needle(void);
 static int nd_x, nd_w;           /* the design's needle spot while it is moved */
@@ -1981,7 +1984,7 @@ int ve_needle_c(int x)
 
 static void zone_menu_one(const ctl_t *c, volatile u32 *z)
 {
-    if (ve_menu) { z[0] = (u32)c->dx; z[1] = (u32)c->dy; z[2] = (u32)c->dw; z[3] = (u32)c->dh; }
+    if (ve_menu && !off_ctl(c)) { z[0] = (u32)c->dx; z[1] = (u32)c->dy; z[2] = (u32)c->dw; z[3] = (u32)c->dh; }
     else { z[0] = 0; z[1] = 0; z[2] = 0; z[3] = 0; }
 }
 
@@ -2010,6 +2013,7 @@ COLD static void zones(int on)
             if (z[0] != (u32)c->sx || z[1] != (u32)c->sy) { zone_save[i][0] = 0xFFFFFFFFu; continue; }
             if (c->pad & 1) { zone_menu_one(c, z); continue; }
             z[0] = (u32)c->dx; z[1] = (u32)c->dy; z[2] = (u32)c->dw; z[3] = (u32)c->dh;
+            if (off_ctl(c)) z[2] = z[3] = 0;
             if (c->zone == 13 && c->dw != 500 && (z[4] & 0x1FFFFFFFu) >= 0x08000000u) {
                 ve_nprev = z[4];                    /* needle: scale the touch (see ve_needle) */
                 nd_x = c->dx; nd_w = c->dw;
@@ -2075,7 +2079,19 @@ static void draw_pic(u32 off, int x0, int y0)
     }
 }
 
-static void lit_update(int k)
+/* the open menu's row picture */
+COLD static void menu_pic(u32 ma)
+{
+    int x = MI(ma, 4), y = MI(ma, 5);
+    draw_pic(R32(ma + 16u), x, y);
+    u16 bg = L[(y + 1) * S + x + 1];
+    for (u32 i = 0, n = nctl(); i < n; i++) {
+        const ctl_t *c = ctl(i);
+        if ((c->pad & 1) && off_ctl(c)) fill_rect(c->dx, c->dy, c->dx + c->dw + 1, c->dy + c->dh + 1, bg);
+    }
+}
+
+COLD static __attribute__((noinline)) void lit_update(int k)
 {
     u32 n = nctl();
     for (u32 i = 0; i < n; i++) {                   /* this frame's verdict */
@@ -2084,13 +2100,13 @@ static void lit_update(int k)
     }
     for (u32 i = 0; i < n; i++) {
         const ctl_t *c = ctl(i);
-        if (!c->pic || lit_drawn[k][i] == ctl_lit[i] + 1u || c->dy < (int)pg_cover) continue;
+        if (!c->pic || off_ctl(c) || lit_drawn[k][i] == ctl_lit[i] + 1u || c->dy < (int)pg_cover) continue;
         if (!(c->pad & 1) && menu_hit(c->dx, c->dy, c->dx + c->dw, c->dy + c->dh)) continue;
         if (c->pad & 1) {                           /* in the menu row */
             if (!ve_menu) continue;
             if (!ctl_lit[i] && lit_drawn[k][i] == 2u) {   /* unlit again: the row picture */
                 u32 ma = menu_at();
-                if (ma) draw_pic(R32(ma + 16u), MI(ma, 4), MI(ma, 5));
+                if (ma) menu_pic(ma);
                 for (u32 j = 0; j < n; j++) if (ctl(j)->pad & 1) lit_drawn[k][j] = 0;
                 lit_drawn[k][i] = 1;
                 i = (u32)-1;                        /* re-check the lit ones over it */
@@ -2753,7 +2769,7 @@ COLD static int perf_touch(int down, int fresh, int x, int y)
         u32 n = nctl(), tab = pv_tab(), nn = nitems();
         for (u32 i = 0; i < n; i++) {
             const ctl_t *c = ctl(i);
-            if (c->zone > 40 || (c->pad & 1) || !inbox(x, y, c->dx, c->dy, c->dw, c->dh)) continue;
+            if (c->zone > 40 || (c->pad & 1) || off_ctl(c) || !inbox(x, y, c->dx, c->dy, c->dw, c->dh)) continue;
             /* the stock hit tester ignores BROWSE..MENU and the source buttons
              * while PERFORM is open: press their keys ourselves */
             if (c->zone < 8 && c->zone != 4) {
@@ -3111,7 +3127,7 @@ void ve_flush(u32 dev, u32 req)
         u32 ma = menu_at();
         if (ma && menu_drawn[k] != ve_menu + 1u) {
             if (ve_menu) {
-                draw_pic(R32(ma + 16u), MI(ma, 4), MI(ma, 5));
+                menu_pic(ma);
                 u32 nn = nctl();
                 for (u32 j = 0; j < nn; j++) if (ctl(j)->pad & 1) lit_drawn[k][j] = 1;
             } else {

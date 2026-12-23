@@ -55,7 +55,7 @@ enum { K_TF, K_TBPM, K_TRNG, K_TKEY, K_TCOL, K_TRAT, K_HIDE,
 static const u16 L_MODS[] = u"MODS";
 static const u16 L_WAVE[] = u"WAVEFORM COLOR";
 static const u16 L_PHASE[] = u"PHASE METER";
-static const u16 L_HIDE[] = u"BPM + PHASE METER";
+static const u16 L_HIDE[] = u"VINYL MIXING MODE";
 static const u16 L_BRAKE[] = u"VINYL BRAKE LENGTH";
 static const u16 L_GATE[] = u"HOT CUE GATE";
 static const u16 L_HCCOL[] = u"HOT CUE COLORS";
@@ -96,11 +96,10 @@ static const u16 *const V_HCCOL[] = {S_HC8, S_HCA, S_HCS};
  * TYPE 2 = the deck's own meter. pm_mode 1 / 0. */
 static const u16 S_T1[] = u"TYPE 1", S_T2[] = u"TYPE 2";
 static const u16 *const V_PHASE[] = {S_T1, S_T2};
-/* HIDE = mix by ear, like vinyl: no BPM and no beat meter on the player and
- * PERFORM screens, in the looks and on the deck's own (byte MSHIDE). Each
- * deck keeps its own: LINKED DECKS does not share it. */
-static const u16 S_SHOW[] = u"SHOW", S_HIDE[] = u"HIDE";
-static const u16 *const V_HIDE[] = {S_SHOW, S_HIDE};
+/* ON = mix by ear: no BPM, no beat meter and no SYNC / MASTER button on the
+ * player and PERFORM screens, in the looks and on the deck's own (byte
+ * MSHIDE). Each deck keeps its own: LINKED DECKS does not share it. */
+static const u16 *const V_HIDE[] = {S_OFF, S_ON};
 /* QUANTIZE BEAT VALUE: tools/tweaks tw_qv (0 = 1 beat .. 3 = 1/8) */
 static const u16 Q1[] = u"1 BEAT", Q2[] = u"1/2 BEAT", Q4[] = u"1/4 BEAT", Q8[] = u"1/8 BEAT";
 static const u16 *const V_QBV[] = {Q1, Q2, Q4, Q8};

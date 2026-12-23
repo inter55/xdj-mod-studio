@@ -49,6 +49,9 @@ firmware in the emulator and simulated decks.
   once the deck itself has read them. First the look, then the theme.
 - **The classic screen flashed up between two looks (*).** The old look stays
   until the new one is ready.
+- **Changing from one look straight to another froze the deck on LOADING (*).**
+  Only a test version had this. The old look's touch buttons are now put back
+  before its design goes, not after.
 - **3000 froze the deck on SCREEN LOOK (one deck report, not reproduced) (*).** The
   look still in memory is now read from the stick like the others.
 - **Phase meter with three or more decks.** TYPE 1 and the looks' upper row

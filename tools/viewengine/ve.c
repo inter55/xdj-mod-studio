@@ -1957,7 +1957,7 @@ static u8 lit_drawn[NSLOT][MAXCTL], zlit[40];   /* zlit: last seen light per sto
 
 static u32 nctl(void)
 {
-    u32 n = HDR(H_CTL) ? R32(cb + HDR(H_CTL)) : 0;
+    u32 n = cb && HDR(H_CTL) ? R32(cb + HDR(H_CTL)) : 0;
     return n > MAXCTL ? MAXCTL : n;
 }
 static const ctl_t *ctl(u32 i) { return (const ctl_t *)(cb + HDR(H_CTL) + 4u + 24u * i); }
@@ -2871,8 +2871,16 @@ static int lz_one(u32 k)
     for (i = 0; i < want; i++) sum = sum * 33u + d[i];
     return sum == z[5];
 }
+static void zones(int on);
 static void unpack_screens(void)
 {
+    /* Another look is still on: let go of it while its lists are whole. With
+     * cb = 0 zones(0) read them at address 0. The emulator has zeros there; with
+     * anything else it freezes at every change from one look to another, which
+     * is what real decks did (2026-12-23). */
+    if (ve_zones_on) zones(0);
+    if (R32(LF_HEAD) == 0x31464B4Cu) ((void (*)(int))R32(LF_HEAD + 4u))(0);     /* its letters too */
+    blob_good = 0;
     for (u32 k = 0; k < 4; k++) {
         if (!ve_lz[k][0]) continue;
         u32 dst = ve_lz[k][2];
@@ -3029,7 +3037,7 @@ void ve_flush(u32 dev, u32 req)
         R32(SKIN + 8u) = R32(LF_HEAD) == 0x31464B4Cu && R32(LF_HEAD + 0x1000u) == 0x3144464Cu ? LF_HEAD + 0x1000u : 0;
         R32(SKIN) = on ? 0x314E4B53u : 0;
         /* its screen open: the top 320 lines (with a keypad: all) are its */
-        u32 cv = PG && R32(MODEW) == 2u && R32(TFS_MODE) ? R32(TFS_EDIT) ? 480u : 320u : 0;
+        u32 cv = cb && PG && R32(MODEW) == 2u && R32(TFS_MODE) ? R32(TFS_EDIT) ? 480u : 320u : 0;
         if (cv != pg_cover) { pg_cover = cv; for (int k = 0; k < NSLOT; k++) lay_drawn[k] = 0; }
     }
     if (R32(LF_HEAD) == 0x31464B4Cu) ((void (*)(int))R32(LF_HEAD + 4u))(ve_on == 1u && !R8(MSOFF) && ve_blob8);   /* the look's letters */

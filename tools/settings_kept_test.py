@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """settings_kept_test.py -- the mod settings of the last session come back
-after power-off (tools/utility/ut.c sv_tick).
+after power-off, and linked decks share all of them (tools/utility/ut.c
+sv_tick, ls_tick).
 
 Runs the REAL compiled ut.elf on a bare SH-4 -- no firmware, no deck. The
 deck's own routines it calls are played by us: the filter condition setter
@@ -24,10 +25,6 @@ SETCOND, OPEN, CLOSE, READ, SEEK, SLEEP = 0x08B34D5A, 0x08DDF53C, 0x08DDF992, 0x
 ST, VALS, VE, TSAPPLY = 0x09603674, 0x09604000, 0x09A00000, 0x0977F000
 STAGE, HANDLE = 0x09A50000, 0x0A700000
 chk = H.chk
-H_LOOK = 7
-for _c in b"club":
-    H_LOOK = (H_LOOK * 31 + _c) & 0xFFFFFFFF
-H_LOOK = H_LOOK % 254 + 1
 
 
 def looks():
@@ -128,6 +125,15 @@ class Deck(H.Box):
             if self.m.r32(self.on) & 2:                     # the engine has unpacked the look
                 self.m.w32(self.on, 1)
 
+    def mods(self, off):                                    # UTILITY > MODS, through the row itself
+        import utility as U
+        for i in range(U.STOCK_N, U.STOCK_N + U.NOURS):
+            q = self.sy["ut_tab"] + U.REC * i
+            if bytes(self.m.r8(self.m.r32(q) + k) for k in range(10)) == "MODS\0".encode("utf-16-le"):
+                self.m.w32(q + 12, 1 - off); self.m.w32(q + 16, off)
+                assert self.call("ut_commit", q) == 1
+                self.m.w32(q + 16, 0xFFFFFFFF)
+
     def get(self):
         m = self.m
         nm = bytes(m.r8(self.name + i) for i in range(16)).split(b"\0")[0].decode()
@@ -149,6 +155,66 @@ class Deck(H.Box):
                       "vinyl": MS.MSHIDE, "theme": TS.TS_DATA + 32, "off": MS.MSOFF}[n], v)
 
 
+def link(a, b, sec):
+    """a = player 1, b = player 2: each hears the other's status message"""
+    for _ in range(int(sec * 5)):
+        for x, y, p in ((a, b, 1), (b, a, 2)):
+            for i, ch in enumerate(b"XDJ-700\0"): y.m.w8(REC + p * 0x11C + 0x0B + i, ch)
+            if x.stick.get("in", True) and x.at > 20:       # its stick is there over the link: LOOKS.BIN can be read
+                y.m.w32(MNT + p * 0x3FC + 3 * 0xA4 + 8, 2); y.m.w8(MNT + p * 0x3FC + 3 * 0xA4 + 4, 0x4C)
+            for o in (0x114, 0x118): y.m.w32(REC + p * 0x11C + o, x.m.r32(REC + o))
+        a.run(0.2); b.run(0.2)
+
+
+def linked():
+    same = lambda a, b: a.get() == b.get() and a.m.r8(MS.MSOFF) == b.m.r8(MS.MSOFF)         # noqa: E731
+    mine = dict(wave=2, brake=3, gate=1, cues=2, vinyl=1, phase=0, qbv=2, camelot=1, theme=4, own=0, look="retro")
+    for who in (1, 2):                                      # the stick is in player 1 / in player 2
+        n = f"stick in deck {who}"
+        stick, other = {"rating": [3, 0, 0], "looks": looks()}, {"in": False, "looks": looks()}
+        mk = lambda: [Deck(stick if p == who else other, own=p) for p in (1, 2)]            # noqa: E731
+        a, b = mk(); link(a, b, 18)
+        a.set(**mine); link(a, b, 6)
+        chk(f"{n}: the other deck copies every setting, vinyl mode too", same(a, b) and b.get() == mine)
+        b.set(vinyl=0); link(a, b, 3)
+        chk(f"{n}: and back", same(a, b) and a.get()["vinyl"] == 0)
+        b.set(vinyl=1); link(a, b, 3)
+        a, b = mk(); link(a, b, 25)
+        chk(f"{n}: both off and on: both have them again", same(a, b) and a.get() == mine)
+        with_, wo = (a, b) if who == 1 else (b, a)
+        new = Deck(other, own=3 - who)                      # only the deck without a stick restarts
+        pair = (a, new) if who == 1 else (new, b)
+        link(*pair, 25)
+        chk(f"{n}: the other deck restarted: gets them, this one keeps them", same(*pair) and new.get() == mine)
+        new.set(brake=1); link(*pair, 5)
+        chk(f"{n}: a change on the deck without a stick is saved too", (stick["rating"][1] >> 16 & 7) == 1)
+        with_.mods(1); link(*pair, 5)
+        chk(f"{n}: MODS OFF on both", same(*pair) and new.m.r8(MS.MSOFF) == 1)
+        with_.mods(0); link(*pair, 5)
+        chk(f"{n}: MODS ON on both, as before", same(*pair) and new.get() == dict(mine, brake=1))
+    # the deck's own screen: BPM, SYNC, MASTER come back when it is opened again
+    a, b = Deck({"in": False}, own=1), Deck({"in": False}, own=2)
+    link(a, b, 6); a.set(vinyl=1, look="classic"); link(a, b, 4)
+    for d in (a, b): d.m.w32(0x0BA371D4, 1)
+    a.set(vinyl=0); link(a, b, 4)
+    chk("classic player screen up: vinyl mode OFF waits there", b.get()["vinyl"] == 1)
+    b.m.w32(0x0BA371D4, 2); link(a, b, 2)
+    chk("and comes once the screen is left", same(a, b) and b.get()["vinyl"] == 0)
+    a.set(own=1, vinyl=1); link(a, b, 4)
+    chk("OWN SETTINGS: nothing is shared", b.get()["vinyl"] == 0)
+    # switched on while the other one plays with newer settings
+    st = {"rating": [3, 0, 0], "looks": looks()}
+    x = Deck(st, own=2); x.run(18); x.set(wave=2, brake=3, vinyl=1); x.run(2)
+    a = Deck({"in": False}, own=1); a.run(5)
+    b = Deck({"in": False}, own=2); link(a, b, 5)
+    for v in (1, 2): a.set(brake=v); link(a, b, 2)
+    for late in (0, 1):
+        b = Deck(st, own=2)
+        if late: b.run(12)
+        link(a, b, 20)
+        chk("a deck switched on takes the running deck's" + " (linked later)" * late, same(a, b) and a.get()["brake"] == 2)
+
+
 def main():
     stick = {"rating": [4, 0, 1], "looks": looks()}         # the DJ's own filter: 4 stars, ticked
     d = Deck(stick)
@@ -157,8 +223,7 @@ def main():
     chk("a new stick, nothing changed: nothing written", d.writes == 0 and d.get() == first)
     mine = dict(wave=2, brake=3, gate=1, cues=2, vinyl=1, phase=0, qbv=2, camelot=1, theme=4, own=1, look="retro")
     d.set(**mine)
-    d.run(1); chk("not while you are still choosing", d.writes == 0)
-    d.run(6); chk(f"saved once a few seconds after the last change ({d.writes})", d.writes == 1)
+    d.run(0.4); chk(f"handed to the deck's writer at once ({d.writes})", d.writes == 1)
     chk("the DJ's own filter is untouched", stick["rating"][0] == 4 and stick["rating"][2] == 1)
     d.run(10); chk("and not again", d.writes == 1)
 
@@ -168,14 +233,22 @@ def main():
     chk(f"every setting is back: {d.get()}", d.get() == mine)
     chk("bringing them back writes nothing", d.writes == 0)
     d.set(vinyl=0, look="classic"); d.run(6)
+    d = Deck(stick); d.run(5.4); d.set(gate=0); d.run(0.4)
+    chk("a change right after the start is saved at once too (the stick has been read)", d.writes == 1)
+    d.set(gate=1); d.run(1)
     d = Deck(stick); d.run(25)
     chk("next session: vinyl mode off and the classic screen are kept too", d.get() == dict(mine, vinyl=0, look="classic"))
 
     stick["rating"][:] = [2, 0, 0]; d.store(); d.run(6)     # the filter screen writes {stars, 0}
     chk("stars changed in the track filter: ours is put back, the stars stay",
         d.ours() and stick["rating"][0] == 2 and d.writes == 1)
-    d.set(off=1, wave=0); d.run(8)
-    chk("MODS OFF is not kept", d.writes == 1)
+    d.mods(1); d.run(1)
+    chk("MODS OFF is saved", d.writes == 2 and d.m.r8(RO.MODE_ADDR) == 0)
+    d = Deck(stick); d.run(25)
+    chk("next session: MODS still OFF, no waveform colors", d.m.r8(MS.MSOFF) == 1 and d.m.r8(RO.MODE_ADDR) == 0)
+    d.mods(0); d.run(1)
+    chk("MODS ON: everything as it was", d.m.r8(MS.MSOFF) == 0 and d.get() == dict(mine, vinyl=0, look="classic"))
+    d = Deck(stick); d.run(25); chk("next session: MODS ON", d.m.r8(MS.MSOFF) == 0)
 
     s2 = {"rating": [3, d.ours() ^ 0x10, 0], "looks": looks()}
     d = Deck(s2); d.run(25)
@@ -192,23 +265,7 @@ def main():
     a = Deck(s3); a.run(18); a.set(look="retro", wave=2); a.run(6)
     d = Deck(s3); d.run(60)
     chk("the look is not on the stick: the rest is back, the old look stays", d.get() == dict(first, wave=2))
-    # ---- linked: this deck is switched on while the other one (player 1) plays with other settings
-    for own, late in ((1, 0), (0, 0), (0, 1)):
-        st = {"rating": [3, 0, 0], "looks": looks()}
-        a = Deck(st); a.run(18); a.set(wave=2, brake=3, vinyl=1, own=own); a.run(6)
-        d = Deck(st, own=2)
-        if late: d.run(12)
-        for i, ch in enumerate(b"XDJ-700\0"): d.m.w8(REC + 0x11C + 0x0B + i, ch)
-        other = 1 << 13 | 1 << 15 | 1 << 16 | H_LOOK        # RGB, TYPE 1, 2X, club; changed 5 times
-        d.m.w32(REC + 0x11C + 0x118, other | (other ^ other >> 6 ^ other >> 12 ^ other >> 18 ^ other >> 24 ^ 0x2A) << 26 & 0xFFFFFFFF)
-        d.m.w32(REC + 0x11C + 0x114, 0x584D0005)
-        d.run(30); g = d.get()
-        seq = d.m.r32(REC + 2 * 0x11C + 0x114)
-        if own:
-            chk("linked, OWN SETTINGS: this deck's own come back", (g["wave"], g["brake"], g["vinyl"]) == (2, 3, 1) and seq == 0)
-        else:
-            chk("linked, SAME SETTINGS: the running deck wins; vinyl mode is this deck's own" + " (linked later)" * late,
-                (g["wave"], g["brake"], g["vinyl"]) == (1, 1, 1) and seq == 0x584D0005)
+    linked()
     print("RESULT:", "PASS" if not H.bad else f"{H.bad} FAILED")
     return H.bad != 0
 

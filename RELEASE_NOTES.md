@@ -9,18 +9,22 @@ yet.
   deck's and the linked one's) with its frame, the beat rulers, the beat blocks
   and the SYNC and MASTER buttons off the player and PERFORM screens, in every
   look and on the deck's own screen. The two buttons cannot be touched then
-  either; turn SYNC off before you switch it on. Each deck has its own setting
-  (LINKED DECKS does not share it). The BPM
+  either; turn SYNC off before you switch it on. The BPM
   column in BROWSE stays. The looks need a new mods file (or LOOKS.BIN) for it.
-- **Your settings are kept.** The mod settings in UTILITY (screen look, theme,
-  waveform color, phase meter, vinyl mixing mode, vinyl brake length, hot cue
-  gate and colors, quantize beat value, key display, linked decks) come back
-  when the deck starts. They are saved on the USB stick a few seconds after a
-  change, inside the track filter file the deck itself keeps there
-  (PIONEER/rekordbox/RBFLTR.DAT), so each stick has its own. The look comes back
-  while no track is playing. MODS › OFF and TRACK FILTER ON/OFF are not kept. A
-  deck without its own stick keeps nothing itself; with LINKED DECKS › SAME
-  SETTINGS it gets the other deck's (not vinyl mixing mode).
+- **Your settings are kept.** The mod settings in UTILITY (MODS on/off, screen
+  look, theme, waveform color, phase meter, vinyl mixing mode, vinyl brake
+  length, hot cue gate and colors, quantize beat value, key display, linked
+  decks) come back when the deck starts. A change goes to the deck's own file
+  writer at once, which writes it to the USB stick about a second later, inside
+  the track filter file the deck keeps there (PIONEER/rekordbox/RBFLTR.DAT).
+  Each stick has its own. For the first 10 seconds after a stick without saved
+  settings, or another stick, goes in, a change waits until the deck has read
+  it. The look comes back while no track is playing. The track filter's ON/OFF
+  is not kept.
+- **Linked decks share vinyl mixing mode too**, so SAME SETTINGS now covers
+  all of them (not the track filter). Both decks need this version. On the
+  deck's own (Classic) player screen, a linked deck brings the BPM, SYNC and
+  MASTER back once that screen is left and opened again.
 - In the Minimal look's menu, SYNC and MASTER are now the last two.
 
 ## Fixed

@@ -53,7 +53,7 @@ deck will accept. Keep both to hand.
 | Live themes | pick on the deck: UTILITY › THEME; OFF restores the stock colours exactly |
 | Mod settings in UTILITY | hold MENU, end of the list. From the last row up: mods on/off, vinyl mixing mode, vinyl brake, hot cue gate, quantize beat value, screen look, theme, phase meter, waveform colour, key display, hot cue colours, track filter |
 | Vinyl mixing mode | mix by ear: no BPM, beat meters, SYNC or MASTER button on the player and PERFORM screens. UTILITY › VINYL MIXING MODE |
-| Settings are kept | the mod settings in UTILITY are saved on the USB stick and come back at the next power-on; a linked deck without a stick copies them when it starts (new, not tested on a real deck yet) |
+| Settings are kept | the mod settings in UTILITY are saved on the USB stick and come back at the next power-on; a linked deck without a stick copies them when it starts |
 | Vinyl brake length | UTILITY › VINYL BRAKE LENGTH, 0.5×–15× |
 | Track filter | BPM range, key, colour, rating, my tag, like the XDJ-1000MK2 |
 | FLAC and Ogg Opus playback | files list, load and play like any other track |

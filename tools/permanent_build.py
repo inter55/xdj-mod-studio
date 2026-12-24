@@ -172,8 +172,8 @@ class SplitMem(ImgMem):
 # compressed) are each bigger than all the room left in the flash slot
 # (~27 KB after the in-image mods): those stay USB-only.
 EXTRAS = ("centre", "phasemeter", "hotcue8", "stems", "keyshift", "touchfx",
-          "utility")
-# keyshift and touchfx share the DSP hook + home: one or the other
+          "utility", "bjqueue")
+# bjqueue goes in with the pads by itself (build()); keyshift and touchfx share the DSP hook + home: one or the other
 DSP_EXCLUSIVE = ("keyshift", "touchfx")
 FLUSH_POOL = 0x08C92E20                 # display flush (pads / pm / hc chain)
 ENTRY_POOL, ENTRY_STUB = 0x080009E0, 0x08CB8714   # startup's empty init hook
@@ -432,9 +432,12 @@ def bake_utility(mem, log):
         assert mem.r32(p) == U.STOCK_TAB, hex(p)
         mem.w32(p, s["ut_tab"])
     mem.w32(UT_IMG_COUNT, U.STOCK_N + U.NOURS)
-    if "ut_tick" in s:                      # LINKED DECKS (UT_LINK=1 builds)
+    if "ut_tick" in s:                      # the settings at start-up (UT_LINK=1 builds)
         assert mem.r32(U.TICK) == U.TICK_STOCK
         mem.w32(U.TICK, s["ut_tick"])
+    if os.environ.get("XDJ_UPD_START"):      # starting settings: taken once at every power-on
+        mem.w32(s["ut_start"], int(os.environ["XDJ_UPD_START"]))
+        log("starting settings: " + os.environ["XDJ_UPD_START"])
     log(f"UTILITY rows ({base:#x}; table pools + count 16 -> {U.STOCK_N + U.NOURS} in the image)")
 
 
@@ -488,7 +491,26 @@ def bake_stickloader(mem, log):
         + ("; and from the other player's stick over LINK)" if link else ")"))
 
 
-BAKERS = {"centre": bake_centre, "phasemeter": bake_phasemeter,
+def bake_bjqueue(mem, log):
+    """beat-jump retry (GitHub #20 / #22; = install step 5j): a quick or big
+    jump the deck is not ready for is done a moment later, not dropped"""
+    import perform_pads as PP
+    import bjqueue_apply as BA
+    if mem.r32(PP.PC0) == 0:
+        raise SystemExit("REFUSED: the beat-jump retry needs the PERFORM pads")
+    s = _syms("build/bjqueue/bj.syms")
+    base, live = s["bj_entry"], mem.r32(PP.HOOK_TOUCH)
+    mem.region(base, (s["end"] + 3) & ~3, "beat-jump retry")
+    mem.write(base, _blob("build/bjqueue/bj.bin"))
+    mem.w32(s["bj_prev"], live)
+    for pool, stock, name in BA.POOLS:
+        assert mem.r32(pool) == stock, f"beat-jump pool {pool:#x} is not stock"
+        mem.w32(pool, s[name])
+    mem.w32(PP.HOOK_TOUCH, base)
+    log(f"beat-jump retry ({base:#x}, touch chains {live:#x})")
+
+
+BAKERS = {"bjqueue": bake_bjqueue, "centre": bake_centre, "phasemeter": bake_phasemeter,
           "hotcue8": bake_hotcue8, "stems": bake_stems,
           "keyshift": bake_keyshift, "touchfx": bake_touchfx,
           "utility": bake_utility}
@@ -724,6 +746,25 @@ def mods_image(dec, mode="rgb", versions=False, pads=True,
 def build(stock, out, mode="rgb", banner="1.16", versions=True,
           pads=True, log=print, extras=(), stick_loader=False,
           stock_only=False, boot_logo=None, main_only=False):
+    """the PERFORM pads always bring their beat-jump retry along (until 2.2 only
+    the cable and stick installs had it) -- unless a full file has no room left
+    for its ~1 KB"""
+    a = (stock, out, mode, banner, versions, pads, log)
+    k = dict(stick_loader=stick_loader, stock_only=stock_only, boot_logo=boot_logo, main_only=main_only)
+    extras = tuple(extras)
+    if pads and not stick_loader and not stock_only and "bjqueue" not in extras:
+        try:
+            return _build(*a, extras + ("bjqueue",), **k)
+        except SystemExit as e:
+            if "does not fit" not in str(e):
+                raise
+            log("NOTE: no room left for the beat-jump retry (quick 32 / 64 jumps can be missed); "
+                "building without it. Leave out one mod to get it.")
+    return _build(*a, extras, **k)
+
+
+def _build(stock, out, mode, banner, versions, pads, log, extras,
+           stick_loader, stock_only, boot_logo, main_only):
     h = hashlib.sha256(open(stock, "rb").read()).hexdigest()
     if h != OFFICIAL:
         raise SystemExit("REFUSED: not the official XDJ-700 v1.15 update file")
@@ -826,12 +867,13 @@ def build(stock, out, mode="rgb", banner="1.16", versions=True,
 
 EXTRA_HOMES = {"centre": 0x098A0000, "hotcue8": 0x09790000,
                "phasemeter": 0x09798000, "stems": 0x09836000,
-               "keyshift": KS_COPY, "touchfx": 0x09844000, "utility": 0x09794000}
+               "keyshift": KS_COPY, "touchfx": 0x09844000, "utility": 0x09794000,
+               "bjqueue": 0x09792700}
 EXTRA_SYMS = {"centre": "build/centre/cw.syms", "hotcue8": "build/hotcue8/hc.syms",
               "phasemeter": "build/phasemeter/pm.syms",
               "stems": "build/stems/sm.syms", "keyshift": "build/keyshift/ks.syms",
               "touchfx": "build/touchfx/tfx.syms",
-              "utility": "build/utility/ut.syms"}
+              "utility": "build/utility/ut.syms", "bjqueue": "build/bjqueue/bj.syms"}
 
 
 def baked_jobs(dec):
@@ -869,11 +911,14 @@ def extras_checks(m, dec, jobs, extras, log):
         if s:
             want.update(zip(range(d, d + 4 * n), dec[s - BASE:s - BASE + 4 * n]))
     bad = []
+    ut = extras.get("utility", {})
+    used = (ut["ut_stn"], ut["ut_start"] + 4) if "ut_start" in ut else (0, 0)
     for d, s, n in jobs:
         if not s:
             continue
         got = bytes(ram(d, 4 * n))
-        diff = [i for i in range(4 * n) if got[i] != want[d + i]]
+        diff = [i for i in range(4 * n) if got[i] != want[d + i]
+                and not used[0] <= d + i < used[1]]     # (starting settings: counted and cleared once taken)
         if diff:
             bad.append(f"{d:#x}+{diff[0]:#x} ({len(diff)} B)")
     out.append((f"boot copier: {len(jobs)} jobs, every copied byte intact"
@@ -902,9 +947,16 @@ def extras_checks(m, dec, jobs, extras, log):
             out.append(("stems fast-mute poll hook",
                         m.mem.r32(STEMS_POLL) == extras["stems"]["sm_poll_entry"]))
     eng = "keyshift" if "keyshift" in extras else "touchfx" if "touchfx" in extras else None
+    touch = m.mem.r32(TFX_TOUCH)
+    if "bjqueue" in extras:
+        import bjqueue_apply as BA
+        b = extras["bjqueue"]
+        out.append(("beat-jump retry: touch hook + the deck's two range checks",
+                    touch == b["bj_entry"] and all(m.mem.r32(p) == b[n] for p, _, n in BA.POOLS)))
+        touch = m.mem.r32(b["bj_prev"])
     if "touchfx" in extras:
         out.append(("TOUCH FX touch hook + behind the pads",
-                    m.mem.r32(TFX_TOUCH) == extras["touchfx"]["tfx_touch_entry"] and
+                    touch == extras["touchfx"]["tfx_touch_entry"] and
                     m.mem.r32(PP.pbo_lit()) == extras["touchfx"]["tfx_flush_entry"]))
     if eng:
         out.append((f"{eng}: DSP boot reads the patched copy",
@@ -1058,6 +1110,11 @@ def emu_check(upd, steps=6_000_000_000, log=print):
             m.cpu.run(limit=8_000_000)
         m.cpu.run(limit=20_000_000)
         fb_png(m, os.path.join(shots, "utility.png"))
+        if os.environ.get("START"):            # START="brake=4x,.." = what it was built with
+            import start_settings as SS
+            good = SS.check_deck(m.mem, SS.parse(os.environ["START"]))
+            log(f"  {'ok  ' if good else 'FAIL'} starting settings taken")
+            ok &= good
         drew = m.mem.r32(ut["ut_draws"]) > 0
         log(f"  {'ok  ' if drew else 'FAIL'} UTILITY shows the mod rows "
             f"({m.mem.r32(ut['ut_draws'])} draws)")
@@ -1148,7 +1205,20 @@ def main():
                     help="REQUIRED to write a file: flashing the wrong file, "
                          "or losing power mid-flash, can leave the deck "
                          "needing a service centre")
+    ap.add_argument("--start", default="",
+                    help="the UTILITY choices the deck starts with every time, e.g. "
+                         "brake=4x,keys=camelot (tools/start_settings.py; no theme here)")
     a = ap.parse_args()
+    if a.start:
+        import start_settings as SS
+        try:
+            d = SS.parse(a.start)
+        except ValueError as e:
+            sys.exit(f"STOP: {e} - nothing written.")
+        for k in ("theme", "night"):           # neither themes nor the looks are in an update file
+            d.pop(k, None)
+        a.start = SS.text(d)
+        os.environ["XDJ_UPD_START"] = str(SS.word(d, a.mode)) if d else ""
     if a.emu:
         ok, _ = emu_check(a.files[0])
         print("RESULT:", "PASS" if ok else "FAIL")

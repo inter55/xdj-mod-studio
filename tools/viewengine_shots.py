@@ -1,4 +1,4 @@
-"""viewengine_shots.py LOOK... -- pictures of the looks for the app and the
+"""viewengine_shots.py LOOK[+day]... -- pictures of the looks for the app and the
 website: drawn by the deck's own engine in the emulator, with the made-up
 track of view_mockup.demo_song .
 -> studio/assets/looks/LOOK_main.png, LOOK_perform.png"""
@@ -12,7 +12,8 @@ from emu.machine import Machine                          # noqa: E402
 from emu import panl                                     # noqa: E402
 from ghosttap_emu import fb_png                          # noqa: E402
 import emuinst                                           # noqa: E402
-import repro_freeze as RF                                # noqa: E402
+import repro_freeze as RF
+import rgb_overview as RO                                # noqa: E402
 import view_mockup as V                                  # noqa: E402
 import viewstyles as VS                                  # noqa: E402
 
@@ -37,6 +38,7 @@ def poke(mem, at, rows, n):
 
 
 def one(view):
+    name = view.replace("+day", "_day")
     m = Machine.load(os.environ.get("SNAP", "cache/user_icbto_playing.pkl"))
     mem = m.mem
     RF.install(m, {"core", "pads", "hc", "stems", "touchfx"})
@@ -46,6 +48,20 @@ def one(view):
     for a, t in ((0x09D283E0, "Midnight Drive"), (0x09D285E0, "The Examples")):
         for i, c in enumerate(t + "\0" * 4):
             mem.w16(a + 2 * i, ord(c))
+    # every copy of the snapshot track's own name (the deck's title bar has one
+    # too, and a tag that differs from it is not shown)
+    want, new = "I Could Be The One".encode("utf-16-le"), ("Midnight Drive" + "\0" * 40).encode("utf-16-le")
+    hits = 0
+    for a in range(0x09000000, 0x0C800000, 0x10000):
+        b = bytes(mem.r8(a + i) for i in range(0x10000 + len(want))) if mem.r32(a) is not None else b""
+        at = b.find(want)
+        while at >= 0:
+            for i, c in enumerate(new):
+                mem.w8(a + at + i, c)
+            hits += 1
+            at = b.find(want, at + 2)
+    assert hits, "the snapshot's title was not found"
+    mem.w8(RO.MODE_ADDR, 2)                                    # RGB would draw the snapshot's own track
     n7 = min(0x40000 // 3 - 10, mem.r32(0x0BA3C050))
     # the snapshot plays ~5 s in: start the picture at the drop
     import numpy as np
@@ -67,14 +83,14 @@ def one(view):
         if nm.get("ov_ver"):
             mem.w32(nm["ov_ver"] + 4 * k, 0)
     run(60e6)
-    fb_png(m, f"{OUT}/{view}_main.png")
-    L = VS.layout(view)
+    fb_png(m, f"{OUT}/{name}_main.png")
+    L = VS.layout(view.replace("+day", ""))
     r = L.have["perform"]
     mem.dev.panel_frame = panl.build_frame(touch=((r[0] + r[2]) // 2, (r[1] + r[3]) // 2)); run(14e6)
     mem.dev.panel_frame = panl.build_frame(); run(150e6)
-    fb_png(m, f"{OUT}/{view}_perform.png")
+    fb_png(m, f"{OUT}/{name}_perform.png")
     for k in ("main", "perform"):
-        p = f"{OUT}/{view}_{k}.png"
+        p = f"{OUT}/{name}_{k}.png"
         im = Image.open(p).convert("RGB")
         if im.size != (800, 480):
             im = im.crop((0, 0, 800, 480))

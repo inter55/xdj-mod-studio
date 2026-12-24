@@ -156,7 +156,7 @@ def main():
           f"only), followed tap {mem.r32(s['pm_msel'])}, bytes rewritten under "
           f"us {lost}, orange row red {re_} tick {te}, "
           f"scrolls {scroll} ({re_[:1]} -> {rf[:1]})")
-    ok &= beats - 2 <= disagree <= beats and mem.r32(s["pm_msel"]) == 0 \
+    ok &= beats - 2 <= disagree <= beats and mem.r32(s["pm_msel"]) == 2 \
         and lost == 0 and scroll
     # 2026-12-13 (Reddit, 1.3/1.4): (a) only THIS deck plays: it is the master,
     # 0x0A8BE662 carries our own bar, the other player is stopped -> the

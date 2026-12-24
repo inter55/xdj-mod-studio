@@ -5,18 +5,14 @@ beat loop, end to end, through the native touch path.
     .venv/bin/python tools/touchfx_roll_e2e.py [SNAP]
 
 SNAP (default cache/emu_fx_playing.pkl) = the real audio chip playing a
-track. Steps, like a DJ: PERFORM, TOUCH FX tab, ROLL button, hold a finger
-on the left of the pad (1/2 beat), then further right (1 beat), lift.
-The play position word (0x0C0E6D18, 1/150 s) is sampled every ~40 ms.
+track. PERFORM, TOUCH FX tab, ROLL, then per beat column (env COLS=0,1,..,
+0 = 1/16 beat .. 6 = 4 beats) hold a finger there and lift. The play
+position word (0x0C0E6D18, 1/150 s) is sampled.
 
-PASS =
-  * while held the position jumps BACK at least twice and stays inside a
-    window no longer than the loop (+ one sample);
-  * moving the finger right gives a longer loop;
-  * after the lift it only moves forward again (RELOOP/EXIT ended the loop)
-    and the RELOOP/EXIT key bit is released;
-  * the effect word sent to the audio chip stays OFF (ROLL needs no FX
-    engine), tfx_rolls == 1 per hold, no DSP error.
+PASS = while held the position keeps jumping back inside a window as long as
+the column says; after the lift it only moves forward and the loop pads have
+their own sizes again; no effect word (argument "low": finger low on the pad
+= the filter runs with the roll); no DSP error.
 """
 import os
 import sys
@@ -33,6 +29,7 @@ SAMPLE = 20_000_000                      # SH steps per sample (~40 ms)
 
 
 def main():
+    global SAMPLE
     snap = sys.argv[1] if len(sys.argv) > 1 else "cache/emu_fx_playing.pkl"
     m = Machine.load(snap)
     mem, c, d = m.mem, m.cpu, m.mem.dev.dspemu
@@ -50,6 +47,7 @@ def main():
 
     PP.install(mem)
     s = TF.install(mem)
+    mem.w32(s["tfx_engine"], 1)             # flashed updates: the small engine, ROLL = the deck's loop
     v = lambda n: mem.r32(s[n])             # noqa: E731
 
     def tap(xy, hold=8_000_000, after=12_000_000):
@@ -80,29 +78,39 @@ def main():
         return back, max(tr) - min(tr)
 
     word0 = mem.r32(TF.KEYWORD)
-    print("before:")
-    pre = trace(6)
-    print("held, 1/2 beat:")
-    left = (TF.PAD[0] + 20, (TF.PAD[1] + TF.PAD[3]) // 2)
-    h1 = trace(18, left)[3:]
-    chk(f"roll engaged (rolls {v('tfx_rolls')}, roll {v('tfx_roll')})",
-        v("tfx_roll") == 1 and v("tfx_rolls") == 1)
-    b1, w1 = loops(h1)
-    print("held, 1 beat:")
-    right = (TF.PAD[0] + 150, left[1])
-    h2 = trace(24, right)[6:]
-    b2, w2 = loops(h2)
-    print("lifted:")
-    post = trace(20)
-    b3, _ = loops(post[4:])
-    chk(f"1/2 beat loops while held (back jumps {b1}, window {w1:.2f} s)", b1 >= 2 and w1 < 0.45)
-    chk(f"1 beat loop is longer ({w2:.2f} s > {w1:.2f} s, back jumps {b2})", b2 >= 1 and w2 > w1 + 0.05)
-    chk(f"plays on after the lift (back jumps {b3}, {post[4]:.2f} -> {post[-1]:.2f})",
-        b3 == 0 and post[-1] - post[4] > 0.4)
+    tabs = [mem.r32(0xA80D6220 + 4 * i) for i in range(12)]
+    beat = 6000.0 / mem.r16(0x09D24692)
+    y = TF.PAD[1] + 20                              # top of the pad: no filter
+    print(f"before (a beat = {beat:.3f} s):")
+    trace(4)
+    cols = [int(x) for x in os.environ.get("COLS", "0,1,2,3,4,5").split(",")]
+    for n in cols:
+        want = beat / 16 * 2 ** n
+        xy = (TF.PAD[0] + int((TF.PAD[2] - TF.PAD[0]) * (n + .5) / 7), y)
+        SAMPLE = 7_300_000 if n < 3 else 20_000_000
+        print(f"held, {('1/16', '1/8', '1/4', '1/2', '1', '2', '4')[n]} beat ({want:.3f} s):")
+        lead = trace(int((8 if n > 2 else 24) + want / .03 * 20_000_000 / SAMPLE / 1.5), xy)
+        h = trace(max(24, int(2.6 * want / .04 * 20_000_000 / SAMPLE)), xy)
+        b, w = loops(h)
+        chk(f"  loops (back jumps {b}), window {w:.3f} s", b >= 2 and want * .55 < w < want * 1.12 + .012)
+        SAMPLE = 20_000_000
+        chk("  one roll per hold", v("tfx_rolls") == cols.index(n) + 1)
+        post = trace(14)
+        b3, _ = loops(post[4:])
+        chk(f"  plays on after the lift ({post[4]:.2f} -> {post[-1]:.2f})", b3 == 0 and post[-1] - post[4] > 0.25)
+        chk("  the pads' own sizes are back", tabs == [mem.r32(0xA80D6220 + 4 * i) for i in range(12)])
+    if "low" in sys.argv:                           # finger low: loop + filter together
+        mem.w16(0x08D36B3A, 0x0009)                 # what the engine installer does (this snapshot is from before it)
+        run(30_000_000, (TF.PAD[0] + 200, TF.PAD[3] - 40))
+        w = mem.r32(TF.KEYWORD)
+        print("   ", {k: v(k) for k in ("tfx_mode", "tfx_eff", "tfx_y", "tfx_touching", "tfx_roll", "tfx_on", "tfx_engine")},
+              "MT", mem.r8(0x0B6C4308), "site", hex(mem.r16(0x08D36B3A)))
+        chk(f"low on the pad: filter word {w:#x} while rolling", w >> 29 == 5 and w >> 26 & 7 == 0 and v("tfx_roll") == 1)
+        run(20_000_000)
+        chk("off again after the lift", mem.r32(TF.KEYWORD) in (word0, TF.WORD_OFF, TF.IDLE))
     chk("RELOOP/EXIT released", v("tfx_rexit") == 0 and not mem.r8(KEYB + 86) & 0x10)
     chk(f"no FX word to the audio chip ({mem.r32(TF.KEYWORD):#x})",
-        mem.r32(TF.KEYWORD) in (word0, TF.WORD_OFF) and v("tfx_active") == 0)
-    chk("one roll per hold", v("tfx_rolls") == 1)
+        mem.r32(TF.KEYWORD) in (word0, TF.WORD_OFF, TF.IDLE) and v("tfx_active") == 0)
     chk("audio chip no error", d.error is None)
     print("RESULT:", "PASS" if ok else "FAIL")
     return ok

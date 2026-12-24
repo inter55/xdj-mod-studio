@@ -61,7 +61,10 @@ u32 cw_calls;
 #ifndef PAL_HI
 #define PAL_HI 0x0E736170u
 #endif
-static u32 last_cur_t = 0xFFFFFFFFu, last_mode_t = 0xFFFFFFFFu;
+static u32 last_cur_t = 0xFFFFFFFEu, last_mode_t = 0xFFFFFFFFu;
+/* the colours without a theme. The installer puts the DJ's own three here
+ * (2026-12-22, rgb_detail.cw_build: XDJ_BANDS) */
+volatile u16 cw_def[3] = {C_CORE, C_MIDC, C_OUTER};
 static u16 t_core = C_CORE, t_midc = C_MIDC, t_outer = C_OUTER;
 
 static u16 tmap(u16 v, const u16 *S, const u16 *D, u32 ns)
@@ -80,7 +83,7 @@ static void theme_sync(void)
     if (R32(TS_DATA) != 0x57535458u) {       /* no theme blob installed */
         if (last_cur_t != 0xFFFFFFFFu) {
             last_cur_t = last_mode_t = 0xFFFFFFFFu;
-            t_core = C_CORE; t_midc = C_MIDC; t_outer = C_OUTER;
+            t_core = cw_def[0]; t_midc = cw_def[1]; t_outer = cw_def[2];
         }
         return;
     }
@@ -104,7 +107,7 @@ static void theme_sync(void)
     if (cur != last_cur_t) {
         last_cur_t = cur;
         if (!cur) {
-            t_core = C_CORE; t_midc = C_MIDC; t_outer = C_OUTER;
+            t_core = cw_def[0]; t_midc = cw_def[1]; t_outer = cw_def[2];
         } else if (w) {
             const u16 *r = (const u16 *)(w + 2 + n) + m * cur;
             t_core = r[n]; t_midc = r[n + 1]; t_outer = r[n + 2];
@@ -154,12 +157,29 @@ static int ok_ptr(u32 a, u32 len)
     return !(a & 3) && a >= 0x08000000u && a < 0x10000000u && len <= 0x10000000u - a;
 }
 
+#define PREVIEW  0x0BA3BCCCu     /* loaded track's overview: 400 x {height, whiteness} */
+#define LEN150   0x0BA3C050u     /* its length, 1/150 s = its PWV7 entry count */
+#define PWAV_OFF 0xD9Cu          /* the cache's own overview, header 20 B */
+
+/* the ANLZ cache holds the loaded track (same rule as rgb_overview.py SAME) */
+static int same_track(u32 ctx)
+{
+    const u8 *c = (const u8 *)(ctx + PWAV_OFF + 20), *pv = (const u8 *)PREVIEW;
+    u32 agree = 0;
+    if (R32(ctx + PWAV_OFF) != 0x56415750u) return 0;
+    for (u32 i = 0; i < 400; i++) {
+        int dh = pv[2 * i] - (c[i] & 31);
+        if (pv[2 * i + 1] == c[i] >> 5 && dh >= -1 && dh <= 30) agree++;
+    }
+    return agree >= 380;
+}
+
 static void snap7(void)
 {
     R32(SLOT7) = 0;
     k7 = 0;
     u32 ctx = R32(CTX_TAB);
-    if (!ok_ptr(ctx, IDX_OFF + 4 + 16 * 32)) return;
+    if (!ok_ptr(ctx, IDX_OFF + 4 + 16 * 32) || !same_track(ctx)) return;
     u32 idx = ctx + IDX_OFF, n = R32(idx);
     if (n > 32) return;
     for (u32 i = 0; i < n; i++) {
@@ -169,6 +189,11 @@ static void snap7(void)
         if (!ok_ptr((u32)sec, 24) || R32((u32)sec) != TAG_PWV7) return;
         u32 len = be32(sec + 8);
         if (len > SLOT7_MAX || len < 24 || !ok_ptr((u32)sec, len)) return;
+        /* the cache's colour sections can still be the last track's when its
+         * overview is already the new one's: then the big waveform would not
+         * match the audio or the overview. col() asks again (2.1.1+) */
+        int dl = (int)(be32(sec + 16) - R32(LEN150));
+        if (dl <= -150 || dl >= 150) return;
         u32 *d = (u32 *)SLOT7;
         const u32 *s = (const u32 *)sec;
         for (u32 w = 1; w < (len + 3) / 4; w++) d[w] = s[w];
@@ -236,6 +261,8 @@ static u32 col(u32 idx8, u32 step, u32 white, u32 rmax, u32 pal)
         }
     }
     u32 mode = R8(MODE_ADDR), first = idx8 >> 3;
+    /* not there (yet) right after the load: look again about once a second */
+    if (mode == 2 && h && R32(SLOT7) != TAG_PWV7 && !(cw_calls & 8191)) snap7();
     theme_sync();
     /* 2026-11-29 (1.3): 3-BAND on a track with no PWV7 (most exports never
      * got Track Builder > Add 3-band) drew stock blue and read as "3-band

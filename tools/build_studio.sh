@@ -148,7 +148,8 @@ if [ -d work/tic6x-tools/bin ]; then
   # The one-shot installer cave carries the engine bytes; without this it
   # would keep shipping the previous fx.bin (the 2026-11-09 check caught
   # exactly that mismatch).
-  sh tools/fx_dsp/build_fxh.sh >/dev/null
+  sh tools/fx_dsp/build_fxh.sh >/dev/null      # small engine: flashed updates
+  sh tools/fx_big/build.sh >/dev/null 2>&1     # big engine: cable + stick
 fi
 sh tools/keyshift_dsp/build_ksh.sh >/dev/null
 mkdir -p "$REPO/build/stems" "$REPO/build/keyshift"
@@ -179,6 +180,7 @@ sh tools/bjqueue/build.sh >/dev/null         # 2.1: beat-jump retry (GitHub #20)
 for f in lighttext/lt.bin lighttext/lt.syms touchfx/tfx.bin touchfx/tfx.syms \
          hcpad/hp.bin hcpad/hp.syms hotcue8/hc.bin hotcue8/hc.syms \
          fx/ksh.bin fx/ksh.syms fx/fx.bin fx/fx.syms fx/ring.txt \
+         fxe/ksh.bin fxe/ksh.syms fxe/fxe.bin fxe/fxe.syms fxe/stub.bin \
          usbloader/ld.bin usbloader/ld.syms titlekey/tk.bin titlekey/tk.syms \
          bjqueue/bj.bin bjqueue/bj.syms \
          viewengine/ve.bin viewengine/ve.syms \
@@ -231,6 +233,8 @@ stale build/lookfont/lf.bin           tools/lookfont       || _stale=1
 # fx.bin is the DSP-side engine (tools/fx_dsp/build.sh, C6x toolchain),
 # not the SH panel built from tools/touchfx.
 stale build/fx/fx.bin                  tools/fx_dsp         || _stale=1
+stale build/fxe/fxe.bin                tools/fx_big         || _stale=1
+stale build/fxe/ksh.bin                tools/fx_big tools/keyshift_dsp/ksh.c tools/keyshift_dsp/kshhook.S || _stale=1
 stale build/usbloader/ld.bin           tools/usbloader      || _stale=1
 if [ "$_stale" != 0 ]; then
   echo "REFUSING to package: a deck module above does not match its sources."

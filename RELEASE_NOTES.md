@@ -1,3 +1,63 @@
+# XDJ Mod Studio v2.2
+
+**Merry Christmas! 🎄** Thank you to everyone who tested, reported bugs and helped out this year.
+
+## New
+
+- **Starting settings**: choose in the app what UTILITY is set to when the mods load (theme, vinyl brake, hot cue gate, hot cue colours, key display, phase meter, linked decks). No more picking them again after every power-off.
+- **Your settings are back when the deck starts.** What you set in UTILITY (mods on/off, look, theme, waveform colour, phase meter, vinyl mixing mode, hot cue colours, quantize beat value, key display, linked decks) is saved on the USB stick in the deck and comes back at the next power-on. The stick needs a rekordbox library: they are kept in the track filter's own file. Vinyl brake length and hot cue gate always start as set in the app, so a long brake never surprises you. Writing a new mods file with other choices in the app counts once over the saved ones.
+- **LINKED DECKS** still shares every change live. A deck that is already running decides, and the shared settings are saved on both sticks. OWN SETTINGS keeps a deck out of it.
+- **Vinyl mixing mode** (UTILITY): mix by ear. Takes the BPM, the beat meters and the SYNC and MASTER buttons off the player and PERFORM screens, in every look and on the deck's own screen. Turn SYNC off before you switch it on.
+- **MODS OFF is all stock**: the theme goes too, and UTILITY only shows the MODS row. With no USB stick in any deck and no track loaded, the mods go off after 3 seconds and come back with the next stick.
+- **UTILITY rows in a new order**: track filter first, then the screen, then what you use while playing. Turn the knob all the way and you are on MODS.
+- The five points above, and the fixes marked (d) below, are the work of **diogoaraujo017**, who tested their version on three linked decks. Thank you!
+- **Profiles**: save your mods, look and starting settings under a name, use them again, or save them as a file for another computer or the second deck.
+- **Ready for tonight?** (Home): one button checks your stick for missing files, tracks the deck may refuse, tracks without analysis or 3-band waveforms, stems files that need a repair, and a mods file that is out of date. It changes nothing.
+- **Cue sheet**: print or save a playlist with BPM, key, length and cue times.
+- **Your own 3-band waveform colours** (Look page), in every look that comes with the app.
+- **Day look first, night look later**: the deck changes from the day version to the normal one 1 to 12 hours after it was switched on, when no track is running.
+- **Copy from my deck**: reads the settings your deck has now and makes them the starting settings.
+- **Mod setups in Community**: share which mods you use and how the deck starts.
+- **Time to the next cue** next to the bars, in the looks that show the bars.
+- **ECHO, FLANGER and REVERB in TOUCH FX.** Echo follows the beat (1/8, 1/4, 1/2, 3/4, 1 or 2 beats), slide up for more repeats. Reverb: right = longer, up = brighter. Echo and Reverb ring out when you let go. They work together with the key shift. Cable or USB stick install only; the all-in-one update file keeps Filter, Crush, Gate, Pitch and Roll.
+- **ROLL plays over the track.** Hold it and the part under your finger repeats (1/16 to 2 beats) while the track runs on underneath, so letting go puts you where you would have been. Slide down for a darker sound. The all-in-one update file keeps the older ROLL, a loop that holds the track (1/16 to 4 beats).
+- **TOUCH FX**: GATE follows the beat: 1/2, 1/4, 1/8 or 1/16.
+- **Starting settings in the update file (UPD)** too, except the theme and the night look.
+- **Your own look is in UTILITY > SCREEN LOOK** too (normal and day), next to the built-in ones.
+- **Quick cable install (beta, needs your USB stick).** Only a small stick reader goes over the cable, in about a minute; the deck then loads the mods from your stick. Nothing is flashed, and switching the deck off clears it. Tell us if it works on your deck. Sending everything over the cable (20 to 30 minutes, no stick needed) is still there.
+- **After an install the app says what went in and what didn't.** Before, a mod that was skipped was one line in a long log.
+- **Report file** (Settings): one text file with the logs for when something doesn't work. Your name, folders and serial numbers are taken out, and nothing is sent.
+- The mods you tick are remembered when you close the app.
+
+**Good to know:** the redrawn phase meter is new. The deck's own row was checked on a real XDJ-700, the upper row for a linked deck only in the emulator so far. If it looks off with two decks, please send a video.
+
+## Fixed
+
+- **Beat grid on the big waveform** (all looks, reported for the CDJ-3000 look): about every third beat had no line at all in the CDJ-3000 look (fewer in the CDJ-1500X look), and the lines were tiny. Every beat now has a line, longer and brighter, that also runs faintly behind the waveform; the first beat of each bar is twice as wide (red in the CDJ looks).
+- **SEARCH keyboard was invisible in every look** (GitHub #21). Every look now has its own keyboard, in its own style, for SEARCH and HISTORY NAME.
+- **TOUCH DISPLAY CALIBRATION was covered by the look** (GitHub #22), so the "+" marks could not be seen. It is the deck's own screen now.
+- **Pads on the PERFORM screen of the looks could ignore a press** (GitHub #22): if the first touch reading landed just beside a pad, or moved while your finger settled, nothing happened, however slowly you pressed.
+- **Live stems could glitch after a mute**: the muted stem came back for a moment, or there was a click when you tapped a second stem quickly. The new mix is now read in one go before it is played, every change is a short fade, and loud tracks are no longer slower than quiet ones. The mute is also heard sooner.
+- **Beat jump presses could be ignored in the CLASSIC look too** (GitHub #22): a press that first touched just beside the pad, or slipped while the finger lifted, did nothing. Now it counts, and the pressed pad's number is orange until the deck has jumped.
+- **Hot cue letters above the overview no longer overlap** when cues are close together: all triangles first, then the letters side by side, like the deck does it. The deck's own second copy of the marks under the overview is gone (HOT CUE COLORS > ALL STOCK keeps it).
+- **The CDJ-3000 look keeps its waveform colours left of the playhead.** The blue bass used to turn orange there.
+- **No more flash of the theme colour** when you switch on or take the last USB stick out, and the look appears sooner after switching on.
+- **Quick beat jumps with 32 or 64 beats could get lost** when the mods were flashed as an update file (GitHub #20, #22): the retry that the cable and stick installs have is in the update file too. Update files also have about 10 KB more room, so more mods fit together.
+- **Waveforms could show the previous track** for a whole track, big waveform, overview or both. (d)
+- **Phase meter with linked decks**: it could follow the wrong player with three decks, the other deck's row was missing until it had played two beats, and it drifted by up to half a beat. The deck that is the master shows the other deck in the upper row. In the looks the ruler could run up to 40 ms behind the waveform, and two synced decks looked slightly apart: everything in one picture now shows the same moment. Both rows start at the same place now, and the beats are drawn to the scale of the big waveform, at every zoom: each beat sits right above its line. (d)
+- **Changing the theme, MODS OFF and ON** stopped the deck for about 5 seconds. (d)
+- **Changing the look**: could freeze the deck, and the classic screen flashed up in between. The old look stays until the new one is ready. (d)
+- 3-BAND over LINK shows as soon as its data has arrived. (d)
+- Changing the theme no longer holds up everything else on the deck. A stick put in at that moment could be dropped.
+- Day mode: lettering on coloured buttons (USB, QUANTIZE, MASTER) had ragged edges.
+- Linked decks: while the second deck waited for its track to end before changing its look, its screen stopped for a moment every second.
+- Linked decks: a damaged LOOKS.BIN made the second deck send its old look back to the first one.
+- Using a look from Community deleted your own saved design. It is kept now (also as a profile, if the new one takes its place).
+- Other web pages open in your browser could reach the app while it was running. Now only the app's own window can.
+- Two settings changed at the same moment could get lost or show an error.
+
+---
+
 # XDJ Mod Studio v2.1.1
 
 Fixes for the first 2.1 reports. Thank you for writing in.

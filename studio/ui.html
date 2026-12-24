@@ -166,6 +166,13 @@ main { flex: 1; min-height: 0; position: relative; }
 .pick .d { color: var(--dim); font-size: 12px; margin-top: 2px; }
 .pick .cfg { margin-top: 7px; }
 .pick.off .body { opacity: .45; }
+.startgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 8px 12px; margin-top: 10px; }
+.startgrid label { display: grid; gap: 3px; font-size: 12px; color: var(--dim); min-width: 0; }
+.startgrid select { width: 100%; padding: 5px 8px; }
+.tnrow{display:flex;gap:10px;align-items:flex-start;padding:9px 0;border-top:1px solid var(--line)}.tnrow .dot{margin-top:6px;flex:none}.tnrow .dot.bad{background:var(--red)}.tnitems{max-height:180px;overflow:auto;user-select:text;padding:4px 0}
+.profrow { display: flex; align-items: center; gap: 8px; padding: 7px 0; border-top: 1px solid var(--line); }
+.profrow:first-child { border-top: 0; }
+.profrow b { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
 .modsum { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 2px; }
 .modsum span { background: var(--raise); border: 1px solid var(--line); padding: 2px 9px; border-radius: 99px; font-size: 12px; color: var(--dim); }
 
@@ -523,6 +530,11 @@ a { color: var(--blue); }
         <li>Still nothing? Unplug, wait 10 seconds, plug back in.</li>
       </ol></details>
     </div>
+    <div class="panel pad" id="tonight">
+      <div class="row"><div class="grow"><h2 style="margin:0">Ready for tonight?</h2><div class="small dim" id="tnsub">Checks your USB stick for anything that could go wrong at the gig. Nothing is changed.</div></div>
+        <button class="btn" id="tncue">Cue sheet</button><button class="btn primary" id="tngo">Check my stick</button></div>
+      <div id="tnlist" style="margin-top:8px" hidden></div>
+    </div>
     <div class="panel hcomm" id="hcomm" hidden><div class="row"><h2 style="margin:0">From the community</h2><span class="grow"></span><button class="btn sm quiet" data-go="community">See all ›</button></div><div class="hcgrid" id="hcgrid"></div></div>
     <div class="panel checks" id="modlist" hidden></div>
     <div class="panel checks" id="checks" hidden></div>
@@ -599,6 +611,11 @@ a { color: var(--blue); }
         <input type="checkbox" id="pk-flac-on" checked>
         <div class="body"><b>FLAC playback</b><div class="d">Play .flac files (<span id="fmtline">checking the stick…</span>).</div></div>
       </div>
+      <div class="pick" id="pk-start">
+        <div class="body"><b>Starting settings</b><div class="d">What UTILITY is set to when the mods load, so you don't pick it again after every power-off. You can still change it on the deck.</div>
+          <div class="startgrid" id="startgrid"></div>
+          <div class="row" style="margin-top:8px;flex-wrap:wrap"><button class="btn sm" id="startcopy">Copy from my deck</button><span class="small faint" id="startmsg">Reads what your deck is set to now, over the USB cable.</span></div></div>
+      </div>
       <div class="small faint" style="margin-top:12px">On the deck: hold MENU for the settings.</div>
     </div>
 
@@ -620,14 +637,16 @@ a { color: var(--blue); }
           <div class="small dim" id="sticksel">…</div>
         </div></div>
         <div class="row" style="margin-top:12px;flex-wrap:wrap"><button class="btn primary" id="stickpack">Write mods to my stick</button></div>
-        <div class="small faint" style="margin-top:8px">About 5 minutes. Changed something? Write the file again, no new update needed.</div>
+        <div class="small" id="packstate" style="margin-top:8px" hidden></div>
+        <div class="small faint" style="margin-top:8px">About 5 minutes. Changed something? Write the file again, no new update needed. What you set in UTILITY on the deck is saved on the stick.</div>
         <details class="fine" style="margin-top:8px"><summary class="small">Nothing happens on the deck?</summary><div class="small dim">Hold MENU for UTILITY and look at the version. 1.15 means step 1 is not on the deck yet, so it ignores the file.</div></details>
-        <details class="fine"><summary class="small">Without an update</summary><div class="small dim">The stick reader can also be sent <a href="#" id="stickarm">over the cable</a>. You do that again after each time the deck was off.</div></details>
       </div>
       <div class="row" style="padding:2px 4px 0;flex-wrap:wrap;gap:8px">
         <span class="dot" id="deckdot2"></span><span class="small dim" id="deckline">Not connected</span>
-        <button class="btn sm quiet" id="deckgo" disabled>Install over the cable (temporary)</button>
+        <button class="btn sm" id="deckquick" disabled>Quick cable install (beta)</button>
       </div>
+      <div class="small faint" style="padding:0 4px">You need the cable and your USB stick. The cable sends a small stick reader (about a minute), then the deck loads the mods from your stick. Nothing is flashed: do it again after each time the deck was off.
+        <details class="fine"><summary class="small">Other cable options</summary><div class="small dim"><a href="#" id="stickarm">Only send the stick reader</a>: the mods file is already on a stick. <button class="btn sm quiet" id="deckgo" disabled>Send everything over the cable</button> needs no stick, but takes 20 to 30 minutes.</div></details></div>
       <div class="small faint" id="deckhint" hidden></div>
       <div class="modsum" id="modsum" style="display:none"></div>
       <div id="dprog"></div>
@@ -702,6 +721,13 @@ a { color: var(--blue); }
         <div class="row" id="wcustom" hidden style="margin-top:8px"><label class="small dim" for="customc">Custom colour</label><input type="color" id="customc" value="#6ba3f0"></div>
         <div class="small dim" id="wnote" style="margin-top:8px"></div>
       </div>
+      <div class="sec" id="bandsec">
+        <h2>3-band waveform colours</h2>
+        <div class="row" style="flex-wrap:wrap;gap:12px">
+          <label class="small dim">Lows <input type="color" id="bd-low"></label><label class="small dim">Mids <input type="color" id="bd-mid"></label><label class="small dim">Highs <input type="color" id="bd-high"></label>
+          <button class="btn sm quiet" id="bdreset">Back to normal</button></div>
+        <div class="small dim" id="bdnote" style="margin-top:6px"></div>
+      </div>
       <div class="sec" id="community" hidden>
         <h2>Community</h2>
         <div class="small dim" style="margin-bottom:8px">Looks other DJs made, and a place to share yours.</div>
@@ -729,13 +755,13 @@ a { color: var(--blue); }
 <section class="page" id="p-community" role="tabpanel">
   <div class="comm">
     <div class="chead">
-      <div><h1>Community</h1><p class="dim" style="margin:4px 0 0">Looks, colours and screen designs made by other XDJ-700 owners. Only colours and settings are shared, never music, pictures or anything from your computer.</p></div>
+      <div><h1>Community</h1><p class="dim" style="margin:4px 0 0">Looks, colours, screen designs and mod setups made by other XDJ-700 owners. Only colours and settings are shared, never music, pictures or anything from your computer.</p></div>
       <button class="btn primary" id="cshareb">Share your look</button>
     </div>
     <div class="panel cweek" id="cweek" hidden></div>
     <div class="cbar">
       <input class="field" id="csearch" type="search" placeholder="Search names, authors…" autocomplete="off" style="max-width:280px">
-      <div class="seg" id="ckind"><button data-v="all" aria-pressed="true">All</button><button data-v="view">Looks</button><button data-v="theme">Colours</button><button data-v="screen">Own designs</button></div>
+      <div class="seg" id="ckind"><button data-v="all" aria-pressed="true">All</button><button data-v="view">Looks</button><button data-v="theme">Colours</button><button data-v="screen">Own designs</button><button data-v="setup">Mod setups</button></div>
       <label class="small dim row" style="gap:6px"><input type="checkbox" id="cdayonly"> Day mode only</label>
       <span class="grow"></span>
       <button class="btn sm quiet" id="crefresh" title="Load the list again">Refresh</button>
@@ -747,6 +773,7 @@ a { color: var(--blue); }
 
 <dialog id="cdlg" class="panel pad" style="max-width:520px">
   <h2 style="margin-top:0">Share your look</h2>
+  <div class="seg" id="cwhat" style="margin-bottom:8px"><button data-v="look" aria-pressed="true">My look</button><button data-v="setup">My mod setup</button></div>
   <div class="small dim" id="cdwhat" style="margin-bottom:10px"></div>
   <div class="stack" style="gap:8px">
     <input class="field" id="ctitle" type="text" maxlength="48" placeholder="Name it (e.g. Deep Ocean)" autocomplete="off">
@@ -899,7 +926,7 @@ a { color: var(--blue); }
       <div class="small dim">Extras: the file carries them and a small start-up routine copies them into the deck's memory every time it switches on.</div>
       <label class="row"><input type="checkbox" class="updx" data-x="centre" checked> RGB / 3-band centre waveform</label>
       <label class="row"><input type="checkbox" class="updx" data-x="keyshift" checked> Live key shift (KEY SHIFT tab, MASTER TEMPO on)</label>
-      <label class="row"><input type="checkbox" class="updx" data-x="touchfx" data-pads="1"> Touch FX + live key shift (X/Y pad with Filter, Crush, Gate, Pitch; the KEY SHIFT tab stays) &mdash; needs room, so leave out the phase meter</label>
+      <label class="row"><input type="checkbox" class="updx" data-x="touchfx" data-pads="1"> Touch FX + live key shift (X/Y pad with Filter, Crush, Gate, Pitch, Roll; Echo, Flanger and Reverb need the cable or stick install; the KEY SHIFT tab stays) &mdash; needs room, so leave out the phase meter</label>
       <label class="row"><input type="checkbox" class="updx" data-x="stems" data-pads="1" checked> Live stems (STEMS tab)</label>
       <label class="row"><input type="checkbox" class="updx" data-x="hotcue8" data-pads="1" checked> 8 hot cues (swipe the HOT CUE tab for D–H)</label>
       <label class="row"><input type="checkbox" class="updx" data-x="phasemeter" checked> Phase meter</label>
@@ -909,6 +936,7 @@ a { color: var(--blue); }
           <li>PERFORM tabs and beat jump pads (if ticked)</li>
           <li>Mod settings in UTILITY (hold MENU): MODS, WAVEFORM COLOR, VINYL BRAKE LENGTH, HOT CUE GATE (always). <span class="faint">HOT CUE GATE on = a hot cue pad plays only while you hold it and pauses when you let go.</span></li>
           <li>The extras you ticked above (live stems and 8 hot cues need the PERFORM pads)</li>
+          <li>Your starting settings from the Mods page (vinyl brake, hot cue gate and so on; not the theme or the night look)</li>
           <li>The version number above, shown in UTILITY so you can tell it apart</li></ul></div>
         <div><div class="bakeh">Want live themes and FLAC too?</div>
           <div class="small dim">They don't fit inside the update file. Use <a href="#" data-go="stick">On your USB stick</a> instead: same one-time update, and the stick carries every mod, themes and FLAC included.</div></div>
@@ -933,6 +961,15 @@ a { color: var(--blue); }
     <div class="panel stack" style="gap:10px">
       <div><h2>Appearance</h2><div class="small dim">Light or dark app colours. System follows your computer's setting.</div></div>
       <div class="seg" id="appear"><button data-v="system">System</button><button data-v="light">Light</button><button data-v="dark">Dark</button></div>
+    </div>
+    <div class="panel stack" style="gap:10px">
+      <div><h2>Profiles</h2><div class="small dim">One file with your mods, look and starting settings. Use the same profile for both decks, or on another computer.</div></div>
+      <div id="proflist"></div>
+      <div class="row" style="flex-wrap:wrap"><input class="field" id="profname" type="text" maxlength="40" placeholder="Name, e.g. Club night" aria-label="Profile name" spellcheck="false" autocomplete="off"><button class="btn primary" id="profsave">Save current setup</button><button class="btn" id="profimport">Open a profile file…</button></div>
+    </div>
+    <div class="panel stack" style="gap:10px">
+      <div><h2>Something not working?</h2><div class="small dim">Saves a text file with the app version, your choices and the logs of the last jobs to Downloads. Your name, folders and serial numbers are taken out. Nothing is sent: attach it to your message yourself.</div></div>
+      <div class="row"><button class="btn" id="repbtn">Save a report file</button></div>
     </div>
     <div class="panel stack" style="gap:10px">
       <div><h2>Library</h2><div class="small dim">Your USB stick or rekordbox export folder (the one holding <code>PIONEER</code>).</div></div>
@@ -967,12 +1004,12 @@ const fmtT = s => s ? `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padSta
 const fmtEta = s => s >= 5400 ? `about ${(s / 3600).toFixed(1)} h` : s >= 90 ? `about ${Math.round(s / 60)} min` : s >= 15 ? `about ${Math.max(10, Math.round(s / 10) * 10)} s` : 'a few seconds';
 
 // 3-BAND is per track: the deck draws it only for tracks prepared with
-// Track Builder > Add 3-band; the rest stay blue (deck and emulator).
+// Tracks > Add 3-band; the rest stay blue (deck and emulator).
 function need3txt() {
   const n = LIB.loaded ? LIB.tracks.filter(t => !t.three_band).length : -1;
   if (n === 0) return 'All tracks on your stick are ready for it.';
   const more = n > 0 ? ' (' + n + (n === 1 ? ' track' : ' tracks') + ' on your stick still need it)' : '';
-  return 'Needs one more step: Track Builder > Add 3-band' + more + '. Tracks without it stay blue.';
+  return 'Needs one more step: Tracks > Add 3-band' + more + '. Tracks without it stay blue.';
 }
 function warn3(v) { if (v === '3band' && !(LIB.loaded && !LIB.tracks.some(t => !t.three_band))) toast('3-Band: ' + need3txt(), true); }
 function toast(msg, bad) {
@@ -1030,10 +1067,10 @@ async function pickImage(prompt) {
   return new Promise(res => { const id = String(Math.random()); picks[id] = res; h.postMessage({type: 'pickFile', id, prompt}); });
 }
 
-async function pickFile(prompt) {
+async function pickFile(prompt, kind = 'file') {
   const h = window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.xdj;
   if (!h) {
-    const r = await serverPick('file', prompt);
+    const r = await serverPick(kind, prompt);
     if (r.done) return r.path;
     return prompt && window.prompt(prompt + ' (full path)') || null;
   }
@@ -1089,7 +1126,7 @@ async function state() {
   $('#deckdot2').className = 'dot ' + (s.deck ? 'ok' : ''); $('#deckline').textContent = s.deck ? 'XDJ-700 connected' : 'Not connected';
   const hint = $('#deckhint');
   hint.hidden = !s.deck_err; hint.textContent = s.deck_err || '';
-  $('#deckgo').disabled = !s.deck || !!s.deck_multi;
+  $('#deckgo').disabled = $('#deckquick').disabled = !s.deck || !!s.deck_multi;
   $('#ffdot').className = 'dot ' + (s.ffmpeg ? 'ok' : 'warn'); $('#ffline').textContent = s.ffmpeg ? 'ffmpeg + ffprobe are installed.' : 'ffmpeg / ffprobe missing. “Make stems” needs it (Mac: brew install ffmpeg; Windows: winget install ffmpeg).';
   $('#dminst').hidden = !!s.demucs;
   $('#dmdot').className = 'dot ' + (s.demucs ? 'ok' : 'warn'); $('#dmline').textContent = s.demucs ? 'Demucs is installed.' : 'Demucs is not installed. “Make stems” needs it.';
@@ -1097,8 +1134,8 @@ async function state() {
   $('#projpanel').hidden = !!s.app;      // shipped app uses its bundled repo
   $('#nothemes').hidden = s.themes_ok; $('#themeerr').textContent = s.themes_err || ''; $('#themeroot').textContent = s.project || '';
   swatches();
-  if (!LOOK.set) { LOOK.view = (s.look && s.look.view) || 'classic'; LOOK.screen = (s.look && s.look.screen) || null; LOOK.day = !!(s.look && s.look.day);
-                   LOOK.set = true; if (typeof dsShow === 'function') dsShow(); }
+  if (!LOOK.set) { LOOK.view = (s.look && s.look.view) || 'classic'; LOOK.screen = (s.look && s.look.screen) || null; LOOK.day = !!(s.look && s.look.day); LOOK.bands = (s.look && s.look.bands) || '';
+                   LOOK.set = true; pickLoad(s.pick); startv = s.start || {}; startDraw(); profDraw(); if (typeof dsShow === 'function') dsShow(); }
   lookGallery(); renderHome();
   const cm = $('#community'); cm.hidden = !s.community; $('#tabcomm').hidden = !s.community;
   if (s.community && !CM.loaded) loadCommunity();
@@ -1111,12 +1148,13 @@ async function state() {
 /* ---- Home */
 const TICK = '<span class="tick"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12.5l5.5 5.5L20 6.5"/></svg></span>';
 const HOME_MODS = () => [
-  {n: 'Themes', ok: ST.themes_ok, d: ST.themes_ok ? `${Object.keys(ST.themes || {}).length} presets — make your own in Theme Builder` : 'theme engine missing', go: 'builder'},
+  {n: 'Themes', ok: ST.themes_ok, d: ST.themes_ok ? `${Object.keys(ST.themes || {}).length} presets — make your own on the Look page` : 'theme engine missing', go: 'builder'},
   {n: 'Waveforms', ok: true, d: 'RGB or 3-band colours', go: 'mods'},
   {n: 'PERFORM pads', ok: true, d: 'BEAT JUMP and 8 hot cues', go: 'mods'},
   {n: 'Key Shift + Touch FX', ok: true, d: 'change the key live and play an X/Y effects pad', go: 'mods'},
   {n: 'Stems', ok: ST.demucs, d: ST.demucs ? 'mute vocals / drums / bass / other live' : 'needs Demucs — see Settings', go: ST.demucs ? 'tracks' : 'settings'},
   {n: 'Phase meter', ok: true, d: 'scrolling beat meter (UTILITY › PHASE METER)', go: 'mods'},
+  {n: 'Vinyl mixing mode', ok: true, d: 'mix by ear: no BPM, beat meters, SYNC or MASTER button (UTILITY › VINYL MIXING MODE)', go: 'mods'},
   {n: 'Vinyl brake length', ok: true, d: 'UTILITY › VINYL BRAKE LENGTH', go: 'mods'},
   {n: 'Hot cue gate', ok: true, d: 'UTILITY › HOT CUE GATE: a hot cue plays while you hold the pad and pauses when you let go', go: 'mods'},
 ];
@@ -1294,14 +1332,15 @@ function renderPick() {
   if (padsOn && $('#pk-stems-on').checked) parts.push('Live stems');
   if (padsOn && $('#pk-phase-on').checked) parts.push('Phase meter');
   if ($('#pk-tfilter-on').checked) parts.push('Track filter');
+  if ($('#pk-fps30-on').checked) parts.push('30 fps screen');
   if ($('#pk-flac-on').checked) parts.push((ST.lib_formats || {}).opus ? 'FLAC & Opus' : 'FLAC');
   $('#modsum').innerHTML = parts.map(p => `<span>${esc(p)}</span>`).join('') || '<span>nothing selected</span>';
 }
 // Key Shift and Touch FX share the deck's audio chip; since 1.4 one engine
 // does both (Both = default)
-const FXD = {both: 'Change the key live and play the X/Y effects pad (Filter, Crush, Gate, Pitch) at the same time. Needs MASTER TEMPO on.',
+const FXD = {both: 'Change the key live and play the X/Y effects pad (Filter, Crush, Gate, Echo, Flanger, Reverb, Pitch, Roll) at the same time. Needs MASTER TEMPO on.',
              keyshift: 'Change the key live. Needs MASTER TEMPO on.',
-             touchfx: 'X/Y effects pad: Filter, Crush, Gate, Pitch. Needs MASTER TEMPO on.'};
+             touchfx: 'X/Y effects pad: Filter, Crush, Gate, Echo, Flanger, Reverb, Pitch, Roll. Needs MASTER TEMPO on.'};
 PICK.fx = 'both';
 function syncFx() {
   const on = $('#pk-fx-on').checked;
@@ -1312,12 +1351,85 @@ function syncFx() {
 }
 $$('#fxseg button').forEach(b => b.onclick = () => {
   PICK.fx = b.dataset.fx; PICK.touched = true; $('#pk-fx-on').checked = true;
-  syncFx(); renderPick(); if (typeof markDirty === 'function') markDirty();
+  syncFx(); renderPick(); pickSave(); if (typeof markDirty === 'function') markDirty();
 });
 $$('#p-mods .pick > input[type=checkbox]').forEach(cb => cb.onchange = () => {
-  PICK.touched = true; syncFx(); renderPick();
+  PICK.touched = true; syncFx(); renderPick(); pickSave();
 });
 syncFx();
+/* the ticks are remembered (they used to be back to the defaults after every restart) */
+const PKID = {wave: 'wave', pads: 'pads', fx_on: 'fx', stems: 'stems', phase: 'phase', tfilter: 'tfilter', fps30: 'fps30', themes: 'themes', flac: 'flac'};
+function pickNow() {
+  const p = Object.fromEntries(Object.entries(PKID).map(([k, id]) => [k, $('#pk-' + id + '-on').checked]));
+  p.fx = PICK.fx; return p;
+}
+const pickSave = () => api('/api/setup', {pick: pickNow()});
+function pickLoad(p) {
+  if (!p || !Object.keys(p).length) return;
+  Object.entries(PKID).forEach(([k, id]) => { if (k in p) $('#pk-' + id + '-on').checked = p[k]; });
+  if (p.fx) PICK.fx = p.fx;
+  PICK.touched = true; syncFx(); renderPick();
+}
+/* starting settings (tools/start_settings.py OPTIONS; first choice = the deck's default) */
+const START = [
+  ['theme', 'Theme', null], ['brake', 'Vinyl brake', [['1x', '1x (normal)'], ['2x', '2x'], ['4x', '4x'], ['8x', '8x'], ['15x', '15x'], ['0.5x', '0.5x']]],
+  ['gate', 'Hot cue gate', [['off', 'Off'], ['gate', 'Gate (plays while held)']]], ['cues', 'Hot cue colours', [['8', '8 colours'], ['a-c', 'A-C stock'], ['stock', 'All stock']]],
+  ['keys', 'Key display', [['notes', 'Notes (F#m)'], ['camelot', 'Camelot (11A)']]], ['meter', 'Phase meter', [['type1', 'Type 1 (ruler)'], ['type2', 'Type 2 (boxes)']]],
+  ['link', 'Linked decks', [['same', 'Same settings'], ['own', 'Own settings']]],
+  ['night', 'Day look, then night look', [['off', 'Off'], ...[1, 2, 3, 4, 5, 6, 8, 10, 12].map(h => [h + 'h', `Night after ${h} hour${h > 1 ? 's' : ''}`])]]];
+let startv = {};
+function startDraw() {
+  const th = [['off', 'Off'], ...Object.entries(ST.themes || {}).filter(([, t]) => t.spec).map(([n]) => [n, nice(n)])];
+  $('#startgrid').innerHTML = START.map(([k, n, o]) => `<label>${n}<select data-start="${k}">${(o || th).map(([v, t]) => `<option value="${esc(v)}"${startv[k] === v ? ' selected' : ''}>${esc(t)}</option>`).join('')}</select></label>`).join('');
+  $$('#startgrid select').forEach(e => e.onchange = async () => {
+    startv = {...startv, [e.dataset.start]: e.value};
+    await api('/api/setup', {start: startv});
+    if (e.dataset.start === 'night' && e.value !== 'off') toast('Counts from switching the deck on. Pick a look with Day mode for this; it changes when no track is playing.');
+  });
+}
+$('#startcopy').onclick = async () => {
+  const b = $('#startcopy'), m = $('#startmsg');
+  b.disabled = true; m.textContent = 'Reading the deck (nothing is written)…';
+  const i = await api('/api/deck/info', {});
+  b.disabled = false;
+  if (!i || i.error) { m.textContent = (i && i.error) || 'Could not read the deck.'; return; }
+  const s = i.settings;
+  if (!s || !s.start) { m.textContent = i.live ? 'The mods on this deck are from another version of the app, so its settings can’t be read.' : 'No mods are running on this deck right now.'; return; }
+  startv = {...startv, ...s.start};
+  if (await api('/api/setup', {start: startv})) { startDraw(); m.textContent = 'Copied.' + (s.look ? ` The deck shows the look “${s.look}”.` : ''); }
+};
+async function profDraw() {
+  const l = await api('/api/profiles') || [];
+  $('#proflist').innerHTML = l.map(p => `<div class="profrow"><b title="${esc(p.name)}">${esc(p.name)}</b><span class="small faint">${esc(p.look === 'custom' ? 'Your own look' : lookName(p.look)[0])}</span><button class="btn sm" data-prof="use" data-id="${esc(p.id)}">Use</button><button class="btn sm quiet" data-prof="export" data-id="${esc(p.id)}">Save as file</button><button class="btn sm quiet" data-prof="delete" data-id="${esc(p.id)}">Delete</button></div>`).join('')
+    || '<div class="small faint">No profiles yet.</div>';
+  $$('[data-prof]').forEach(b => b.onclick = async () => {
+    const a = b.dataset.prof, name = b.closest('.profrow').querySelector('b').textContent;
+    if (a === 'delete' && !await ask(`Delete “${name}”?`, 'The profile is removed from this computer. Files you saved from it stay.', 'Delete')) return;
+    const r = await api('/api/profile/' + a, {id: b.dataset.id}); if (!r) return;
+    if (a === 'use') { profApply(r); toast(`Using “${name}”. Put it on the deck from Install.`); if (r.left.length) toast('Left out: ' + r.left.join(', '), true); }
+    if (a === 'export') toast('Saved to Downloads: ' + r.path.split(/[\\/]/).pop());
+    profDraw();
+  });
+}
+function profApply(r) {
+  pickLoad(r.pick); startv = r.start || {}; startDraw();
+  LOOK.view = r.look.view; LOOK.day = !!r.look.day; LOOK.bands = r.look.bands || ''; LOOK.screen = r.look.screen || null;
+  if (LOOK.screen && DS.meta) { dsLoad(LOOK.screen); dsDraw(); }
+  $('#looks').dataset.k = ''; lookGallery(); dsShow(); mlook(); preview(); markDirty();
+}
+$('#profsave').onclick = async () => {
+  await pickSave();
+  const r = await api('/api/profile/save', {name: $('#profname').value.trim() || 'My setup'});
+  if (r) { $('#profname').value = ''; toast('Profile saved.'); profDraw(); }
+};
+$('#profimport').onclick = async () => {
+  const p = await pickFile('Choose a Mod Studio profile (.xdjprofile)', 'profile'); if (!p) return;
+  const r = await api('/api/profile/import', {path: p});
+  if (r) { toast(`“${r.name}” added. Press Use to switch to it.`); if (r.left.length) toast('Left out: ' + r.left.join(', '), true); profDraw(); }
+};
+async function saveReport() { const r = await api('/api/report', {}); if (r && r.path) toast('Report saved to Downloads.'); }
+$('#repbtn').onclick = saveReport;
+document.addEventListener('click', e => { if (e.target.closest('[data-report]')) saveReport(); });
 function modSel() {               /* the Mods page choices (cable + stick file) */
   // a new look is drawn in its own 3-band colours (a track without them shows RGB);
   // UTILITY > WAVEFORM COLOR on the deck switches
@@ -1370,9 +1482,41 @@ function mlook() { const v = LOOK.view; $('#mlook').textContent = lookName(v)[0]
 function stickInit() {
   mlook();
   $('#sticksel').textContent = modSel().label;
+  packState();
   if (!$('#stickupd').value && ST.upd) $('#stickupd').value = ST.upd;
   stickReady();
 }
+async function packState() {            /* is the mods file on the stick still the one we would write now? */
+  const el = $('#packstate'); if (!ST.stick_ok) { el.hidden = true; return; }
+  const {label, ...body} = modSel(), r = await api('/api/stick/state', body);
+  el.hidden = !r || !r.text; if (!r) return;
+  el.textContent = r.text; el.style.color = r.state === 'same' ? 'var(--green)' : r.state === 'none' ? '' : 'var(--amber)';
+}
+/* Home: ready for tonight? */
+const TNFIX = {'3band': ['Add 3-band', () => { showTab('tracks'); $('#filters [data-f=need3]').click(); }], stems: ['Repair', () => { showTab('tracks'); $('#filters [data-f=vers]').click(); }], pack: ['Write it', () => showTab('stick')]};
+$('#tngo').onclick = async () => {
+  if (!ST.stick_ok) { toast('Choose your USB stick in Settings first.', true); return showTab('settings'); }
+  const b = $('#tngo'), l = $('#tnlist'); b.disabled = true; b.textContent = 'Checking…';
+  const {label, ...body} = modSel(), r = await api('/api/ready', {...body, fresh: true});
+  b.disabled = false; b.textContent = 'Check again';
+  if (!r) return;
+  const bad = r.filter(c => c.level === 'bad').length, warn = r.filter(c => c.level === 'warn').length;
+  $('#tnsub').textContent = bad ? `${bad} thing${bad > 1 ? 's' : ''} to fix before you go.` : warn ? `Good to go. ${warn} thing${warn > 1 ? 's' : ''} you may want to look at.` : 'All good. Have a great night!';
+  l.hidden = false;
+  l.innerHTML = r.map((c, i) => `<div class="tnrow"><span class="dot ${{bad: 'bad', warn: 'warn', ok: 'ok'}[c.level] || ''}"></span><div class="grow"><b>${esc(c.title)}</b><div class="small dim">${esc(c.text)}</div>
+    ${c.items.length ? `<details class="fine"><summary class="small">Show them</summary><div class="small dim tnitems">${c.items.map(esc).join('<br>')}${c.n > c.items.length ? `<br>and ${c.n - c.items.length} more` : ''}</div></details>` : ''}</div>
+    ${c.fix ? `<button class="btn sm" data-tnfix="${c.fix}">${TNFIX[c.fix][0]}</button>` : ''}</div>`).join('');
+  $$('[data-tnfix]').forEach(x => x.onclick = TNFIX[x.dataset.tnfix][1]);
+};
+$('#tncue').onclick = async () => {
+  if (!ST.stick_ok) return toast('Choose your USB stick in Settings first.', true);
+  const l = await api('/api/playlists'); if (!l) return;
+  const p = ask('Cue sheet', 'A page to print or save as PDF: every track of a playlist with BPM, key, length and hot cue times. A backup for when something goes wrong.', 'Make it',
+    `<select class="field" id="cuepl" style="width:100%;margin-top:10px">${l.map(x => `<option value="${x.id}">${esc(x.name)} (${x.n})</option>`).join('')}</select>`);
+  if (!await p) return;
+  const r = await api('/api/cuesheet', {id: +$('#cuepl').value});
+  if (r) toast('Saved to Downloads and opened in your browser.');
+};
 function stickReady() {
   $('#stickload').disabled = !$('#stickupd').value.trim();
 }
@@ -1406,10 +1550,16 @@ $('#stickload').onclick = async () => {
   api('/api/stick/loader', {path: $('#stickupd').value.trim(),
     banner: ($('#stickver').value || '1.16').trim()}).then(r => r && (toast('Building and testing the update, about 6 minutes.'), watch()));
 };
+$('#deckquick').onclick = async () => {
+  if (!ST.stick_ok) return toast('Plug your USB stick into this computer and choose it in Settings first.', true);
+  const {label, ...body} = modSel(), m = await api('/api/stick/state', body), same = m && m.state === 'same';
+  if (await ask('Quick cable install (beta)?', `${label}. Keep your stick in this computer and the deck on the cable. ${same ? 'The mods file on your stick is up to date, so this takes about a minute.' : 'First the app writes your mods to the stick (about 5 minutes, only when you change something), then the deck gets its stick reader (about a minute).'} After that, put the stick in the deck. Nothing is flashed: the deck is stock again when you switch it off.`, 'Install'))
+    api('/api/deck/quick', body).then(r => r && watch());
+};
 $('#deckgo').onclick = async () => {
   const {mode: wave, pads, themes, liveks, touchfx, stems, phase, flac, opus, tfilter, fps30, label} = modSel();
   // same session plan as the server (studio/app.py INSTALL_STEPS, ~50 s each)
-  const mins = Math.round(((ST.surveyed ? 1 : 5) + 3 + 1 + 1 + 1 + 1 + 1 + 2 + (pads ? (stems ? 3 : 2) : 0) + (themes ? 4 : 0) + (liveks ? 2 : 0) + (touchfx ? 4 : 0) + (phase ? 3 : 0) + (tfilter ? 2 : 0) + (fps30 ? 1 : 0) + (LOOK.view !== 'classic' ? 5 : 0) + (flac ? (opus ? 5 : 2) : 0)) * 70 / 60);
+  const mins = Math.round(((ST.surveyed ? 1 : 5) + 3 + 1 + 1 + 1 + 1 + 1 + 2 + (pads ? (stems ? 5 : 4) : 0) + (pads && (liveks || touchfx) ? 2 : 0) + (Object.keys(startv).length ? 1 : 0) + (themes ? 4 : 0) + (liveks ? 2 : 0) + (touchfx ? 4 : 0) + (phase ? 3 : 0) + (tfilter ? 2 : 0) + (fps30 ? 1 : 0) + (LOOK.view !== 'classic' ? 5 : 0) + (flac ? (opus ? 5 : 2) : 0)) * 70 / 60);
   if (await ask('Install mods on the deck?',
     `${label}. It takes about ${mins} minutes, plus the moment you eject the stick when asked. Keep the USB stick out of the deck until the log asks for it. Nothing is written to the deck, so when it finishes the mods are in its memory: LEAVE THE DECK SWITCHED ON — switching it off returns it to stock.`, 'Install'))
     api('/api/deck/install', {mode: wave, pads, themes, liveks, touchfx, stems, phase, flac, opus, tfilter, fps30}).then(r => r && watch());
@@ -1521,7 +1671,7 @@ $('#tcolor').oninput = e => {
   $('#lift').value = 0;
   MOD.theme = 'custom'; MOD.touched = true; swatches(); preview(); markDirty();
 };
-$$('#wstyle button').forEach(b => b.onclick = () => { MOD.wave = b.dataset.v; MOD.touched = true; segSet('wstyle', MOD.wave); preview(); markDirty(); warn3(MOD.wave); });
+$$('#wstyle button').forEach(b => b.onclick = () => { MOD.wave = b.dataset.v; MOD.touched = true; segSet('wstyle', MOD.wave); bandDraw(); preview(); markDirty(); warn3(MOD.wave); });
 $('#customc').oninput = e => { MOD.custom = e.target.value; try { localStorage.setItem('wave_custom', MOD.custom); } catch (_) {} MOD.touched = true; preview(); markDirty(); };
 $$('#pscreen button').forEach(b => b.onclick = () => { pscreen = b.dataset.v; segSet('pscreen', pscreen); preview(); dOver(); });
 
@@ -1913,6 +2063,7 @@ function jobCard(j) {
   const log = (j.log || []).slice(-14).join('\n');
   return `<div class="job"><div class="t"><b>${esc(j.title)}</b><span class="s ${j.state}">${j.state}</span></div>
     ${note ? `<div class="note">${esc(note)}</div>` : ''}${bar}<div class="meta">${meta}</div>
+    ${j.state === 'failed' ? '<button class="btn sm" data-report style="margin-top:6px">Save a report file</button>' : ''}
     ${log ? `<details data-job="${j.id}"><summary>Details</summary><pre>${esc(log)}</pre></details>` : ''}</div>`;
 }
 let polling = false;
@@ -1934,12 +2085,14 @@ function modsLabel(m) {
   if (m.phase) p.push('phase meter');
   if (m.tfilter) p.push('track filter');
   if (m.fps30) p.push('30 fps screen (beta)');
+  if (m.flac) p.push(m.opus ? 'FLAC & Opus' : 'FLAC');
   return p.join(' · ');
 }
 async function reinstall() {
   const m = savedMods(); if (!m) return;
   const js = await api('/api/jobs') || [];
   if (js.some(j => j.state === 'running')) return toast('Something is already running: wait for it to finish.', true);
+  if (m.quick) return api('/api/stick/arm', {}).then(r => r && (toast('Half a minute. Then take the stick out of the deck and put it back in.'), watch()));
   api('/api/deck/install', {mode: m.mode, pads: m.pads, themes: m.themes, liveks: m.liveks,
     touchfx: !!m.touchfx, stems: m.stems !== false, phase: m.phase, brake: m.brake,
     tfilter: !!m.tfilter, fps30: !!m.fps30,
@@ -1948,7 +2101,7 @@ async function reinstall() {
 async function offerReinstall() {
   const m = savedMods(); if (!m) return;
   if (await ask('Deck connected: reinstall your mods?',
-    `Switching the deck off clears the mods, so after each power-up they need installing again. Same choices as last time: ${modsLabel(m)}. Keep the USB stick out of the deck until the app asks for it. If the mods are still on the deck, the app notices and does nothing.`, 'Reinstall'))
+    `Switching the deck off clears the mods, so after each power-up they need installing again. ${m.quick ? 'This sends the stick reader again (half a minute); then take your stick out of the deck and put it back in.' : `Same choices as last time: ${modsLabel(m)}. Keep the USB stick out of the deck until the app asks for it.`} If the mods are still on the deck, the app notices and does nothing.`, 'Reinstall'))
     reinstall();
 }
 document.addEventListener('click', e => { if (e.target.closest('.creinst')) reinstall(); });
@@ -2006,7 +2159,7 @@ upCheck(false); setInterval(() => upCheck(false), 3600 * 1000);
 const lookName = v => v === 'custom' ? ['Your own', 'Made by you'] : (ST.looks || {})[v] || [nice(v), ''];
 const lookPic = (v, scr) => v === 'classic' ? '/api/preview?hue=stock&style=rgb&screen=main'
   : v === 'custom' ? (LOOK.screen ? '/api/screenpreview?' + new URLSearchParams({spec: JSON.stringify(LOOK.screen)}) : '')
-  : `/api/lookimg?view=${v}` + (scr && scr !== 'main' ? '&screen=' + scr : '') + (LOOK.day && scr ? '&day=1' : '');
+  : `/api/lookimg?view=${v}` + (scr && scr !== 'main' ? '&screen=' + scr : '') + (LOOK.bands && scr ? '&bands=' + LOOK.bands : '') + (LOOK.day && scr ? '&day=1' : '');
 function lookGallery() {
   const ids = [...(ST.look_order || ['classic']), 'custom'], key = ids.join() + !!LOOK.screen;
   if ($('#looks').dataset.k !== key) {
@@ -2028,13 +2181,27 @@ function lookSeg() {
   const c = LOOK.view === 'classic';
   $('#lname').textContent = lookName(LOOK.view)[0]; $('#ldesc').textContent = lookName(LOOK.view)[1];
   $('#lbeta').hidden = c; $('#wavesec').hidden = !c; $('#colnote').hidden = c;
-  $('#dayrow').hidden = c; $('#daymode').checked = !!LOOK.day;
+  $('#dayrow').hidden = c; $('#daymode').checked = !!LOOK.day; bandDraw();
   $('#colh').textContent = c ? 'Colour' : 'Colour of the other screens';
   $('#pmenus').hidden = c;                          // (Classic keeps the deck's own pages)
   if (c && pscreen === 'menus') { pscreen = 'main'; segSet('pscreen', pscreen); }
   $('#sendnote').textContent = c ? 'Takes a new look off the deck again: its own screen comes back.'
     : 'Over the USB cable, about 3 minutes. Gone again when you switch the deck off.';
 }
+/* own low / mid / high colours in the built-in looks and in Classic's 3-band waveform */
+const BAND0 = {classic: ['efe3c6', 'e7962b', '1861d6'], '3000': ['1e6ee6', 'f08c28', 'ffffff'], '1500x': ['1e6ee6', 'f08c28', 'ffffff']};
+function bandDraw() {
+  const v = LOOK.view, own = v === 'custom';
+  $('#bandsec').hidden = own || (v === 'classic' && MOD.wave !== '3band');
+  if (own) return;
+  const c = LOOK.bands ? LOOK.bands.split('-') : (ST.look_bands || {})[v] || BAND0.classic;
+  ['low', 'mid', 'high'].forEach((k, i) => { $('#bd-' + k).value = '#' + c[i]; });
+  $('#bdreset').hidden = !LOOK.bands;
+  $('#bdnote').textContent = (LOOK.bands ? 'Your colours, in every look that comes with the app' : 'Each look has its own colours. Change one and all looks use yours') + ', while WAVEFORM COLOR is on 3-BAND.' + (v === 'classic' ? ' Needs the Themes mod. This preview keeps the normal colours.' : '');
+}
+async function bandSet(b) { LOOK.bands = b; bandDraw(); preview(); markDirty(); await api('/api/bands', {bands: b}); }
+['low', 'mid', 'high'].forEach(k => $('#bd-' + k).onchange = () => bandSet(['low', 'mid', 'high'].map(x => $('#bd-' + x).value.slice(1).toLowerCase()).join('-')));
+$('#bdreset').onclick = () => bandSet('');
 $('#daymode').onchange = async () => {
   LOOK.day = $('#daymode').checked; preview(); markDirty();
   await api('/api/look', LOOK.view === 'custom' && LOOK.screen ? {view: 'custom', screen: LOOK.screen, day: LOOK.day} : {view: LOOK.view, day: LOOK.day});
@@ -2363,7 +2530,7 @@ function dsShow() { $('#designer').hidden = LOOK.view !== 'custom'; $('#lookpick
 const WAVEN = {blue: 'Blue', rgb: 'RGB', '3band': '3-band'};
 function cmLabel(s) {
   const k = s.kind === 'view' ? lookName(s.view.base)[0] + ' look'
-    : s.kind === 'theme' ? 'Colours' + (s.theme.wave ? ' · ' + WAVEN[s.theme.wave] + ' waveform' : '')
+    : s.kind === 'setup' ? 'Mod setup' : s.kind === 'theme' ? 'Colours' + (s.theme.wave ? ' · ' + WAVEN[s.theme.wave] + ' waveform' : '')
     : 'Own screen design';
   return k + (s.day ? ' · day mode' : '');
 }
@@ -2393,8 +2560,8 @@ function cmMatch(it) {
 }
 function cmButtons(it) {
   const s = it.share, b = [`<button class="btn sm primary" data-cact="use">Use</button>`,
-                           `<button class="btn sm" data-cact="try">Try in emulator</button>`];
-  if (s.kind !== 'view') b.push(`<button class="btn sm quiet" data-cact="remix">Remix</button>`);
+                           ...(s.kind === 'setup' ? [] : [`<button class="btn sm" data-cact="try">Try in emulator</button>`])];
+  if (s.kind !== 'view' && s.kind !== 'setup') b.push(`<button class="btn sm quiet" data-cact="remix">Remix</button>`);
   return b.join('');
 }
 function cmMeta(s) {
@@ -2438,6 +2605,11 @@ function cmHome() {
 async function cmUse(it) {
   const s = it.share, res = await api('/api/community/install', {id: it.id});
   if (!res) return false;
+  if (s.kind === 'setup') {
+    pickLoad(res.pick); startv = res.start || {}; startDraw(); profDraw();
+    if (res.left.length) toast('Left out: ' + res.left.join(', '), true);
+    return true;
+  }
   if (s.kind === 'view') { LOOK.view = s.view.base; LOOK.day = !!s.day; }
   if (s.kind === 'screen') { LOOK.view = 'custom'; LOOK.screen = s.screen; LOOK.day = !!s.day; if (DS.meta) { dsLoad(s.screen); dsDraw(); } }
   if (res.wave) { MOD.wave = res.wave; if (typeof segSet === 'function') segSet('wstyle', res.wave); }
@@ -2453,6 +2625,7 @@ async function cmUse(it) {
 }
 async function cmAct(it, a) {
   const s = it.share;
+  if (s.kind === 'setup' && !await ask(`Use “${s.title}”?`, 'It changes which mods are ticked and what the deck starts with. Your current setup is saved under Settings › Profiles first. Your look stays.', 'Use it')) return;
   if (!await cmUse(it)) return;
   if (a === 'use') { toast(`Using “${s.title}”. Put it on the deck from Install.`); return; }
   if (a === 'try') { if (await applyMods()) showTab('emu'); return; }
@@ -2468,6 +2641,10 @@ $('#crefresh').onclick = () => { CM.loaded = false; loadCommunity(true); };
 /* sharing: a small file made from what is on the Look page right now */
 function shareSlug(t) { return t.toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 32) || 'my-look'; }
 function shareDraft() {
+  if (CM.what === 'setup') {
+    const start = Object.fromEntries(Object.entries(startv).filter(([k, v]) => v && v !== START.find(x => x[0] === k)?.[2]?.[0]?.[0] && !(k === 'theme' && v === 'off')));
+    return {kind: 'setup', setup: {mods: pickNow(), start}, what: 'Which mods are ticked and what the deck starts with. Not your look.'};
+  }
   const th = MOD.theme === 'stock' ? null : {...spec()};
   if (th) { if (MOD.lit) th.lit = MOD.lit; if (['blue', 'rgb', '3band'].includes(MOD.wave)) th.wave = MOD.wave; }
   if (LOOK.view === 'custom') {
@@ -2482,10 +2659,19 @@ function shareDraft() {
   if (!th) return {why: 'Pick a colour or a screen style to share.'};
   return {kind: 'theme', theme: th, what: 'Your colours' + (th.wave ? ` and the ${WAVEN[th.wave]} waveform` : '') + '.'};
 }
+CM.what = 'look';
+function shareWhat() {
+  const d = shareDraft();
+  $$('#cwhat button').forEach(b => b.setAttribute('aria-pressed', b.dataset.v === CM.what));
+  $('#cdwhat').textContent = d.why || 'Shares: ' + d.what;
+  $('#cexport').disabled = !!d.why;
+}
+$$('#cwhat button').forEach(b => b.onclick = () => { CM.what = b.dataset.v; $('#csubmit').hidden = true; $('#cout').textContent = ''; shareWhat(); });
 function openShare() {
+  if (shareDraft().why) CM.what = CM.what === 'look' && $('#p-community').classList.contains('on') ? 'setup' : CM.what;
   const d = shareDraft();
   if (d.why) return toast(d.why, true);
-  $('#cdwhat').textContent = 'Shares: ' + d.what;
+  shareWhat();
   $('#cremix').hidden = !CM.remix;
   if (CM.remix) $('#cremix').textContent = `Credit kept: remix of “${CM.remix.title}”${CM.remix.author ? ' by ' + CM.remix.author : ''}.`;
   $('#cout').textContent = ''; $('#csubmit').hidden = true;
@@ -2505,8 +2691,9 @@ $('#cexport').onclick = async () => {
   if (d.kind === 'screen') share.screen = {...d.screen, name: shareSlug(title)};
   if (d.kind === 'view') share.view = d.view;
   if (d.kind === 'theme') share.theme = d.theme;
+  if (d.kind === 'setup') share.setup = d.setup;
   if (d.day) share.day = true;
-  if (CM.remix) share.remix_of = CM.remix;
+  if (CM.remix && d.kind !== 'setup') share.remix_of = CM.remix;
   const r = await api('/api/community/export', {share}); if (!r) return;
   CM.last = share;
   $('#cout').textContent = 'Saved a copy: ' + r.path + '. Now press Send it in: GitHub opens with your design filled in, you just press Create.';

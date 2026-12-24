@@ -38,6 +38,24 @@ def read_info(r32, rbytes):
     return {"model": model, "version": ver, "reader": reader, "live": live, "next": nxt}
 
 
+def read_settings(r32, r8):
+    """UTILITY choices + look of a deck with our mods running, else {} """
+    import start_settings as SS
+    try:
+        d = SS.from_deck(r32, r8)
+    except (OSError, KeyError):              # no module symbols here
+        return {}
+    if not d:
+        return {}
+    out = {"start": d, "look": ""}
+    if r32(0x09A00000) == 0x31304556 and r32(0x09A00000 + 20) and r32(r32(0x09A00000 + 20)) & 1:
+        at = r32(0x09A00000 + 36)
+        out["look"] = bytes(r8(at + i) for i in range(16)).split(b"\0")[0].decode("ascii", "replace")
+    import rgb_overview as RO
+    out["wave"] = {v: k for k, v in RO.MODES.items()}.get(r8(RO.MODE_ADDR), "")
+    return out
+
+
 def say(i):
     rd = {"none": "no stick reader (a mods file on a stick is ignored)",
           "stick": "the stick reader (mods file on a stick works; not over LINK)",
@@ -69,6 +87,8 @@ def main():
         def r32(a):
             return struct.unpack("<I", rbytes(a, 4))[0]
         i = read_info(r32, rbytes)
+        if i["live"]:
+            i["settings"] = read_settings(r32, lambda a: rbytes(a & ~3, 4)[a & 3])
     finally:
         h.close()
     print(json.dumps(i) if "--json" in sys.argv else say(i))

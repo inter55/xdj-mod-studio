@@ -101,7 +101,11 @@ def cw_build():
     for ln in open(presyms):
         a_, _, n_ = ln.split()
         syms[n_.lstrip("_")] = int(a_, 16)
-    return open(pre, "rb").read(), syms
+    code = bytearray(open(pre, "rb").read())
+    if "cw_def" in syms:                    # own waveform colours (XDJ_BANDS; else the same bytes again)
+        o = syms["cw_def"] - CW_BASE
+        code[o:o + 6] = struct.pack("<3H", RO.C_HIGH, RO.C_MID, RO.C_LOW)
+    return bytes(code), syms
 
 
 def _src(syms):
@@ -341,7 +345,7 @@ def section_raw(path, tag):
     raise SystemExit(f"{tag} not in {path}")
 
 
-C_CORE, C_MIDC, C_OUTER = 0xEF18, 0xE4A5, 0x1B1A
+C_CORE, C_MIDC, C_OUTER = RO.C_HIGH, RO.C_MID, RO.C_LOW
 
 
 def expected_band_count(sec):

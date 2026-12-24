@@ -126,6 +126,8 @@ def main():
             return 1
         if same == 16:
             print("RESULT: 32 MB - the upper half mirrors the lower one (no free room up there)")
+        elif len(set(hi)) <= 2:
+            print("RESULT: UNCLEAR - the upper words are all alike: could be empty memory or no memory at all (keep this table)")
         elif same == 0:
             print("RESULT: 64 MB - the upper 32 MB is separate memory (free room for stems)")
         else:

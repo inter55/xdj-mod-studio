@@ -19,8 +19,8 @@ Steps (one at a time, each its own short USB session, stick OUT / no track):
   keyshift_hot_apply.py --semis 0   no shift
   keyshift_hot_apply.py --revert    stock jump back + stock store
 
-TOUCH FX engine (2026-11-01): --engine fx installs the TOUCH FX DSP code
-(tools/fx_dsp/fx.c, cave build/fx/ksh.bin -- same installer, other payload)
+TOUCH FX engine: --engine fx installs the TOUCH FX + key shift DSP code
+(tools/fx_big/fxe.c, cave build/fxe/ksh.bin -- same installer, other payload)
 instead of key shift. They share the DSP hook and home: only one at a time;
 --revert the installed one first (the install refuses otherwise, status 7).
 """
@@ -121,7 +121,7 @@ def main():
     what = "probe" if a.probe else "revert" if a.revert else "install"
     global OUT
     if a.engine == "fx":
-        OUT = "build/fx"
+        OUT = "build/fxe"                # the big engine (tools/fx_big, 2026-12-22)
         if a.semis is not None:
             sys.exit("--semis is for key shift; TOUCH FX is driven from the PERFORM screen")
         MEANING[7] = (MEANING[7] + " -- or key shift is installed: run with "
@@ -130,8 +130,11 @@ def main():
     base = s["ksh_entry"]
     img = open(f"{OUT}/ksh.bin", "rb").read()
 
-    # Refuse BEFORE touching the deck: the delay line must be proved empty.
-    if a.engine == "fx" and what == "install":
+    # The small engine's experimental ring builds had to prove their delay
+    # line on each boot. The big engine's memory (0xC1F40000..0xC2000000) was
+    # watched on a deck while playing (tools/memwatch.py, 2026-12-22: 0 of
+    # 768 KB changed), so there is nothing to prove per boot.
+    if a.engine == "fx" and what == "install" and OUT == "build/fx":
         ok, msg = ring_gate()
         print(("  ring: " if ok else "REFUSED: ") + msg)
         if not ok:

@@ -110,24 +110,27 @@ CTX = 0x0B420000              # fake ANLZ ctx (IDX_OFF index inside)
 CTX_TAB = 0x0B410200          # holds the pointer to CTX (snap7 reads it)
 SEC = 0x0B520000              # PWV7 source section (snap7 copies to SLOT7)
 IDX_OFF = 0x13B8
+LEN150 = 0x0BA3C050           # the player's track length = PWV7 entries
 
 
 def anlz_ctx_with_pwv7(sec):
     """ctx with one index entry pointing at the PWV7 section (snap7 input).
     Entry e = idx+4: tag at e+4, raw section ptr at e+12 (cw.c snap7)."""
     b = bytearray(0x1600)
-    struct.pack_into("<I", b, IDX_OFF, 1)              # n entries
+    struct.pack_into("<IIII", b, 0xD9C, struct.unpack("<I", b"PWAV")[0], 20, 420, 400)   # overview: all 0,
+    struct.pack_into("<I", b, IDX_OFF, 1)              # n entries      like PREVIEW in the empty box
     struct.pack_into("<I", b, IDX_OFF + 8, TAG_PWV7)   # e+4: tag
     struct.pack_into("<I", b, IDX_OFF + 16, SEC)       # e+12: section ptr
     return bytes(b)
 
 
-def col_mode2(binimg, syms, sec, ts=None):
+def col_mode2(binimg, syms, sec, ts=None, length=None):
     """cw_col(10*8, 4, 0) in 3-band mode; snap7 runs (SNAP_HASH != 0)."""
     mem_data = {CW_BASE: binimg, MODE_ADDR: bytes([2]),
                 SNAP_HASH: struct.pack("<I", 0x1234),
                 CTX_TAB: struct.pack("<I", CTX),
-                CTX: anlz_ctx_with_pwv7(sec), SEC: sec}
+                CTX: anlz_ctx_with_pwv7(sec), SEC: sec,
+                LEN150: struct.pack("<I", length if length is not None else struct.unpack(">I", sec[16:20])[0])}
     if ts:
         mem_data[TS_ADDR] = ts
     c, mem, _ = run_code(STUB, regs={0: syms["cw_col"], 4: 10 * 8,
@@ -224,6 +227,13 @@ def main():
         if got != want or r0 != r1 or r0 != r2 or not c0:
             bad += 1
             print(f"FAIL {tag}: got {got[:6]} rows {r0}/{r1}/{r2}")
+    # 3a. the cache still holds the LAST track's 3-band data (another length):
+    #     not drawn (0 rows = the deck's own waveform), or the big waveform
+    #     would not match the audio
+    rs, _ = col_mode2(binimg, syms, sec, length=struct.unpack(">I", sec[16:20])[0] + 5000)
+    if rs:
+        bad += 1
+        print(f"FAIL another track's PWV7 drawn: rows {rs}")
     # 3b. 2026-12-16: 3-band over LINK -- the LINK colour module (fetch on)
     #     put the other deck's PWV7 in SLOT7 itself; SNAP_HASH stays 0.
     #     It must draw exactly like the snap7 path, and stay when EN is set.

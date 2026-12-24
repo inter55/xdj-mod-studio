@@ -8,7 +8,7 @@ jump yet (right after a big jump) or while the previous jump is still
 travelling. The module queues such presses (max 4) and re-presses the pad's
 key until the deck takes them; a 64 the deck has no room for becomes 2 x 32.
 
-  --survey   READ-ONLY: the module's area (0x09792A00..) must read zero
+  --survey   READ-ONLY: the module's area (0x09792700..) must read zero
   (none)     write the module (prev word = the live touch hook), LW self-test,
              then arm: touch hook first (alone it does nothing), then the two
              range-check pools inside the deck's jump handler (atomic LW each)
@@ -25,7 +25,7 @@ sys.path.insert(0, "tools")
 HOOK_TOUCH = 0x08D5278C
 POOLS = ((0x08D43440, 0x08D2E876, "bj_r0"), (0x08D43444, 0x08D2E856, "bj_r1"))
 OUT = "build/bjqueue"
-AREA = (0x09792A00, 0x09793000)
+AREA = (0x09792700, 0x09793000)
 
 
 def syms(path):

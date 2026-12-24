@@ -19,7 +19,10 @@ F = sys.argv[1] if len(sys.argv) > 1 else "dist/deck-tests/Get Lucky ESQUIRE (ST
 # (trailer +36 bit0, mix == sum of planes); otherwise and for the other
 # masks the summed planes as before
 RDSUB = os.environ.get("RDSUB") == "1"
-SM_NAT = "build/stems/sm_native" + ("_rdsub" if RDSUB else "")
+# CHUNK=1: the shipping build's batched reads (-DSM_CHUNK), same sound as RDSUB
+CHUNK = os.environ.get("CHUNK") == "1"
+RDSUB = RDSUB or CHUNK
+SM_NAT = "build/stems/sm_native" + ("_chunk" if CHUNK else "_rdsub" if RDSUB else "")
 
 
 def build_native():
@@ -29,7 +32,7 @@ def build_native():
     stale = (not os.path.exists(SM_NAT) or
              max(os.path.getmtime(p) for p in src) > os.path.getmtime(SM_NAT))
     if stale:
-        r = subprocess.run(["cc", "-O2", "-DSM_NATIVE"] + (["-DSM_RDSUB"] if RDSUB else [])
+        r = subprocess.run(["cc", "-O2", "-DSM_NATIVE"] + (["-DSM_CHUNK"] if CHUNK else ["-DSM_RDSUB"] if RDSUB else [])
                            + ["-o", SM_NAT] + src,
                            capture_output=True, text=True)
         if r.returncode:

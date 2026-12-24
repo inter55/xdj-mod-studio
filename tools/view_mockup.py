@@ -271,7 +271,7 @@ def bands(e):
 # Pioneer-style 3-band: three overlaid layers, each with its own height
 # (lows drawn first and tallest, then mids, highs on top) -- not stacked.
 NOW = (LOW, MID, HIGH)
-PAST = ((228, 150, 40), (246, 205, 130), HIGH)   # played side (left of playhead)
+PAST = NOW          # played side: the same colours (2026-12-23: on a deck "the blue disappears" when it turned orange)
 GAIN = (1.0, 0.72, 0.26)                          # low, mid, high
 NORM = [115.0, 115.0, 115.0]                      # set per track in main()
 NORM6 = [115.0, 115.0, 115.0]                     # overview (PWV6)

@@ -83,7 +83,15 @@ def main():
         gr = [c.gr(i) for i in range(16)]
         c.pr = HALT
         c.pc = syms["ts_apply"]
-        m.run(limit=3_000_000_000, stop_on_pc=[HALT])
+        c.sr = c.sr | 0xF0                        # no interrupts: just this call (its 1 ms clock stands, so it never waits)
+        mem.w32(HALT, 0x0009AFFE)                 # bra self; nop
+        done = mem.r32(TS.TS_DATA + 36)           # hdr.nswitch
+        for _ in range(100):
+            m.run(limit=30_000_000)               # (the fast core; stop_on_pc = the slow one, 10+ minutes)
+            if mem.r32(TS.TS_DATA + 36) != done:
+                break
+        m.run(limit=3_000_000)
+        chk(f"theme {t}: the call came back", HALT <= c.pc <= HALT + 2)
         for i, v in enumerate(gr):                # back to what the deck was doing
             c.set_gr(i, v)
         for r, v in saved.items():

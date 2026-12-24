@@ -1,0 +1,9 @@
+c1f44000 R ENG
+c1f43820 T __c6xabi_pop_rts
+c1f43800 T __c6xabi_push_rts
+c1f438b0 R code_end
+c1f40000 T fxe_pull
+c1f43860 r pktab
+c1f438a0 r rlen
+c1f43890 r roff
+c1f43420 t simple

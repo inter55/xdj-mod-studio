@@ -188,7 +188,18 @@ def main():
             _tk[n_.lstrip("_")] = int(a_, 16)
     except OSError:
         pass
-    tk_in = bool(_tk) and mem.r32(0x08D5278C) == _tk["tk_touch_entry"]
+    # the beat-jump retry (5j) goes in after the title key = in front of it
+    _bj = {}
+    try:
+        for ln in open("build/bjqueue/bj.syms"):
+            a_, _, n_ = ln.split()
+            _bj[n_.lstrip("_")] = int(a_, 16)
+    except OSError:
+        pass
+    _t0 = mem.r32(0x08D5278C)
+    if _bj and _t0 == _bj["bj_entry"]:
+        _t0 = mem.r32(_bj["bj_prev"])
+    tk_in = bool(_tk) and _t0 == _tk["tk_touch_entry"]
     if tk_in:
         print("  ok   title-bar key in front of the touch chain")
         tkb = open("build/titlekey/tk.bin", "rb").read()
@@ -201,13 +212,6 @@ def main():
         print(f"  {'ok  ' if not bad else 'FAIL'} title-bar key code ({len(tkb)} B)")
         ok &= not bad
 
-    _bj = {}
-    try:
-        for ln in open("build/bjqueue/bj.syms"):
-            a_, _, n_ = ln.split()
-            _bj[n_.lstrip("_")] = int(a_, 16)
-    except OSError:
-        pass
     bj_in = bool(_bj) and mem.r32(0x08D5278C) == _bj["bj_entry"]
     if bj_in:
         bjb = open("build/bjqueue/bj.bin", "rb").read()
@@ -298,7 +302,7 @@ def main():
             open("build/touchfx/tfx.bin", "rb").read()[:4], "little"):
         tb = open("build/touchfx/tfx.bin", "rb").read()
         skip = set()
-        for k in ("tfx_prev_flush", "tfx_prev_touch"):
+        for k in ("tfx_prev_flush", "tfx_prev_touch", "tfx_live", "tfx_ver"):
             skip |= set(range(tf[k], tf[k] + 4))
         region("TOUCH FX screen", tf["tfx_flush_entry"], tb, skip=skip)
         b = mem.r32(PP.pbo_lit())
@@ -314,15 +318,16 @@ def main():
         e = mem.r32(tf["tfx_engine"])
         d = getattr(mem.dev, "dspemu", None)
         call = d.bus.read(0xC0008D64, 4) if d is not None else None
-        g = e == 1 and (call is None or call == 0x00ACEC10) and mem.r16(0x08D36B3A) == 0x0009
+        g = e == 2 and (call is None or call == 0x00ACEC10) and mem.r16(0x08D36B3A) == 0x0009
         print(f"  {'ok  ' if g else 'FAIL'} TOUCH FX engine flag {e}, DSP call word "
               f"{call if call is None else hex(call)}, BD8 store NOP {mem.r16(0x08D36B3A):#06x}")
         ok &= g
         if d is not None:
-            fx = open("build/fx/fx.bin", "rb").read()
-            got = bytes(d.bus.read(0xC005F4C0 + i, 1) for i in range(len(fx)))
-            print(f"  {'ok  ' if got == fx else 'FAIL'} DSP FX engine code in DDR ({len(fx)} B)")
-            ok &= got == fx
+            for at, f in ((0xC005F4C0, "stub.bin"), (0xC1F40000, "fxe.bin")):
+                fx = open(f"build/fxe/{f}", "rb").read()
+                got = bytes(d.bus.read(at + i, 1) for i in range(len(fx)))
+                print(f"  {'ok  ' if got == fx else 'FAIL'} DSP FX engine {f} at {at:#x} ({len(fx)} B)")
+                ok &= got == fx
     prev = mem.r32(syms["hc_prev"])
     pads_flush = [n for p, o, n in PP.hooks() if p == 0x08C92E20][0]
     print(f"  {'ok  ' if prev == pads_flush else 'FAIL'} chain: hot cues -> {prev:#x} (pads)")

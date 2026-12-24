@@ -16,6 +16,8 @@ recorded cable install) and check:
            the cut is applied (the loader refuses it or stops at the cut)
   oldbyte  a stock pool word the installer checked is changed before the
            mount -> NOTHING is written at all (two-phase check)
+  start    (START=options) a pack recorded with --start: the deck takes the
+           starting settings over by itself after the mount
   every case: the stick mount completes (Browse opens it)
 
 Usage: PACK=/tmp/PACK.BIN LOG=/tmp/stick_wlog.bin \\
@@ -55,6 +57,10 @@ def runtime_words():
     for name, path in (("_pm_draws", "build/phasemeter/pm.syms"),
                        ("_ksh_flag", "build/keyshift/ksh.syms"),
                        ("_ksh_status", "build/keyshift/ksh.syms"),
+                       ("_ksh_flag", "build/fxe/ksh.syms"),
+                       ("_ksh_status", "build/fxe/ksh.syms"),
+                       ("_tfx_live", "build/touchfx/tfx.syms"),
+                       ("_tfx_ver", "build/touchfx/tfx.syms"),
                        ("_ve_lz", "build/viewengine/ve.syms")):   # packed screens: request, used up
         try:
             for line in open(path):
@@ -131,9 +137,15 @@ def run(case):
                     pre[e[0] + k] = mem.r8(e[0] + k)
     mem.w32(POOL, s["ld_open"])                       # arm LAST
     stick = tempfile.mkdtemp(prefix="pack2_")
-    os.makedirs(os.path.join(stick, "PIONEER"))
-    open(os.path.join(stick, "PIONEER", "MYSETTING.DAT"), "wb").write(b"\0" * 160)
-    os.makedirs(os.path.join(stick, "XDJMODS"))
+    LIB = os.environ.get("LIB")                        # a real library (cloned): its long mount must survive the mods
+    if LIB:
+        import subprocess
+        stick += "/stick"
+        subprocess.run(["cp", "-Rc", LIB, stick], check=True)
+    else:
+        os.makedirs(os.path.join(stick, "PIONEER"))
+        open(os.path.join(stick, "PIONEER", "MYSETTING.DAT"), "wb").write(b"\0" * 160)
+    os.makedirs(os.path.join(stick, "XDJMODS"), exist_ok=True)
     open(os.path.join(stick, "XDJMODS", "PACK.BIN"), "wb").write(bytes(data))
     u = dev._usb()
     u.unplug()
@@ -150,6 +162,15 @@ def run(case):
           f"tries={v['tries']} bytes={v['bytes']}")
     fin = expected()
     ok = True
+    if LIB:
+        t0, seen = mem.r32(0x0B704A80), []
+        while mem.r32(0x0B704A80) - t0 < 15000:         # 15 s of deck time
+            m.cpu.run(limit=100_000_000)
+            x = (hex(mem.r32(0x0A8BE6A8 + 3 * 0xA4 + 4)), mem.r32(0x0A8BE6A8 + 3 * 0xA4 + 8))
+            if not seen or seen[-1][1] != x:
+                seen.append((mem.r32(0x0B704A80) - t0, x))
+        ok = seen[-1][1][1] == 2
+        print(f"[{case}] {'ok' if ok else 'FAIL'}: the library is {'read' if ok else 'NOT there'} (ms, (letter, state)): {seen}")
     if case == "good":
         wrong = [a for a, b in fin.items() if mem.r8(a) != b]
         # words the deck itself changes after the replay: the phase meter's
@@ -164,6 +185,10 @@ def run(case):
         runtime = (rt("_pm_draws", "build/phasemeter/pm.syms")
                    | rt("_ksh_flag", "build/keyshift/ksh.syms")
                    | rt("_ksh_status", "build/keyshift/ksh.syms")
+                   | rt("_ksh_flag", "build/fxe/ksh.syms")
+                   | rt("_ksh_status", "build/fxe/ksh.syms")
+                   | rt("_tfx_live", "build/touchfx/tfx.syms")
+                   | rt("_tfx_ver", "build/touchfx/tfx.syms")
                    | rt("_ve_lz", "build/viewengine/ve.syms", 96))
         if any(a in runtime for a in wrong):
             print(f"[good] runtime words changed by the deck (fine): "
@@ -192,6 +217,19 @@ def run(case):
         print(f"[good] bytes checked {len(fin)}, wrong {len(wrong)}"
               + (f" first {wrong[0]:#x}" if wrong else ""))
         ok &= v["status"] == 4 and v["mask"] == len(ents) and not wrong
+        d_ = getattr(mem.dev, "dspemu", None)
+        import touchfx as TFX
+        if d_ is not None and mem.r32(TFX.syms()["tfx_engine"]) == 2:   # TOUCH FX in the pack
+            for at, f in ((0xC005F4C0, "stub.bin"), (0xC1F40000, "fxe.bin")):
+                b_ = open(f"build/fxe/{f}", "rb").read()
+                g_ = bytes(d_.bus.read(at + i, 1) for i in range(len(b_))) == b_
+                print(f"[good] effects engine {f} in the audio chip: {g_}")
+                ok &= g_
+    elif case == "start":                          # START="theme=...": the pack ends with
+        import start_settings as SS               # the starting settings (step 5z)
+        for _ in range(4):
+            m.cpu.run(limit=250_000_000)
+        ok &= v["status"] == 4 and SS.check_deck(mem, SS.parse(os.environ["START"]))
     elif case == "badbody":
         # every byte the entries BEFORE the corruption write must be there;
         # compare with those bodies decoded in order (not the log's final

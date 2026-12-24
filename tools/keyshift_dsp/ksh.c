@@ -110,6 +110,35 @@ static u32 ks_word(u32 i)
            (u32)ks_dsp[i + 3] << 24;
 }
 
+#ifdef TOP
+/* 2026-12-22: the big engine's code + state go to the chip's unused top
+ * memory (tools/fx_big/fxe.c), before anything can jump there. Nothing runs
+ * it yet, so interrupts are let in every 64 words. 0 = did not read back. */
+extern const u8 ks_top[], ks_top_end[];
+static u32 top_word(u32 i)
+{
+    return ks_top[i] | (u32)ks_top[i + 1] << 8 | (u32)ks_top[i + 2] << 16 |
+           (u32)ks_top[i + 3] << 24;
+}
+static int put_top(u32 sr, u32 *hpia)
+{
+    u32 n = (u32)(ks_top_end - ks_top) & ~3u, z = n + TOPZ;
+    int ok = 1;
+    for (int pass = 0; pass < 2; pass++)
+        for (u32 i = 0; i < z; i += 4) {
+            u32 a = i < n ? TOP + i : TOPSTATE + i - n, v = i < n ? top_word(i) : 0;
+            if (!pass) hwr(a, v);
+            else if (hrd(a) != v) ok = 0;
+            if ((i & 255u) == 252u) {
+                R32(HPIA_P2) = *hpia;
+                do { set_sr(sr); set_sr(sr | 0xF0u); } while (hpi_dma_busy());
+                *hpia = R32(HPIA_P2);
+            }
+        }
+    return ok;
+}
+#endif
+
 void ksh_hook(void)
 {
     u32 req = ksh_flag;
@@ -183,6 +212,13 @@ void ksh_hook(void)
         goto done;
     }
 
+#ifdef TOP
+    if (ksh_dbg[1] != CALL_OLD) {                 /* live already: don't rewrite
+                                                     code that is running */
+        ksh_status = 1; goto done;
+    }
+    if (!put_top(sr, &hpia)) { ksh_status = 9; goto done; }
+#endif
     /* 4. code + zeroed state, verified, BEFORE the call word */
     for (u32 i = 0; i < blen; i += 4) hwr(LAND + i, ks_word(i));
     for (u32 i = (blen + 7u) & ~7u; i < ((blen + 7u) & ~7u) + ZSTATE; i += 4)

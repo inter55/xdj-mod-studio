@@ -68,15 +68,11 @@ def main():
         drain(h, 0.5)
 
     def zrun(h, a, n):
-        """bytes of the run from a that are zero (reads 32 at a time)"""
-        k = 0
-        while k < n:
-            m = min(32, n - k)
-            got = bytes(br(h, a + k, m))
-            for i, b in enumerate(got):
-                if b:
-                    return k + i
-            k += m
+        """bytes of the run from a that are zero (32-bit reads, 1 KB at a time)"""
+        for k in range(0, n, 1024):
+            got = fastload.BR32(h, a + k, min(1024, n - k))
+            if any(got):
+                return k + next(i for i, b in enumerate(got) if b)
         return n
 
     c = [d for d in hid.enumerate() if d["vendor_id"] == PIONEER_VID and d["usage"] == 1]
@@ -128,7 +124,7 @@ def main():
             return 0
         if n != size:
             sys.exit(f"REFUSED: cave holds foreign data from {base + n:#x} - nothing written")
-        left = fastload.install_region(h, base, want, fastload.SESSION_BUDGET)
+        left = fastload.install_region(h, base, want, size, cur=bytes(size))     # read just now: all zero
         if left:
             print(f"RESULT: PARTIAL ({left} B left) - run again")
             return 0

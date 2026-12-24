@@ -129,7 +129,7 @@ def main():
     run(20_000_000)
     hC, lC, rC, pC, bdC = record("C lifted")
     chk("mailbox carried the panel word", w in bdB)
-    chk("mailbox off after the lift", bdC == {TF.WORD_OFF})
+    chk("mailbox off after the lift", bdC == {TF.IDLE})
     chk(f"filter audible: >4k {hB / hA * 100:.0f}% of closed (< 30%)", hB < 0.30 * hA)
     chk(f"back after lift: >4k {hC / hA * 100:.0f}% of closed (> 60%)", hC > 0.60 * hA)
     chk("both channels alive", min(lA, rA, lB, rB, lC, rC) > 50)

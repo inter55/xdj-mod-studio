@@ -30,6 +30,7 @@ V = S.V
 W, H = 800, 480
 MIN = 12            # no label under 12 px on the deck's 7-inch panel (user 2026-12-13:
 LAB = (214, 216, 220)     # "a little hard to read"), and labels brighter than the mockup's
+GRIDRED = (255, 56, 56)   # bar lines on the big waveform: V.RED was too dark there
 
 
 def _f(size, weight):
@@ -65,6 +66,11 @@ class _Rec:
         self.rec.append({"kind": "text", "box": tuple(int(v) for v in box), "xy": (float(x), float(y)),
                          "anchor": anchor, "segs": [(s, z, w, c, wc) for s, z, w, c, wc in segs]})
 
+    def patch(self, draw):
+        """draw() = part of the BPM / the beat rulers in the still picture:
+        UTILITY > VINYL MIXING MODE paints it over"""
+        self.rec.append(S.patch(self.img, draw))
+
     def stock(self, what, box):
         self.rec.append({"kind": "stock", "what": what, "box": tuple(int(v) for v in box)})
         self.have[what] = tuple(int(v) for v in box)
@@ -73,7 +79,10 @@ class _Rec:
         """draw(d, rect, lit): the unlit look into the still picture, the lit
         look recorded as a picture the deck swaps in"""
         r = tuple(int(v) for v in r)
-        draw(self.d, r, False)
+        if which in ("sync", "master"):
+            self.patch(lambda: draw(self.d, r, False))
+        else:
+            draw(self.d, r, False)
         sub = Image.new("RGB", (r[2] - r[0] + 1, r[3] - r[1] + 1), (0, 0, 0))
         sub.paste(self.img.crop((r[0], r[1], r[2] + 1, r[3] + 1)), (0, 0))
         sd = ImageDraw.Draw(sub)
@@ -449,16 +458,17 @@ def build_3000(perf=False):
     # phase rows: orange = the linked deck (number + tempo), blue = this deck
     # (bars.beat to the next hot cue, like the CDJ; --.- with none ahead)
     R.clear((60, 72, 631, 120), BG)
-    d.rectangle((62, 76, 78, 94), fill=ORANGE)
+    R.patch(lambda: d.rectangle((62, 76, 78, 94), fill=ORANGE))
     R.text((62, 76, 78, 94), (70, 85), [("peer", 14, 500, BG, None)], "mm")
     R.text((84, 76, 132, 95), (84, 85), [("peerbpm", 15, 500, ORANGE, None)], "lm")
-    V.text(d, (134, 86), "BPM", B(MIN), fill=ORANGE, anchor="lm")
+    R.patch(lambda: V.text(d, (134, 86), "BPM", B(MIN), fill=ORANGE, anchor="lm"))
     R.text((84, 98, 132, 117), (84, 108), [("cuebars", 15, 500, (90, 160, 255), None)], "lm")
+    R.text((166, 98, 206, 117), (167, 108), [("cuetime", 15, 500, (90, 160, 255), None)], "lm")    # the same in m:ss
     V.text(d, (134, 109), "Bars", B(MIN), fill=(90, 160, 255), anchor="lm")
-    d.line((218, 74, 218, 118), fill=WHITE, width=2)
-    R.rec.append({"kind": "ruler", "box": (168, 78, 631, 92), "line": 87, "play": 218, "step": 28,
+    R.patch(lambda: d.line((218, 74, 218, 118), fill=WHITE, width=2))
+    R.rec.append({"kind": "ruler", "box": (208, 78, 631, 92), "line": 87, "play": 218, "step": 28,
                   "down": False, "master": True, "c": ORANGE, "tick": LAB, "bar": RED})
-    R.rec.append({"kind": "ruler", "box": (168, 104, 631, 118), "line": 106, "play": 218, "step": 28,
+    R.rec.append({"kind": "ruler", "box": (208, 104, 631, 118), "line": 106, "play": 218, "step": 28,
                   "down": True, "c": (90, 160, 255), "tick": LAB, "bar": RED})
     wy0, wy1 = (124, 218) if perf else (142, 268)     # the big waveform (shorter over the pads)
     R.clear((0, 121, 800, 316), BG)
@@ -467,11 +477,11 @@ def build_3000(perf=False):
         d.line((218, 135, 218, 285), fill=WHITE, width=2)
         d.polygon([(213, 292), (223, 292), (218, 285)], fill=ORANGE)
     wc = {"bg": BG, "low": V.LOW, "mid": V.MID, "high": V.HIGH, "dim": DIM,
-          "text": RED, "accent": BG}
+          "text": GRIDRED, "accent": BG}
     # same maths as view_mockup.draw: centre y 205, half 50, 1.5 entries/px
     R.rec.append({"kind": "waveform", "box": (0, wy0, 800, wy1), "playhead": 218 / 800,
-                  "zoom": 2, "style": "bands", "played": 0.5, "c": wc, "ppx": 1.5,
-                  "size": 50 / 59, "exact": True, "pcols": list(V.PAST)})
+                  "zoom": 2, "style": "bands", "played": 1.0, "c": wc, "ppx": 1.5,
+                  "size": 50 / 59, "exact": True})
     # the 700-only buttons: a menu icon in the top bar drops down a row of
     # tabs over the phase rows (the mockup itself is left as it is)
     for k in range(3):
@@ -503,8 +513,8 @@ def build_3000(perf=False):
     R.button("slip", (150, 354, 238, 381), wide("SLIP"))
     V.text(d, (277, 325), "REMAIN", B(MIN + 1), fill=LAB)
     V.text(d, (500, 325), "TEMPO", B(MIN + 1), fill=LAB)
-    d.rectangle((670, 324, 792, 382), outline=ORANGE)
-    V.text(d, (677, 328), "BPM", B(MIN + 1), fill=ORANGE)
+    R.patch(lambda: d.rectangle((670, 324, 792, 382), outline=ORANGE))
+    R.patch(lambda: V.text(d, (677, 328), "BPM", B(MIN + 1), fill=ORANGE))
     R.clear((268, 336, 444, 384), BG)
     R.text((338, 322, 400, 338), (340, 325), [("loop", MIN + 1, 500, ORANGE, None)], "la")
     R.text((268, 336, 444, 384), (273, 377), [("time", 46, 300, WHITE, RED),
@@ -570,7 +580,7 @@ def build_1500x(perf=False):
     V.text(d, (164, 29), "|", V.tfont(16), fill=DIM)
     R.text((176, 28, 226, 48), (178, 29), [("bpm", 16, 400, WHITE, None),
                                            ("bpm2", 16, 400, WHITE, None)], "la")
-    V.text(d, (232, 29), "|", V.tfont(16), fill=DIM)
+    R.patch(lambda: V.text(d, (232, 29), "|", V.tfont(16), fill=DIM))
     R.text((244, 28, 380, 48), (246, 29), [("key", 16, 400, WHITE, None), ("keyfrom", 13, 400, LAB, None)], "la")
     tw, gap, right = 60, 4, 700
     xf = right - 5 * tw - 4 * gap
@@ -585,13 +595,14 @@ def build_1500x(perf=False):
     # phase rows: orange = the linked deck (number + tempo), blue = this deck
     # (bars.beat to the next hot cue, like the CDJ; --.- with none ahead)
     R.clear((0, 52, 799, 104), BG)           # (the 1500X's on-screen BACK key: the 700 has a real one)
-    d.rectangle((62, 59, 78, 77), fill=ORANGE)
+    R.patch(lambda: d.rectangle((62, 59, 78, 77), fill=ORANGE))
     R.text((62, 59, 78, 77), (70, 68), [("peer", 14, 500, BG, None)], "mm")
     R.text((86, 59, 138, 78), (86, 68), [("peerbpm", 16, 500, ORANGE, None)], "lm")
-    V.text(d, (142, 69), "BPM", B(MIN), fill=ORANGE, anchor="lm")
+    R.patch(lambda: V.text(d, (142, 69), "BPM", B(MIN), fill=ORANGE, anchor="lm"))
     R.text((86, 80, 138, 99), (86, 90), [("cuebars", 16, 500, OWN, None)], "lm")
+    R.text((178, 80, 224, 99), (180, 90), [("cuetime", 16, 500, OWN, None)], "lm")      # the same in m:ss
     V.text(d, (142, 91), "Bars", B(MIN), fill=OWN, anchor="lm")
-    d.line((400, 56, 400, 102), fill=WHITE)
+    R.patch(lambda: d.line((400, 56, 400, 102), fill=WHITE))
 
     row = ("vinyl brake", "memory", "call <", "call >", "rekordbox", "link")
     if perf:
@@ -618,9 +629,9 @@ def build_1500x(perf=False):
     R.clear((0, 30, 53, 50), (18, 50, 110))
     V.text(d, (26, 39), "USB", B(13), fill=WHITE, anchor="mm")   # corner player tag: USB blue (the mockup's "2" is not this deck)
     # live beat ruler on the blue (own deck) row, ticks scroll past the playhead
-    R.rec.append({"kind": "ruler", "box": (180, 60, 790, 74), "line": 69, "play": 400, "step": 48,
+    R.rec.append({"kind": "ruler", "box": (228, 60, 790, 74), "line": 69, "play": 400, "step": 48,
                   "down": False, "master": True, "c": ORANGE, "tick": LAB, "bar": RED})
-    R.rec.append({"kind": "ruler", "box": (180, 86, 790, 100), "line": 88, "play": 400, "step": 48,
+    R.rec.append({"kind": "ruler", "box": (228, 86, 790, 100), "line": 88, "play": 400, "step": 48,
                   "down": True, "c": OWN, "tick": LAB, "bar": RED})
     wy0, wy1 = (108, 232) if perf else (120, 306)
     if perf:
@@ -629,8 +640,8 @@ def build_1500x(perf=False):
     else:
         d.line((400, 112, 400, 306), fill=WHITE, width=2)
         d.polygon([(396, 310), (404, 310), (400, 303)], fill=ORANGE)
-    wc = {"bg": BG, "low": V.LOW, "mid": V.MID, "high": V.HIGH, "dim": (120, 120, 124),
-          "text": RED, "accent": BG}
+    wc = {"bg": BG, "low": V.LOW, "mid": V.MID, "high": V.HIGH, "dim": DIM,
+          "text": GRIDRED, "accent": BG}
     # same maths as view_mockup.wave_strip: centre y 212, half 48, 1.2 entries/px
     R.rec.append({"kind": "waveform", "box": (0, wy0, 800, wy1), "playhead": 0.5,
                   "zoom": 2, "style": "stack", "played": 1.0, "c": wc, "ppx": 1.2,
@@ -660,8 +671,8 @@ def build_1500x(perf=False):
     R.control("range", (500, 354, 545, 388))
     V.rbox(d, (549, 354, 593, 388), outline=(120, 122, 128), rad=4)
     R.text((551, 356, 592, 387), (571, 373), [("mt", 17, 500, ORANGE, (120, 122, 128))], "mm")
-    V.rbox(d, (602, 345, 790, 396), outline=EDGE, rad=4)
-    V.text(d, (640, 348), "BPM", B(MIN + 1), fill=LAB, anchor="ma")
+    R.patch(lambda: V.rbox(d, (602, 345, 790, 396), outline=EDGE, rad=4))
+    R.patch(lambda: V.text(d, (640, 348), "BPM", B(MIN + 1), fill=LAB, anchor="ma"))
     R.text((604, 364, 675, 394), (654, 389), [("bpm", 30, 400, WHITE, None),
                                               ("bpm2", 18, 400, WHITE, None)], "ps")
     R.button("sync", (678, 353, 727, 388), gbtn("SYNC", font=B(14)))

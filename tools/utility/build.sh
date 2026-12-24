@@ -14,7 +14,7 @@ DEFS=$("$ROOT/.venv/bin/python" -c "
 import sys; sys.path[:0] = ['$ROOT/tools', '$ROOT']
 import mysettings as M, rgb_overview as RO, vredirect as VR, theme_switch as TS
 d = dict(MSOFF=M.MSOFF, MSSAVE=M.MSSAVE, MODEB=RO.MODE_ADDR, VSELB=VR.VSEL,
-         BRAKE_LIT=M.BRAKE_LIT, MSBRAKE=M.MSBRAKE, MSGATE=M.MSGATE, MSHCCOL=M.MSHCCOL,
+         BRAKE_LIT=M.BRAKE_LIT, MSBRAKE=M.MSBRAKE, MSGATE=M.MSGATE, MSHCCOL=M.MSHCCOL, MSHIDE=M.MSHIDE,
          TS_BASE=TS.TS_BASE, TS_DATA=TS.TS_DATA, BRAKE_STOCK=M.BRAKE_STOCK)
 pm = {l.split()[2].lstrip('_'): int(l.split()[0], 16)
       for l in open('$ROOT/build/phasemeter/pm.syms')}

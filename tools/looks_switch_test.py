@@ -75,12 +75,12 @@ else:
 run(60e6)
 name = lambda: bytes(mem.r8(s["ve_name"] + i) for i in range(16)).split(b"\0")[0].decode()      # noqa: E731
 st = lambda: [mem.r32(us["ut_lst"] + 4 * i) for i in range(3)]        # noqa: E731
-rec = us["ut_tab"] + (U.STOCK_N + 8) * U.REC
+rec = us["ut_tab"] + (U.STOCK_N + U.ROWS.index("SCREEN LOOK")) * U.REC
 pos = [0]
 
 
 def utility():
-    run(200e6, ["MenuUtility"]); run(60e6); turn(U.STOCK_N + U.NOURS + 2); turn(-8)
+    run(200e6, ["MenuUtility"]); run(60e6); turn(U.STOCK_N + U.NOURS + 2); turn(U.ROWS.index("SCREEN LOOK") - U.NOURS + 1)
 
 
 def pick(want, after=400e6):
@@ -106,7 +106,7 @@ for n in [x for x in NAMES if x not in ("1500x", "studio")] + ["1500x"]:
     chk(exact(n), f"{n}: same bytes as over the cable")
     fb_png(m, f"{OUT}/looksw_{n}.png")
 pick(0); chk(mem.r32(s["ve_on"]) == 0, "CLASSIC: our screens off"); fb_png(m, f"{OUT}/looksw_classic.png")
-r0 = st(); pick(1 + NAMES.index("1500x")); chk(mem.r32(s["ve_on"]) == 1 and st()[1] == r0[1], "back to the same look: straight from memory")
+r0 = st(); pick(1 + NAMES.index("1500x")); chk(mem.r32(s["ve_on"]) == 1 and st()[1] == r0[1] + 1, "back to the same look: read again like any other")
 pick(1 + NAMES.index("studio")); fb_png(m, f"{OUT}/looksw_damaged.png")
 chk(name() == "1500x" and mem.r32(s["ve_on"]) == 1 and st()[2] == 3 and exact("1500x"), f"damaged look refused, old look whole {st()}")
 out()
@@ -137,7 +137,7 @@ key("PlayPause", after=300e6); a, t = p(), mem.r32(A.SYSMS); run(200e6)
 chk(p() != a, "plays on after the switch"); fb_png(m, f"{OUT}/looksw_player.png")
 chk(mem.r32(s["ve_bad"]) == 0 and mem.r32(s["ve_lz_bad"]) == 0, "no damaged screen seen by the engine")
 subprocess.run(["rm", "-rf", os.path.dirname(root)])
-low = next(a for a in range(0x09A3D900, 0x09A40000, 4) if mem.r32(a))
-chk(low > 0x09A3DC00, f"own stack: {0x09A40000 - low} bytes used of {0x09A40000 - 0x09A3D900}")
+low = next(a for a in range(0x09A3E070, 0x09A40000, 4) if mem.r32(a))      # (the list of looks is below: ut.c lkm)
+chk(low > 0x09A3E400, f"own stack: {0x09A40000 - low} bytes used of {0x09A40000 - 0x09A3E070}")
 print("RESULT:", "PASS" if not bad else f"FAIL {bad}")
 sys.exit(bool(bad))

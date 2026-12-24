@@ -27,7 +27,8 @@ TFX_BASE = 0x09844000
 TFX_LIMIT = 0x09850000
 HOOK_BLIT, HOOK_TOUCH = 0x08C92E20, 0x08D5278C
 KEYWORD, NOPSITE, MTW = 0x09D24DD8, 0x08D36B3A, 0x0B6C4308
-WORD_OFF = 0x00100000
+WORD_OFF = 0x00100000                    # untagged: MODS OFF, or the small engine idle
+IDLE = 0x80000000 if os.environ.get("TFX_ENGINE", "2") == "2" else WORD_OFF   # big engine: tails ring out
 EFFECTS = ("filter", "crush", "gate")
 # screen geometry (must match tfx.c)
 TAB = (16 + 46, 292 + 7)
@@ -92,7 +93,7 @@ def install(mem, engine=True):
     mem.w32(s["tfx_prev_flush"], mem.r32(lit))
     mem.w32(s["tfx_prev_touch"], mem.r32(HOOK_TOUCH))
     if engine:
-        mem.w32(s["tfx_engine"], 1)
+        mem.w32(s["tfx_engine"], int(os.environ.get("TFX_ENGINE", "2")))
     mem.w32(lit, s["tfx_flush_entry"])
     mem.w32(HOOK_TOUCH, s["tfx_touch_entry"])
     return s
@@ -250,7 +251,7 @@ def emu():
     # 3. release -> off
     lift()
     state("release")
-    chk("off after lift", v("tfx_active") == 0 and mem.r32(KEYWORD) == WORD_OFF)
+    chk("off after lift", v("tfx_active") == 0 and mem.r32(KEYWORD) == IDLE)
 
     # 4. pick CRUSH, then GATE; an unimplemented one (ECHO) stays dimmed/inert
     def grid(i):
@@ -258,7 +259,28 @@ def emu():
     tap(grid(1))
     chk("crush picked", v("tfx_eff") == 1)
     tap(grid(3))
-    chk("ECHO inert", v("tfx_eff") == 1)
+    if IDLE == WORD_OFF:
+        chk("ECHO inert (small engine)", v("tfx_eff") == 1)
+    else:
+        chk("ECHO picked", v("tfx_eff") == 3 and v("tfx_live") == 0xFF)
+        b = 12800                                             # this snapshot has no tempo
+        for col, beats8 in ((1, 2), (2, 4), (4, 8)):          # 1/4, 1/2, 1 beat
+            mem.w16(0x09D24692, b)
+            press((PAD[0] + (2 * col + 1) * (PAD[2] - PAD[0]) // 12, 180))
+            w = mem.r32(KEYWORD)
+            want = 44100 * 60 * 100 / b * beats8 / 8 if b else 0
+            chk(f"echo {beats8}/8 beat at {b / 100:.1f} BPM: {((w >> 14) & 0xFFF) * 16} frames, want {want:.0f}",
+                w >> 26 == 0x2B and (not b or abs(((w >> 14) & 0xFFF) * 16 - want) <= 16))
+        run(4_000_000, panl.build_frame(touch=(PAD[0] + 5 * (PAD[2] - PAD[0]) // 12, 180)))
+        fb_png(m, "screenshots/touchfx/2b_echo.png")
+        lift()
+        mem.w16(0x09D24692, 0xFFFF)                           # as it was
+        for i, nm in ((4, "FLANGER"), (7, "REVERB")):
+            tap(grid(i)); chk(nm + " picked", v("tfx_eff") == i)
+        press((400, 150)); run(4_000_000, panl.build_frame(touch=(400, 150)))
+        chk("reverb word", mem.r32(KEYWORD) == word(7, v("tfx_x"), v("tfx_y"), v("tfx_depth")))
+        fb_png(m, "screenshots/touchfx/2c_reverb.png")
+        lift()
     tap(grid(2))
     chk("gate picked", v("tfx_eff") == 2)
     tap(grid(5))
@@ -280,14 +302,14 @@ def emu():
     buf = fb_png(m, "screenshots/touchfx/3_gate_hold.png")
     # 7. FX ON off -> silent word
     tap((RX + BTN_W // 2, BTN_Y + BTN_H // 2))
-    chk("fx off", v("tfx_on") == 0 and v("tfx_active") == 0 and mem.r32(KEYWORD) == WORD_OFF)
+    chk("fx off", v("tfx_on") == 0 and v("tfx_active") == 0 and mem.r32(KEYWORD) == IDLE)
     tap((RX + BTN_W // 2, BTN_Y + BTN_H // 2), tag="fxon2")
     chk("fx on again (hold)", v("tfx_on") == 1 and v("tfx_active") == 1)
     # 8. MT off -> inert, word off
     run(5_000_000, keys=["MasterTempo"])
     run(30_000_000)
     state("mt off")
-    chk("MT off -> off", mem.r8(MTW) != 1 and v("tfx_active") == 0 and mem.r32(KEYWORD) == WORD_OFF)
+    chk("MT off -> off", mem.r8(MTW) != 1 and v("tfx_active") == 0 and mem.r32(KEYWORD) == IDLE)
     buf = fb_png(m, "screenshots/touchfx/4_mt_off.png")
     run(5_000_000, keys=["MasterTempo"])
     run(30_000_000)
@@ -297,7 +319,7 @@ def emu():
     state("beat jump tab")
     chk("panel closed", v("tfx_mode") == 0)
     chk("pads took the tap", mem.r8(PP.PST + 2) == 1)
-    chk("word off after close", v("tfx_active") == 0 and mem.r32(KEYWORD) == WORD_OFF)
+    chk("word off after close", v("tfx_active") == 0 and mem.r32(KEYWORD) == IDLE)
     buf = fb_png(m, "screenshots/touchfx/5_closed_bj.png")
     tap((16 + 46, PP.TAB_Y[0] + 7))                  # back to HOT CUE
     chk("pads HOT CUE", mem.r8(PP.PST + 2) == 0)
@@ -341,7 +363,7 @@ def emu():
         tap((16 + 46, PP.TAB_Y[2] + 7), tag="ks tab2")
         tap(km, tag="key reset")
         run(6_000_000)
-        chk("reset -> plain pass-through", mem.r8(PP.RTKEY) == 0 and mem.r32(KEYWORD) == WORD_OFF)
+        chk("reset -> plain pass-through", mem.r8(PP.RTKEY) == 0 and mem.r32(KEYWORD) == IDLE)
         tap(kl, tag="key down")
         run(6_000_000)
         chk("key -1 word", mem.r32(KEYWORD) == 0x8000001F)

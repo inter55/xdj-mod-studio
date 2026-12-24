@@ -64,7 +64,24 @@ SNAP = int(os.environ.get("SNAP", "0x0972B000"), 0)  # snapshot area
 SLOT4, SLOT6, SNAP_HASH, SLOT5 = SNAP, SNAP + 0x2000, SNAP + 0x3000, SNAP + 0x4000
 SLOT4_MAX, SLOT6_MAX, SLOT5_MAX = 0x2000, 0x1000, 0x40000
 MODES = {"blue": 0, "rgb": 1, "3band": 2}
-C_LOW, C_MID, C_HIGH = 0x1B1A, 0xE4A5, 0xEF18   # 3-band blue/orange/cream
+C_LOW, C_MID, C_HIGH = 0x1B1A, 0xE4A5, 0xEF18   # 3-band blue/orange/cream (highs, mids, lows)
+
+
+def bands565(text):
+    """"ff2020-ffa000-40c0ff" (low mid high) -> three different RGB565 words"""
+    out = []
+    for p in text.split("-"):
+        v = int(p, 16)
+        c = (v >> 19) << 11 | (v >> 10 & 63) << 5 | (v >> 3 & 31)
+        while c in out or c == 0:                 # the theme switcher finds them by value
+            c ^= 0x20 if c != 0x20 else 1
+        out.append(c)
+    assert len(out) == 3, text
+    return out
+
+
+if os.environ.get("XDJ_BANDS"):                   # own colours (deck_session --bands)
+    C_HIGH, C_MID, C_LOW = bands565(os.environ["XDJ_BANDS"])
 THEME_FLAG = MODE_ADDR + 1  # u8: 1 = run theme pass once (tools/theme_deck.py)
 P5FLAG = MODE_ADDR + 2      # u8: this paint draws RGB from PWV5 (centre look)
 # 2026-11-29 (1.3): 3-BAND on a track whose analysis has no PWV6 used to

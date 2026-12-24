@@ -527,7 +527,8 @@ def wave_section(names, w0):
     import themes as T
     ent = wave_entries(w0)
     n = len(ent)
-    st = np.array([c for _, c in ent] + list(WAVE_TRIAD), np.uint16)
+    import rgb_overview as RO                  # (= WAVE_TRIAD unless XDJ_BANDS set own ones)
+    st = np.array([c for _, c in ent] + [RO.C_HIGH, RO.C_MID, RO.C_LOW], np.uint16)
     m = len(st) + len(st) % 2
     st = np.concatenate([st, np.zeros(m - len(st), np.uint16)])
     rows = [st]

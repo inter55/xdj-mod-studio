@@ -39,10 +39,10 @@ import screen_spec as S        # noqa: E402
 W, H = S.W, S.H
 SRC = {"title": 1, "artist": 2, "beat": 3, "time": 4, "time2": 5, "tempo": 6, "lit%": 7,
        "key": 8, "camelot": 9, "bpm": 10, "bpm2": 11, "mt": 12, "len": 13, "ms3": 14,
-       "clock": 15, "cuebars": 16, "range": 17, "player": 18, "trackno": 19, "peer": 20, "peerbpm": 21, "loop": 22, "keyfrom": 23, "fxname": 48, "fxx": 49, "fxy": 50, "fxst": 51, "fxdepth": 52,
+       "clock": 15, "cuebars": 16, "cuetime": 24, "range": 17, "player": 18, "trackno": 19, "peer": 20, "peerbpm": 21, "loop": 22, "keyfrom": 23, "fxname": 48, "fxx": 49, "fxy": 50, "fxst": 51, "fxdepth": 52,
        **{f"cl{i}": 30 + i for i in range(3)}, **{f"ct{i}": 33 + i for i in range(3)}, "cpage": 36,
        **{f"js{i}": 37 + i for i in range(6)}, "kl": 43, "km": 44, "kr": 45, "koff": 46, "khint": 47}
-NUMERIC = {"beat", "time", "time2", "tempo", "bpm", "bpm2", "len", "ms3", "clock", "cuebars",
+NUMERIC = {"beat", "time", "time2", "tempo", "bpm", "bpm2", "len", "ms3", "clock", "cuebars", "cuetime",
            "player", "trackno", "peerbpm"}
 CHARSET = {
     "title": "".join(chr(c) for c in range(32, 127)),
@@ -53,7 +53,7 @@ CHARSET = {
     "key": "ABCDEFGm#b-0123456789d", "keyfrom": " (+-from)ABCDEFG#b0123456789d", "camelot": "0123456789AB-",
     "bpm": "0123456789-", "bpm2": "0123456789.", "mt": "MT",
     "len": "0123456789:-", "ms3": "0123456789.",
-    "clock": "0123456789:", "cuebars": "0123456789.-",
+    "clock": "0123456789:", "cuebars": "0123456789.-", "cuetime": "0123456789:",
     "range": "0123456789~WIDE", "player": "0123456789", "trackno": "0123456789", "peer": "01234-", "peerbpm": "0123456789.-",
     **{f"cl{i}": "ABCDEFGH" for i in range(3)}, **{f"ct{i}": "0123456789:.EMPTY" for i in range(3)},
     "cpage": "A-CDFGH", "loop": "LOP", **{f"js{i}": "0123456789" for i in range(6)},
@@ -82,7 +82,7 @@ def dayc(rgb):
     import colorsys
     r, g, b = (v / 255 for v in rgb[:3])
     h, l, s = colorsys.rgb_to_hls(r, g, b)
-    if s < 0.22 or l < 0.06 or l > 0.94:                 # grey: flip the lightness
+    if s < 0.22 or l < 0.13 or l > 0.94:                 # grey: flip the lightness
         l = 1 - l * 0.86
         s *= 0.5
     elif l > 0.45:                                       # a colour: a bit deeper
@@ -103,20 +103,29 @@ def day_img(img):
     # white text on a coloured button (USB, a lit tab) stays white
     f = a.astype(np.int32)
     mx, mn = f.max(-1), f.min(-1)
-    light = (mn > 150) & (mx - mn < 40)
-    sat = (mx - mn > 90) & (mx < 245)
+    sat = mx - mn > 90
     def near(mask, k=4):                                # share of the 9x9 around each pixel
         c = np.pad(mask.astype(np.int32), k).cumsum(0).cumsum(1)
         c = np.pad(c, ((1, 0), (1, 0)))
         w = 2 * k + 1
         return (c[w:, w:] - c[:-w, w:] - c[w:, :-w] + c[:-w, :-w]) / (w * w)
-    if light.any() and sat.any():
-        keep = light & (near(sat) > 0.3)
+    # lettering ON a coloured button (white on red, black on lime): the whole
+    # letter with its soft edge as it was, not half of it (2026-12-22)
+    def beside(m, ax, n=12):                            # a coloured pixel within n on both sides
+        lo = hi = np.zeros_like(m)
+        for k in range(1, n + 1):
+            lo = lo | np.roll(m, k, ax)
+            hi = hi | np.roll(m, -k, ax)
+        return lo & hi
+    if sat.any():
+        full = (mx > 100) & sat
+        keep = ~full & beside(full, 0) & beside(full, 1) & (near(full, 9) > 0.45)
         out[keep] = a[keep]
     # the soft edge of coloured text on black (a dark shade of the colour):
     # the same shade over white, not a dark blot
     edge = (mx - mn > 25) & (mx < 170)
     if edge.any():
+        edge &= ~keep if sat.any() else True
         edge &= near(mx < 30) > 0.35
         if edge.any():
             al = (mx[edge] / 255.0)[:, None] ** 0.8
@@ -146,6 +155,35 @@ class day_on:
     def __exit__(self, *a):
         global DAY
         DAY = self.was
+
+
+WCOL = None                              # own low / mid / high for the waveforms
+
+
+def wave_of(view):
+    """"1500x@ff2020-ffa000-40c0ff" -> ("1500x", (low, mid, high)); a built-in
+    look with the user's own 3-band colours (2026-12-22)"""
+    if not isinstance(view, str) or "@" not in view:
+        return view, None
+    v, _, h = view.partition("@")
+    p = h.split("-")
+    if len(p) != 3 or any(len(x) != 6 or set(x) - set("0123456789abcdef") for x in p):
+        raise ValueError(f"waveform colours of {view!r}: three colours like ff2020-ffa000-40c0ff")
+    return v, tuple(tuple(int(x[i:i + 2], 16) for i in (0, 2, 4)) for x in p)
+
+
+class wave_on:
+    """with wave_on(cols): ... -- compile with these waveform colours"""
+    def __init__(self, cols):
+        self.cols = cols
+
+    def __enter__(self):
+        global WCOL
+        self.was, WCOL = WCOL, self.cols
+
+    def __exit__(self, *a):
+        global WCOL
+        WCOL = self.was
 
 
 def _c565_raw(rgb):
@@ -448,6 +486,8 @@ def build(img, p, have, bgrgb, accent=(240, 120, 30), page=None):
     split_lines(p.rec)
     for rec in p.rec:
         k = rec["kind"]
+        if WCOL and k in ("waveform", "overview"):
+            rec = dict(rec, c=dict(rec.get("c") or p.c, low=WCOL[0], mid=WCOL[1], high=WCOL[2]), pcols=None)
         if k == "waveform":
             wave = rec
             continue
@@ -468,6 +508,8 @@ def build(img, p, have, bgrgb, accent=(240, 120, 30), page=None):
         if k == "ruler":
             fields.append(("ruler", rec))
             continue
+        if k == "patch":
+            continue
         segs = []
         for src, size, weight, col, wcol in rec["segs"]:
             tab = src in NUMERIC
@@ -478,6 +520,14 @@ def build(img, p, have, bgrgb, accent=(240, 120, 30), page=None):
             atlases[akey[key]][3] |= set(CHARSET[src])
             segs.append((SRC[src], akey[key], c565(col), c565(wcol) if wcol else 0xFFFF))
         fields.append(("text", rec, segs))
+    # last: they paint over what the rulers put back (UTILITY > VINYL MIXING MODE); one
+    # inside another (a label in its frame) goes with that one
+    pat = [rec for rec in p.rec if rec["kind"] == "patch"]
+    within = lambda a, b: a[0] >= b[0] and a[1] >= b[1] and a[2] <= b[2] and a[3] <= b[3]      # noqa: E731
+    fields += [("patch", rec) for i, rec in enumerate(pat)
+               if not any(within(rec["box"], q["box"]) and (rec["box"] != q["box"] or j < i)
+                          for j, q in enumerate(pat) if j != i)]
+    assert len(fields) <= 64, "too many live parts for the engine (ve.c lay_last)"
     # atlas bytes
     abin = []
     metrics = []
@@ -509,6 +559,9 @@ def build(img, p, have, bgrgb, accent=(240, 120, 30), page=None):
             fbin += b"\0" * 8
         elif f[0] == "cover":                      # the loaded track's cover (kind 5)
             fbin += struct.pack("<BBBBhhhhhh", 5, 0, 0, 0, 0, 0, *f[1]["box"]) + b"\0" * 20
+        elif f[0] == "patch":                      # part of the still picture that VINYL MIXING MODE paints over (kind 6)
+            fbin += struct.pack("<BBBBhhhhhh", 6, 0, 0, 0, 0, 0, *f[1]["box"])
+            fbin += struct.pack("<BBHH", 0, 0, c565(f[1]["c"]), 0) + b"\0" * 14
         elif f[0] == "ruler":                      # live beat ruler (kind 4)
             r = f[1]
             x0, y0, x1, y1 = r["box"]

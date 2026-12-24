@@ -5,6 +5,9 @@
                                          can be named (then only those named go in)
     looks_file.py --stick /Volumes/X [LOOK ...]   writes X/XDJMODS/LOOKS.BIN
 
+--own DESIGN.json (repeatable) adds a design to the built-in looks;
+--bands ff2020-ffa000-40c0ff = own low / mid / high waveform colours in them.
+
 Read by tools/utility/ut.c: 16-B head {"XDJL", 1, n, 0}, n x 32 B {name[16],
 at, length, sum, 0}; each look = its 24-word table + the packed screens."""
 import os
@@ -17,23 +20,37 @@ import viewengine_apply as A             # noqa: E402
 MAXL = 24
 
 
-def build(looks=None):
-    looks = list(looks or (list(A.NAMES) + [n + "+day" for n in A.NAMES]))   # each look also light (day mode)
+def build(looks=None, own=(), bands=""):
+    """own: design files to add; one that doesn't fit the deck is left out"""
+    b = "@" + bands if bands else ""                                       # the user's waveform colours
+    looks = list(looks or ([n + b for n in A.NAMES] + [n + b + "+day" for n in A.NAMES]))   # each look also light (day mode)
+    done = {}
+    for v in own:
+        try:
+            done[v] = A.screens(v)
+            looks.append(v)
+        except (SystemExit, ValueError, KeyError) as e:
+            print(f"  {A.look_name(v).rstrip(bytes(1)).decode()}: left out ({e})", flush=True)
     assert len(looks) <= MAXL, "too many looks for one file"
     head, body = struct.pack("<4sIII", b"XDJL", 1, len(looks), 0), b""
     at = 16 + 32 * len(looks)
     for v in looks:
-        pack, rows = A.screens(v)
+        pack, rows = done.get(v) or A.screens(v)
         one = rows + pack
         head += struct.pack("<16sIIII", A.look_name(v), at + len(body), len(one),
                             A.checksum(rows) ^ A.checksum(pack), 0)
         body += one + b"\0" * (-len(one) % 32)
-        print(f"  {v}: {len(one) // 1024} KB", flush=True)
+        print(f"  {os.path.basename(v)}: {len(one) // 1024} KB", flush=True)
     return head + body
 
 
 def main():
     a = sys.argv[1:]
+    own = [a[i + 1] for i in range(len(a) - 1) if a[i] == "--own"]
+    a = [x for i, x in enumerate(a) if x != "--own" and (i == 0 or a[i - 1] != "--own")]
+    bands = a[a.index("--bands") + 1] if "--bands" in a else ""
+    if bands:
+        a = [x for i, x in enumerate(a) if x != "--bands" and (i == 0 or a[i - 1] != "--bands")]
     if a[:1] == ["--stick"]:
         if not os.path.isdir(a[1]):
             sys.exit(f"FAIL: no stick at {a[1]}")
@@ -43,7 +60,7 @@ def main():
         out, looks = a[0], a[1:]
     else:
         sys.exit(__doc__)
-    data = build(looks)
+    data = build(looks, own, bands)
     with open(out + ".new", "wb") as f:
         f.write(data)
         f.flush()

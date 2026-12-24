@@ -116,39 +116,51 @@ static inline u32 find(u32 n, u16 v)     /* index of v in frm (present) */
  * colour, 256 KB) make it one load per pixel. They live in deck RAM that is
  * zero in every state (0x09836000..0x0996D000, measured on the deck:
  * CLAUDE.md sec. 77; stems end 0x098423F0, centre colours start 0x098A0000).
+ * 2026-12-23 (found by diogoaraujo017, PR #23): the two tables ran into the LINK
+ * colours at 0x09880000 = never zero = the slow way every time. One table of
+ * 128 KB now; 0x09870000.. belongs to the stems module (sm.c CBUF).
  * Claimed only if the whole area reads zero the first time; otherwise the
  * binary search is used as before. */
 #define TS_MAP 0x09850000u
-#define TOMAP ((volatile u16 *)TS_MAP)
-#define STMAP ((volatile u16 *)(TS_MAP + 0x20000u))
+#define IDX ((u16 *)TS_MAP)
 static u32 map_state;                   /* 0 unchecked, 1 ours, 2 in use */
-u32 ts_maps_used;                       /* diagnostic: switches via maps */
+u32 ts_maps_used;                       /* diagnostic: switches via the map */
 
 static int maps(u32 n)
 {
-    u32 i;
+    u32 i, *w = (u32 *)TS_MAP;
     if (map_state == 0) {
-        const volatile u32 *w = (const volatile u32 *)TS_MAP;
         map_state = 1;
-        for (i = 0; i < 0x40000u / 4; i++)
+        for (i = 0; i < 0x20000u / 4; i++)
             if (w[i]) { map_state = 2; break; }
     }
     if (map_state != 1)
         return 0;
-    for (i = 0; i < 65536; i++) {
-        TOMAP[i] = (u16)i;
-        STMAP[i] = (u16)i;
-    }
-    for (i = 0; i < n; i++) {
-        TOMAP[frm[i]] = to[i];
-        STMAP[frm[i]] = stk[i];
-    }
+    for (i = 0; i < 0x20000u / 4; i++)
+        w[i] = 0;
+    for (i = 0; i < n; i++)
+        IDX[frm[i]] = (u16)(i + 1);
     ts_maps_used++;
     return 1;
 }
 
+/* 2026-12-22: a switch is ~3.5 s of work in the screen task, and every task
+ * below it got nothing. With starting settings the theme is applied while the
+ * stick is still being read: a big library was dropped ("no stick"). So: at
+ * most 6 ms at a time, then let the others run (the firmware's own "wait N
+ * ms", 0x08E0335C). Only between chunks -- each is checked and written whole. */
+#define SYSMS (*(volatile u32 *)0xAB704A80u)
+static void breathe(u32 *t)
+{
+    if (SYSMS - *t >= 6u) {
+        ((void (*)(int))0x08E0335Cu)(4);
+        *t = SYSMS;
+    }
+}
+
 static void recolour(struct hdr *h)
 {
+    u32 t = SYSMS;
     const u32 *reg = (const u32 *)((u8 *)h + h->reg_off);
     const u32 *hash = (const u32 *)((u8 *)h + h->hash_off);
     const u8 *tb = (const u8 *)h + h->tbits_off;
@@ -168,8 +180,10 @@ static void recolour(struct hdr *h)
             }
             c++;
             if (fast) {
-                for (p = p0; p < e; p++)    /* fingerprint in stock colours */
-                    hv = (hv ^ STMAP[*p]) * 0x01000193u;
+                for (p = p0; p < e; p++) {  /* fingerprint in stock colours */
+                    u32 v = *p, k = IDX[v];
+                    hv = (hv ^ (k ? stk[k - 1] : v)) * 0x01000193u;
+                }
             } else {
                 for (p = p0; p < e; p++) {
                     u16 v = *p;
@@ -180,8 +194,11 @@ static void recolour(struct hdr *h)
             }
             if (hv == *hash++) {
                 if (fast) {
-                    for (p = p0; p < e; p++)
-                        *p = TOMAP[*p];
+                    for (p = p0; p < e; p++) {
+                        u32 k = IDX[*p];
+                        if (k)
+                            *p = to[k - 1];
+                    }
                 } else {
                     for (p = p0; p < e; p++) {
                         u16 v = *p;
@@ -196,6 +213,7 @@ static void recolour(struct hdr *h)
                     ts_skiplog[h->nskipped] = (u32)p0;
                 h->nskipped++;
             }
+            breathe(&t);
             p0 = e;
         }
     }
@@ -217,7 +235,9 @@ static void map_range(struct hdr *h, u16 *p, u32 cnt, u32 fast)
     u32 a;
     if (fast) {
         while (p < end) {
-            *p = TOMAP[*p];
+            u32 k = IDX[*p];
+            if (k)
+                *p = to[k - 1];
             p++;
         }
     } else {

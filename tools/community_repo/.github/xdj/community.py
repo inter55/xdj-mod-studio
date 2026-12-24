@@ -115,14 +115,14 @@ def clean_theme(t, field="theme"):
 def clean(share):
     """a share dict -> its cleaned copy, or ShareError (nothing half-accepted)"""
     _keys(share, ("format", "version", "kind", "name", "title", "author",
-                  "description", "theme", "view", "screen", "day", "remix_of"), "share")
+                  "description", "theme", "view", "screen", "setup", "day", "remix_of"), "share")
     if share.get("format") != FORMAT:
         raise ShareError("not an XDJ Mod Studio share")
     if share.get("version") != VERSION:
         raise ShareError("made by a newer app version -- update the app")
     kind = share.get("kind")
-    if kind not in ("theme", "view", "screen"):
-        raise ShareError("kind must be theme, view or screen")
+    if kind not in ("theme", "view", "screen", "setup"):
+        raise ShareError("kind must be theme, view, screen or setup")
     name = share.get("name")
     if not isinstance(name, str) or not NAME_RE.match(name):
         raise ShareError("name must be lowercase letters, numbers and dashes")
@@ -133,7 +133,7 @@ def clean(share):
     if share.get("day") not in (None, False, True):
         raise ShareError("day must be true or false")
     if share.get("day"):
-        if kind == "theme":
+        if kind in ("theme", "setup"):
             raise ShareError("day mode belongs to a look, not to colours")
         out["day"] = True
     if share.get("remix_of") is not None:                     # credit: whose design this started from
@@ -143,7 +143,13 @@ def clean(share):
                            "author": _text(r.get("author"), "remix_of.author", 32)}
     if kind != "screen" and "screen" in share:
         raise ShareError("only a screen share has a screen part")
-    if kind == "screen":
+    if kind != "setup" and "setup" in share:
+        raise ShareError("only a setup share has a setup part")
+    if kind == "setup":
+        if set(share) & {"theme", "view", "screen"}:
+            raise ShareError("a setup share has only a setup part")
+        out["setup"] = clean_setup(share.get("setup"))
+    elif kind == "screen":
         if "theme" in share or "view" in share:
             raise ShareError("a screen share has only a screen part")
         out["screen"] = clean_screen(share.get("screen"), share=True)
@@ -165,6 +171,82 @@ def clean(share):
         if "theme" in share:
             raise ShareError("a view share keeps its theme inside view")
     return out
+
+
+SETUP_MODS = ("wave", "pads", "fx_on", "stems", "phase", "tfilter", "fps30", "themes", "flac")
+SETUP_START = {"brake": ("1x", "2x", "4x", "8x", "15x", "0.5x"), "gate": ("off", "gate"), "cues": ("8", "a-c", "stock"),
+               "keys": ("notes", "camelot"), "meter": ("type1", "type2"), "link": ("same", "own"),
+               "night": ("off", "1h", "2h", "3h", "4h", "5h", "6h", "8h", "10h", "12h")}
+
+
+def clean_setup(d):
+    """which mods are ticked + the starting settings (no look: that is its own
+    kind). The lists are repeated here because the gallery's own checker runs
+    without the rest of the app."""
+    _keys(d, ("mods", "start"), "setup")
+    m, s = d.get("mods") or {}, d.get("start") or {}
+    _keys(m, SETUP_MODS + ("fx",), "setup.mods")
+    _keys(s, tuple(SETUP_START) + ("theme",), "setup.start")
+    out = {"mods": {}, "start": {}}
+    for k in SETUP_MODS:
+        if k in m:
+            if not isinstance(m[k], bool):
+                raise ShareError(f"setup.mods.{k} must be true or false")
+            out["mods"][k] = m[k]
+    if "fx" in m:
+        if m["fx"] not in ("both", "keyshift", "touchfx"):
+            raise ShareError("setup.mods.fx is unknown")
+        out["mods"]["fx"] = m["fx"]
+    for k, v in s.items():
+        if (not isinstance(v, str) or not NAME_RE.match(v)) if k == "theme" else v not in SETUP_START[k]:
+            raise ShareError(f"setup.start.{k} is unknown")
+        out["start"][k] = v
+    if not out["mods"]:
+        raise ShareError("this setup has no mods in it")
+    return out
+
+
+SETUP_NAMES = {"wave": "Colour waveforms", "pads": "PERFORM pads", "stems": "Live stems", "phase": "Phase meter",
+               "tfilter": "Track filter", "fps30": "30 fps screen", "themes": "Themes", "flac": "FLAC playback"}
+START_NAMES = {"theme": "Theme", "brake": "Vinyl brake", "gate": "Hot cue gate", "cues": "Hot cue colours", "keys": "Key display",
+               "meter": "Phase meter", "link": "Linked decks", "night": "Night look after"}
+
+
+def render_setup(share, tools_dir):
+    """a setup's card: what is ticked, what the deck starts with"""
+    import sys
+    if tools_dir not in sys.path:
+        sys.path.insert(0, tools_dir)
+    from PIL import Image, ImageDraw, ImageFont
+    S = _spec_mod()
+    im = Image.new("RGB", (800, 480), (16, 18, 24))
+    d = ImageDraw.Draw(im)
+
+    def F(z, w=500):
+        f = ImageFont.truetype(S.font_path("outfit")[0], z)
+        try:
+            f.set_variation_by_axes([w])
+        except (OSError, AttributeError):
+            pass
+        return f
+    m, st = share["setup"]["mods"], share["setup"]["start"]
+    d.text((40, 34), "MODS", font=F(18, 600), fill=(120, 150, 210))
+    d.text((440, 34), "STARTS WITH", font=F(18, 600), fill=(120, 150, 210))
+    rows = [(n, m.get(k, False)) for k, n in SETUP_NAMES.items()]
+    fx = {"both": "Key Shift + Touch FX", "keyshift": "Key Shift", "touchfx": "Touch FX"}[m.get("fx", "both")]
+    rows.insert(2, (fx, m.get("fx_on", False)))
+    for i, (n, on) in enumerate(rows):
+        y = 74 + i * 42
+        d.rounded_rectangle((40, y, 62, y + 22), 6, fill=(64, 200, 130) if on else (40, 44, 54))
+        if on:
+            d.line((45, y + 11, 50, y + 16, 58, y + 6), fill=(10, 30, 20), width=3)
+        d.text((76, y + 11), n, font=F(22), fill=(235, 238, 245) if on else (105, 110, 122), anchor="lm")
+    items = [(START_NAMES[k], v.replace("-", " ")) for k, v in st.items() if k in START_NAMES] or [("The deck's own settings", "")]
+    for i, (n, v) in enumerate(items):
+        y = 74 + i * 42
+        d.text((440, y + 11), n, font=F(20), fill=(150, 156, 170), anchor="lm")
+        d.text((760, y + 11), v, font=F(22, 600), fill=(235, 238, 245), anchor="rm")
+    return im
 
 
 def _spec_mod():
@@ -420,6 +502,8 @@ def png(img):
 def preview_png(share, tools_dir):
     """a share drawn by our own renderer on the demo track (PNG bytes)"""
     s = clean(share)
+    if s["kind"] == "setup":
+        return png(render_setup(s, tools_dir))
     if s["kind"] == "screen":
         return png(render_screen(s["screen"], tools_dir))
     if s["kind"] == "view":

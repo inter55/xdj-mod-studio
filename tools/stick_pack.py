@@ -66,7 +66,7 @@ def one_shots():
     do their work at the next screen flush and then unhook themselves:
     live key shift / TOUCH FX engine (both the ksh cave)."""
     out = {}
-    for p in ("build/keyshift/ksh.syms", "build/fx/ksh.syms"):
+    for p in ("build/keyshift/ksh.syms", "build/fx/ksh.syms", "build/fxe/ksh.syms"):
         s = _syms(p)
         if {"ksh_entry", "ksh_hook", "ksh_status"} <= set(s):
             out[s["ksh_entry"]] = (s["ksh_hook"], s["ksh_status"])

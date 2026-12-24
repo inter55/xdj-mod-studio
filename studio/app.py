@@ -19,6 +19,7 @@ Standard library + numpy/Pillow/pygame. Binds to 127.0.0.1 only.
 import glob
 import hashlib
 import io
+import contextlib
 import json
 import os
 import shutil
@@ -96,7 +97,7 @@ UIHTML = os.path.join(BUNDLE, "studio", "ui.html") if FROZEN else os.path.join(H
 
 APP_SUPPORT = app_support_dir()
 # the app's own release number (GitHub release tag v<APP_VERSION>)
-APP_VERSION = "2.1.1"
+APP_VERSION = "2.2"
 RELEASES_API = "https://api.github.com/repos/inter55/xdj-mod-studio/releases/latest"
 RELEASES_PAGE = "https://github.com/inter55/xdj-mod-studio/releases/latest"
 SETTINGS = os.path.join(APP_SUPPORT, "studio.json")
@@ -114,12 +115,22 @@ def settings():
     return _read_json(SETTINGS, {})
 
 
-def save_settings(s):
-    os.makedirs(APP_SUPPORT, exist_ok=True)
-    tmp = SETTINGS + ".tmp"
-    with open(tmp, "w") as f:
-        json.dump(s, f, indent=1)
-    os.replace(tmp, SETTINGS)
+_SETTINGS_LOCK = threading.RLock()
+
+
+@contextlib.contextmanager
+def edit_settings():
+    """read, change, write as ONE step: `with edit_settings() as s: s[k] = v`.
+    Requests run on their own threads; two at once used to lose a change or
+    fail with "No such file" (2026-12-21). Nothing is written on an error."""
+    with _SETTINGS_LOCK:
+        s = settings()
+        yield s
+        os.makedirs(APP_SUPPORT, exist_ok=True)
+        tmp = SETTINGS + ".tmp"
+        with open(tmp, "w") as f:
+            json.dump(s, f, indent=1)
+        os.replace(tmp, SETTINGS)
 
 
 def _bundle_repo():
@@ -577,7 +588,7 @@ def j_3band(log, prog, stick, dirs, compute_all):
 def three_band_note(log, mode):
     """3-BAND is per track: the deck can only draw it for tracks whose
     analysis file on the stick carries the 3-band data, and rekordbox puts
-    that in a file the XDJ-700 never opens -- Track Builder > Add 3-band
+    that in a file the XDJ-700 never opens -- Tracks > Add 3-band
     copies it across. Without it the deck draws the stock blue waveform with
     the setting on 3-BAND, which reads as "3-band does not work" (reported
     2026-11-10 for both the deck and the emulator). Say so wherever 3-band
@@ -596,7 +607,7 @@ def three_band_note(log, mode):
         log(f"3-BAND: all {total} tracks on your stick are ready for it.")
         return
     log("3-BAND NEEDS ONE MORE STEP: the deck only shows 3-band on tracks "
-        "that have been prepared. Open Track Builder, choose your stick and "
+        "that have been prepared. Open Tracks, choose your stick and "
         "press Add 3-band (\"Add to all\")."
         + (f" {need} of {total} tracks on your stick still need it." if need else "")
         + " Tracks without it stay blue, also in the emulator.")
@@ -1434,11 +1445,12 @@ def share_png(sh):
     (+ day mode), own designs and colours = our renderer on the demo track"""
     from studio import community as CM
     day = bool(sh.get("day"))
+    if sh["kind"] == "setup":
+        return CM.png(CM.render_setup(sh, os.path.join(ROOT, "tools")))
     if sh["kind"] == "screen":
         b = CM.png(CM.render_screen(sh["screen"], os.path.join(ROOT, "tools")))
     elif sh["kind"] == "view" and sh["view"]["base"] != "classic":
-        f = os.path.join(LOOKPICS, f"{sh['view']['base']}_main.png")
-        b = open(f, "rb").read()
+        b, day = look_pic(sh["view"]["base"], "main", day)
     else:
         th = sh["theme"] if sh["kind"] == "theme" else sh["view"]["theme"]
         spec = {k: v for k, v in (th or {}).items() if k in CM.THEME_RANGES} or None
@@ -1694,6 +1706,8 @@ def update_check(force=False):
 
 
 def reveal(path):
+    if os.environ.get("XDJ_NO_REVEAL"):          # tests
+        return
     if sys.platform == "darwin":
         subprocess.Popen(["open", "-R", path])
     elif sys.platform == "win32":
@@ -1874,8 +1888,59 @@ INSTALL_STEPS = [          # sessions per step (mock-deck measured 2026-10-12)
     ("5j", "Beat-jump retry (quick taps all land)", 2),     # survey + install
     ("5r", "30 fps screen (beta)", 1),
     ("5w", "Your screen look", 5),
+    ("5z", "Your starting settings", 1),
 ]
 SESSION_S = 55.0            # per session incl. 30 s cool-down (mock-deck model)
+
+
+class StepSum:
+    """what an install really did, read from its own step lines: a skipped
+    or refused step used to be one line in a long log under "Installed"."""
+    BAD = ("NOT INSTALLED", "NOT installed", "not installed", "NOT set", "not changed",
+           "left at 20 fps", "not empty on this deck")
+    INNER = ("0c", "1/5", "2b", "4/5")               # checks, not mods
+
+    def __init__(self):
+        self.cur, self.state = None, {}
+
+    def feed(self, line):
+        t = line.strip()
+        for pre, note, _ in INSTALL_STEPS:
+            if t.startswith(pre + " "):
+                self.cur = pre
+                if "skipped" in t or "carried by" in t:
+                    self.state.setdefault(pre, "off")
+                elif self.state.get(pre) != "bad":
+                    self.state[pre] = "ok"
+                return
+        if self.cur and any(b in t for b in self.BAD):
+            self.state[self.cur] = "bad"
+
+    def names(self, want):
+        return [note for pre, note, _ in INSTALL_STEPS
+                if self.state.get(pre) == want and pre not in self.INNER]
+
+    def report(self, log):
+        """-> short text of what is missing, "" when all went in"""
+        bad = self.names("bad")
+        log("CHECK  installed: " + (", ".join(self.names("ok")) or "nothing"))
+        if bad:
+            log("CHECK  NOT installed: " + ", ".join(bad) + " (see the WARNING lines above)")
+        return ", ".join(bad)
+
+
+def start_args(mode="rgb", themes=True):
+    """starting settings (UTILITY choices the deck begins with) -> --start"""
+    import start_settings as SS
+    d = dict(settings().get("start") or {})
+    if not themes:
+        d.pop("theme", None)
+    try:
+        t = SS.text(d)
+    except ValueError:                        # e.g. a theme deleted since
+        d.pop("theme", None)
+        t = SS.text(d)
+    return ["--start", t] if t else []
 
 
 def j_filter_playlists(log, prog, opts):
@@ -1926,6 +1991,68 @@ LOOKS = {
 }
 
 
+def own_look_files():
+    """the user's own design as two files, normal and day (their names are what
+    UTILITY > SCREEN LOOK shows: MY LOOK, MY LOOK DAY) -> [] without one"""
+    sp = (settings().get("look") or {}).get("screen")
+    if not sp:
+        return []
+    out = []
+    for n, d in (("my-look.json", {k: v for k, v in sp.items() if k != "day"}),
+                 ("my-look day.json", dict(sp, day=True))):
+        out.append(os.path.join(APP_SUPPORT, n))
+        with open(out[-1], "w") as f:
+            json.dump(d, f)
+    return out
+
+
+BANDS_RE = re.compile(r"[0-9a-f]{6}(-[0-9a-f]{6}){2}")
+
+
+def bands():
+    """own 3-band waveform colours ("low-mid-high"), "" = each look's own"""
+    b = str((settings().get("look") or {}).get("bands") or "")
+    return b if BANDS_RE.fullmatch(b) else ""
+
+
+_LOOKBANDS = {}
+
+
+def _wave_colours(v):
+    """(low, mid, high) of a look's big waveform, from the data the deck gets"""
+    import struct
+    p = os.path.join(ROOT, "tools", "viewengine")
+    if p not in sys.path:
+        sys.path.append(p)
+    import viewstyles as VS
+    b = VS.compile_view(v)[0]
+    q = struct.unpack_from("<4H", b, struct.unpack_from("<I", b, 32)[0] + 16)[1:]      # wave_off -> bg low mid high
+    return [((x >> 11) * 255 // 31, (x >> 5 & 63) * 255 // 63, (x & 31) * 255 // 31) for x in q]
+
+
+def look_bands():
+    """{look: [low, mid, high]} for the colour pickers; worked out once, in the
+    background (empty until then)"""
+    if not _LOOKBANDS:
+        _LOOKBANDS["-"] = []
+
+        def run():
+            for v in LOOKS:
+                if v != "classic":
+                    try:
+                        with RENDER:
+                            _LOOKBANDS[v] = ["%02x%02x%02x" % c for c in _wave_colours(v)]
+                    except Exception:
+                        traceback.print_exc()
+        threading.Thread(target=run, daemon=True).start()
+    return dict(_LOOKBANDS)
+
+
+def looks_file_args(stick):
+    """XDJMODS/LOOKS.BIN: every built-in look + the user's own"""
+    return ["tools/looks_file.py", "--stick", stick] + (["--bands", bands()] if bands() else []) + [x for f in own_look_files() for x in ("--own", f)]
+
+
 def look_arg():
     """the chosen look as tools/viewengine_apply.py --screen wants it: "" =
     the deck's own screen, a name, or the path of the design file"""
@@ -1934,11 +2061,8 @@ def look_arg():
     if v == "custom":
         if not lk.get("screen"):
             return ""
-        p = os.path.join(APP_SUPPORT, "my_screen.json")
-        with open(p, "w") as f:
-            json.dump(dict(lk["screen"], day=True) if lk.get("day") else lk["screen"], f)
-        return p
-    return v + ("+day" if lk.get("day") else "") if v in LOOKS and v != "classic" else ""
+        return own_look_files()[1 if lk.get("day") else 0]
+    return v + ("@" + bands() if bands() else "") + ("+day" if lk.get("day") else "") if v in LOOKS and v != "classic" else ""
 
 
 def look_for_emu():
@@ -1947,9 +2071,18 @@ def look_for_emu():
     v, sp, day = lk.get("view") or "classic", lk.get("screen"), bool(lk.get("day"))
     if v == "custom" and sp and day:
         sp = dict(sp, day=True)
-    elif day and v in LOOKS and v != "classic":
-        v += "+day"
+    elif v in LOOKS and v != "classic":
+        v += ("@" + bands() if bands() else "") + ("+day" if day else "")
     return v, sp
+
+
+def look_pic(view, screen, day, ready=True):
+    """(a built-in look's picture, does it still need the day colours?) -- the
+    day pictures are the deck code's own too (tools/viewengine_shots.py)"""
+    f = os.path.join(LOOKPICS, f"{view}_day_{screen}.png")
+    if day and ready and os.path.exists(f):
+        return open(f, "rb").read(), False
+    return open(os.path.join(LOOKPICS, f"{view}_{screen}.png"), "rb").read(), day
 
 
 def day_png(b):
@@ -1962,6 +2095,39 @@ def day_png(b):
     import compile as VC
     o = io.BytesIO()
     VC.day_img(Image.open(io.BytesIO(b))).save(o, "PNG")
+    return o.getvalue()
+
+
+def bands_png(b, view, perf, text):
+    """a built-in look's picture with other waveform colours: inside its two
+    waveform boxes every pixel is taken as a shade of the look's low, mid or
+    high colour and gets the same shade of the new one"""
+    import io
+    import numpy as np
+    from PIL import Image
+    p = os.path.join(ROOT, "tools", "viewengine")
+    if p not in sys.path:
+        sys.path.append(p)
+    import compile as VC
+    import viewstyles as VS
+    new = np.array(VC.wave_of("x@" + text)[1], float)
+    a = np.asarray(Image.open(io.BytesIO(b)).convert("RGB")).astype(float).copy()
+    for r in VS.layout(view, perf).rec:
+        if r["kind"] not in ("waveform", "overview"):
+            continue
+        x0, y0, x1, y1 = [int(v) for v in r["box"]]
+        old = np.array(_wave_colours(view), float)
+        cut = a[y0:y1, x0:x1]
+        lum = cut.max(-1, keepdims=True)
+        n = cut / np.maximum(lum, 1)
+        on = old / np.maximum(old.max(-1, keepdims=True), 1)
+        d = np.abs(n[:, :, None, :] - on[None, None]).sum(-1)
+        i = d.argmin(-1)
+        ok = (d.min(-1) < 0.3) & (lum[..., 0] > 24)
+        shade = lum / np.maximum(old.max(-1)[i], 1)[..., None]
+        cut[ok] = np.clip(new[i] * np.minimum(shade, 1.15), 0, 255)[ok]
+    o = io.BytesIO()
+    Image.fromarray(a.astype(np.uint8)).save(o, "PNG")
     return o.getvalue()
 
 
@@ -2013,6 +2179,8 @@ def install_args(mode, pads=True, themes=True, liveks=False, stems=True,
         args.append("--trackfilter")         # BROWSE track filter (UTILITY rows)
     if fps30:
         args.append("--fps30")               # 30 fps screen (beta: not deck-tested)
+    if bands():
+        args += ["--bands", bands()]         # own 3-band waveform colours
     if look:
         args += ["--look", look]             # new player + PERFORM screens (step 5w)
     if not flac:
@@ -2022,6 +2190,47 @@ def install_args(mode, pads=True, themes=True, liveks=False, stems=True,
     if brake and brake != 1:
         args += ["--brake", f"{brake:g}"]
     return args
+
+
+PACK_KEYS = ("mode", "pads", "themes", "liveks", "stems", "phase", "brake", "flac", "opus", "touchfx", "tfilter", "fps30")
+
+
+def pack_args(sel):
+    """-> (the recording's options, the same without paths, own design or None)"""
+    args = install_args(**sel) + start_args(sel.get("mode"), sel.get("themes", True))
+    plain = [os.path.basename(a) if a.endswith(".json") else a for a in args]
+    return args, plain, (settings().get("look") or {}).get("screen") if args != plain else None
+
+
+def mods_state(b):
+    """the mods file on the stick against what the page has ticked now"""
+    from studio import stickcheck as K
+    sel = {k: b[k] for k in PACK_KEYS if k in b}
+    sel["look"] = look_arg()
+    _, plain, design = pack_args(sel)
+    return K.mods_state(stick_path(), APP_VERSION, plain, design)
+
+
+def ready_check(b):
+    """Ready for tonight?"""
+    from studio import stickcheck as K
+    s = scan(stick_path()) if not b.get("fresh") else _scan(stick_path())
+    return K.check(stick_path(), s["tracks"], s.get("stems_files") or [], mods_state(b) if "mode" in b else None,
+                   bool(look_arg()), bool(b.get("flac")))
+
+
+def cue_sheet(pid):
+    """a playlist with its hot cue times -> a page in Downloads, opened to print"""
+    from studio import stickcheck as K
+    import anlz_cues as AC
+    import pathlib
+    page = K.sheet(stick_path(), int(pid or 0), AC.read_cues)
+    dst = os.path.join(os.path.expanduser("~/Downloads"), "XDJ cue sheet.html")
+    with open(dst, "w", encoding="utf-8") as f:
+        f.write(page)
+    if not os.environ.get("XDJ_NO_REVEAL"):
+        webbrowser.open(pathlib.Path(dst).as_uri())
+    return dst
 
 
 def j_stick_pack(log, prog, sel):
@@ -2045,7 +2254,8 @@ def j_stick_pack(log, prog, sel):
     # install's own step lines (same names as the cable install), weighted by
     # each step's measured size, with no time estimate: a slow PC simply
     # takes longer, and the step name shows it is still moving.
-    args = install_args(**sel)
+    args, plain, design = pack_args(sel)
+    summ = StepSum()
     steps = [(pre, note, n) for pre, note, n in INSTALL_STEPS if pre != "4/5"]
     weight = {pre: max(1, n) for pre, _, n in steps}
     total = sum(weight.values())
@@ -2053,6 +2263,7 @@ def j_stick_pack(log, prog, sel):
 
     def tlog(line):
         log(line)
+        summ.feed(line)
         t = line.strip()
         for pre, note, _ in steps:
             if t.startswith(pre + " ") or t == pre:
@@ -2069,6 +2280,7 @@ def j_stick_pack(log, prog, sel):
                        + ["--out", out])
     if rc or "wrote " not in txt:
         raise RuntimeError("could not make the mods file -- see the log")
+    missing = summ.report(log)
     log(f"ready: {out} -- eject the stick safely; the deck applies it when "
         "the stick goes in. The deck needs the loader in memory first: send "
         "it over the cable (5 seconds, no flash) or build the loader update "
@@ -2081,17 +2293,22 @@ def j_stick_pack(log, prog, sel):
         "ignores this file completely -- do step 1 (or 'Send the loader over "
         "the cable') first. A deck with the reader shows 1.16 or higher.")
     three_band_note(log, sel.get("mode"))
+    try:                                     # so the app can tell later whether it is still up to date
+        from studio import stickcheck as K
+        K.write_note(stick, APP_VERSION, plain, design)
+    except OSError:
+        pass
     # UTILITY > SCREEN LOOK reads XDJMODS/LOOKS.BIN: every built-in look, so
     # the look can be changed on the deck (2.0.2). Not fatal if it fails.
     prog(0.97, "Writing the looks for UTILITY > SCREEN LOOK")
-    rc, txt = run_tool(log, ["tools/looks_file.py", "--stick", stick])
+    rc, txt = run_tool(log, looks_file_args(stick))
     if rc:
         log("Could not write XDJMODS/LOOKS.BIN (the mods still work; UTILITY > "
             "SCREEN LOOK will say NOT ON STICK).")
     else:
         log("XDJMODS/LOOKS.BIN written: hold MENU > UTILITY > SCREEN LOOK to "
             "change the look on the deck (only while no track is playing).")
-    prog(1.0, "Mods file written to your stick")
+    prog(1.0, "Mods file written to your stick" + (f", but without: {missing}" if missing else ""))
 
 
 def j_stick_loader(log, prog, upd, banner="1.16"):
@@ -2127,7 +2344,7 @@ def j_stick_loader(log, prog, upd, banner="1.16"):
                 "the loader update itself boot-tested fine, but the mods file "
                 f"on your stick ({pack}) did not apply in the test -- do NOT "
                 "flash yet. Write the mods file again with this version of the "
-                "app (Mod > USB stick, step 2), then build the loader update "
+                "app (Install > On your USB stick, step 2), then build the loader update "
                 f"again. (kept as {bad})")
         raise RuntimeError("the emulator boot test FAILED -- do NOT flash it "
                            f"(kept as {bad} for inspection)")
@@ -2163,11 +2380,31 @@ def j_stick_arm(log, prog):
     prog(1.0, "Done -- unplug the cable and insert your stick")
 
 
+def j_cable(log, prog, sel):
+    """The quick cable install (2026-12-23): the mods travel on the stick, only
+    the small stick reader goes over the cable. ~35 s on the deck instead of
+    20-30 minutes. The mods file is written first, unless it is up to date."""
+    if deck_ready():
+        raise RuntimeError(deck_ready())
+    st = mods_state(sel)["state"]
+    if st != "same":
+        def sub(f, note=None, eta=None, wait=None):
+            prog(None if f is None else f * 0.85, note, eta=eta)
+        j_stick_pack(log, sub, sel)
+    else:
+        log("The mods file on your stick already matches your choices: not written again.")
+    with edit_settings() as cfg:             # after a restart only the reader is needed again
+        cfg["mods"] = dict({k: v for k, v in sel.items() if k != "look"}, quick=True)
+    prog(0.87, "Sending the stick reader over the cable", eta=40)
+    j_stick_arm(log, lambda f, note=None, eta=None, wait=None: None)
+    prog(1.0, "Now eject your stick and put it in the deck: the mods come up by themselves")
+
+
 STICK_README = """XDJ-700 -- USB-stick mods loader (version shows {banner} in UTILITY)
 
 This update is the OFFICIAL v1.15 firmware plus one small addition: when a
 USB stick goes in, the deck looks for XDJMODS/PACK.BIN on it (made by XDJ
-Mod Studio > Mod > File on your USB stick) and loads those mods. A stick
+Mod Studio > Install > On your USB stick) and loads those mods. A stick
 without that file = a completely stock deck.
 
 Leave the deck plugged in and the stick in until it says the update is
@@ -2194,19 +2431,20 @@ def j_deck_install(log, prog, mode, pads=True,
     if deck_ready():
         raise RuntimeError(deck_ready())
     try:
-        s = settings()
-        s["mods"] = {"mode": mode, "pads": bool(pads), "themes": bool(themes),
-                     "liveks": bool(liveks), "stems": bool(stems),
-                     "phase": bool(phase),
-                     "brake": float(brake or 0), "flac": bool(flac),
-                     "opus": bool(opus), "touchfx": bool(touchfx and pads),
-                     "tfilter": bool(tfilter), "fps30": bool(fps30)}
-        save_settings(s)
+        with edit_settings() as s:
+            s["mods"] = {"mode": mode, "pads": bool(pads), "themes": bool(themes),
+                         "liveks": bool(liveks), "stems": bool(stems),
+                         "phase": bool(phase),
+                         "brake": float(brake or 0), "flac": bool(flac),
+                         "opus": bool(opus), "touchfx": bool(touchfx and pads),
+                         "tfilter": bool(tfilter), "fps30": bool(fps30)}
     except Exception:
         pass
     args = ["tools/deck_session.py"] + install_args(mode, pads, themes, liveks, stems,
                                                     phase, brake, flac, opus, touchfx,
                                                     tfilter, fps30, look_arg())
+    args += start_args(mode, themes)
+    summ = StepSum()
     if not look_arg():
         plan_look = 0
     else:
@@ -2234,6 +2472,8 @@ def j_deck_install(log, prog, mode, pads=True,
         plan["5t"] = 0
     if not fps30:
         plan["5r"] = 0
+    if "--start" not in args:
+        plan["5z"] = 0
     plan["5w"] = plan_look
     if not (pads and (liveks or touchfx)):
         plan["5y"] = 0
@@ -2272,6 +2512,7 @@ def j_deck_install(log, prog, mode, pads=True,
 
     def tlog(line):
         log(line)
+        summ.feed(line)
         t = line.strip()
         if t == "@session":
             now = time.time()
@@ -2316,6 +2557,7 @@ def j_deck_install(log, prog, mode, pads=True,
         return
     if rc or "DONE" not in out:
         raise RuntimeError("deck session stopped -- see log")
+    missing = summ.report(log)
     three_band_note(log, mode)
     log("Installed. The mods are on the deck NOW and stay there while it is "
         "switched on. Where to look: hold MENU > UTILITY and scroll to the "
@@ -2325,10 +2567,10 @@ def j_deck_install(log, prog, mode, pads=True,
         "UTILITY version.")
     stick = settings().get("stick")           # UTILITY > SCREEN LOOK reads the stick
     if stick and os.path.isdir(stick):
-        if run_tool(log, ["tools/looks_file.py", "--stick", stick])[0] == 0:
+        if run_tool(log, looks_file_args(stick))[0] == 0:
             log("XDJMODS/LOOKS.BIN written to your stick: with it in the deck, "
                 "UTILITY > SCREEN LOOK changes the look.")
-    prog(1.0, "Installed -- leave the deck switched on")
+    prog(1.0, "Installed" + (f", except: {missing}" if missing else "") + " -- leave the deck switched on")
 
 
 BANNER_ERR = ("the version number must look like 1.16 (one digit, a dot, two "
@@ -2350,6 +2592,13 @@ def upd_banner(raw):
     return b
 
 
+def upd_start(mode):
+    """the starting settings an update file can carry (no themes or looks in it)"""
+    a = start_args(mode, False)
+    t = ",".join(p for p in a[1].split(",") if not p.startswith("night=")) if a else ""
+    return t
+
+
 def j_upd_build(log, prog, upd, mode, pads, versions, banner, extras=(), logo=None):
     """PERMANENT mode: build a modded update file from the user's OWN
     official XDJ-700 v1.15 .UPD (tools/permanent_build.py), then boot it in
@@ -2367,6 +2616,9 @@ def j_upd_build(log, prog, upd, mode, pads, versions, banner, extras=(), logo=No
         args += ["--extras", ",".join(extras)]
     if logo:
         args += ["--boot-logo", logo]
+    start = upd_start(mode) if (extras or pads or versions) else ""
+    if start:
+        args += ["--start", start]
     prog(0.0, "Building the update file", eta=90)
     rc, txt = run_tool(log, args)
     if rc or "RESULT: built" not in txt:
@@ -2381,7 +2633,10 @@ def j_upd_build(log, prog, upd, mode, pads, versions, banner, extras=(), logo=No
         raise RuntimeError("build refused -- see log (nothing was written)")
     prog(0.35, "Boot-testing it in the emulator (about 4 minutes)", eta=260)
     os.environ.setdefault("XDJ_SHOTS", os.path.join(out_dir, "boot-test"))
+    if start:
+        os.environ["START"] = start
     rc, txt = run_tool(log, ["tools/permanent_build.py", "--emu", out])
+    os.environ.pop("START", None)
     if rc or "RESULT: PASS" not in txt:
         bad = out + ".FAILED-BOOT-TEST"
         os.replace(out, bad)
@@ -2579,6 +2834,96 @@ def emu_cmd(b):
     return {"ok": True}
 
 
+# ------------------------------------------------- profiles + report file ---
+PROFILES = os.path.join(APP_SUPPORT, "profiles")
+
+
+def _clean_profile(d):
+    from studio import community as CM, profiles as PF
+    import start_settings as SS
+    return PF.clean(d, LOOKS, CM.clean_screen, SS.clean)
+
+
+def profile_now(name):
+    s = settings()
+    lk = s.get("look") or {}
+    return _clean_profile({"xdjprofile": 1, "name": name, "mods": s.get("pick") or {},
+                           "look": lk, "start": s.get("start") or {}})[0]
+
+
+def profile_save(name):
+    from studio import profiles as PF
+    p = profile_now(name)
+    pid = PF.free_id(PROFILES, p["name"])
+    PF.write(PF.path_of(PROFILES, pid), p)
+    return pid
+
+
+def keep_own_look(why):
+    """before another design takes the place of the user's own one"""
+    lk = settings().get("look") or {}
+    if lk.get("screen"):
+        profile_save(f"My look before {why}"[:40])
+
+
+def profile_post(p, b):
+    from studio import profiles as PF
+    if p == "/api/profile/save":
+        return {"id": profile_save(b.get("name") or "My setup")}
+    if p == "/api/profile/import":
+        prof, left = _clean_profile(PF.read(os.path.expanduser(str(b.get("path") or ""))))
+        pid = PF.free_id(PROFILES, prof["name"])
+        PF.write(PF.path_of(PROFILES, pid), prof)
+        return {"id": pid, "name": prof["name"], "left": left}
+    f = PF.path_of(PROFILES, b.get("id"))
+    if not os.path.isfile(f):
+        raise PF.ProfileError("no such profile")
+    if p == "/api/profile/delete":
+        os.remove(f)
+        return {"ok": True}
+    prof, left = _clean_profile(PF.read(f))
+    if p == "/api/profile/export":
+        dst = os.path.join(os.path.expanduser("~/Downloads"), PF.slug(prof["name"]) + PF.EXT)
+        PF.write(dst, prof)
+        reveal(dst)
+        return {"path": dst}
+    if p == "/api/profile/use":
+        with edit_settings() as s:
+            old = s.get("look") or {}
+            if prof["look"].get("screen") and old.get("screen") and prof["look"]["screen"] != old["screen"]:
+                keep_own_look(prof["name"])
+            s["pick"], s["start"] = prof["mods"], prof["start"]
+            s["look"] = {**old, **prof["look"]}
+        return {"pick": s["pick"], "start": s["start"], "look": s["look"], "left": left}
+    raise PF.ProfileError("not found")
+
+
+def report_text():
+    """everything needed to look into a problem; no names, folders, serials"""
+    import platform
+    from studio import profiles as PF
+    s = settings()
+    L = [f"XDJ Mod Studio {APP_VERSION} report", time.strftime("%Y-%m-%d %H:%M"),
+         f"computer: {platform.system()} {platform.release()} {platform.machine()}, app: {'packaged' if FROZEN else 'source'}",
+         f"firmware set up: {_fw_ready()}, stick chosen: {bool(stick_path())}, stick there: {os.path.isdir(stick_path())}",
+         f"deck on USB: {deck_present()} {deck_err()}", f"last deck check: {json.dumps(DECKINFO[0]) if DECKINFO[0] else 'not done'}",
+         f"mods: {json.dumps(s.get('pick') or {})}", f"last cable install: {json.dumps(s.get('mods') or {})}",
+         f"look: {(s.get('look') or {}).get('view') or 'classic'}{' day' if (s.get('look') or {}).get('day') else ''}",
+         f"starting settings: {json.dumps(s.get('start') or {})}"]
+    f = os.path.join(stick_path(), "XDJMODS") if stick_path() else ""
+    for n in ("PACK.BIN", "LOOKS.BIN"):
+        q = os.path.join(f, n)
+        if f and os.path.isfile(q):
+            L.append(f"{n}: {os.path.getsize(q)} bytes, {time.strftime('%Y-%m-%d %H:%M', time.localtime(os.path.getmtime(q)))}")
+    with LOCK:
+        jobs = [dict(j, log=list(j["log"])) for j in sorted(JOBS.values(), key=lambda j: -j["id"])[:8]]
+    for j in jobs:
+        L += ["", f"=== {j['title']} -- {j['state']} -- {j.get('note') or ''}"] + [str(x) for x in j["log"][-400:]]
+    if not jobs:
+        L += ["", "(nothing has run since the app was started)"]
+    return PF.scrub("\n".join(L), [stick_path()]) + "\n"
+
+
 # ------------------------------------------------------------ boot logo ---
 def logo_ok(path):
     try:
@@ -2644,13 +2989,15 @@ def native_pick(kind, prompt):
     """{"path": str} chosen, {"path": None} cancelled, {"unsupported": True}
     when this computer has no dialog we can open (the page then falls back
     to typing the path)."""
-    folder = kind not in ("file", "image")
+    folder = kind not in ("file", "image", "profile")
     env = dict(os.environ, XDJ_PICK_PROMPT=prompt[:200])
     try:
         if WINDOWS:
             import base64              # -EncodedCommand: no quoting of a multi-line script
             enc = base64.b64encode((_PS_FOLDER if folder else
-                                    _PS_IMAGE if kind == "image" else _PS_FILE)
+                                    _PS_IMAGE if kind == "image" else _PS_FILE.replace(
+                                        "Update file (*.UPD)|*.UPD;*.upd", "Mod Studio profile|*.xdjprofile")
+                                    if kind == "profile" else _PS_FILE)
                                    .encode("utf-16-le")).decode("ascii")
             cmd = ["powershell", "-NoProfile", "-STA", "-ExecutionPolicy", "Bypass",
                    "-EncodedCommand", enc]
@@ -2704,7 +3051,29 @@ class H(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
+    def _foreign(self):
+        """Only this app's own page may use the server. Without this any web
+        site open in a browser could start a deck install or write to the
+        stick (2026-12-21). -> True when the request was refused."""
+        mine = ("127.0.0.1", "localhost")
+        try:
+            host = urllib.parse.urlsplit("//" + (self.headers.get("Host") or "")).hostname
+            org = self.headers.get("Origin")
+            o = urllib.parse.urlsplit(org) if org else None
+            ok = host in mine and (o is None or (o.hostname in mine and o.port == self.server.server_address[1]))
+        except ValueError:
+            ok = False
+        if ok and self.headers.get("Sec-Fetch-Site") in ("cross-site", "same-site") and self.path.startswith("/api/"):
+            ok = False
+        if ok:
+            return False
+        self.close_connection = True               # the body was not read
+        self.send({"error": "refused: not Mod Studio's own page"}, code=403)
+        return True
+
     def do_GET(self):
+        if self._foreign():
+            return
         u = urllib.parse.urlparse(self.path)
         q = dict(urllib.parse.parse_qsl(u.query))
         try:
@@ -2726,6 +3095,7 @@ class H(BaseHTTPRequestHandler):
                                   "demucs": demucs_ok(),
                                   "ffmpeg": bool(shutil.which("ffmpeg") and shutil.which("ffprobe")),
                                   "mods": s.get("mods", {}),
+                                  "pick": s.get("pick") or {}, "start": s.get("start") or {},
                                   "themes": themes,
                                   "themes_ok": bool(themes), "themes_err": _THEME_ERR[0],
                                   "firmware": _firmware_labels(),
@@ -2736,8 +3106,17 @@ class H(BaseHTTPRequestHandler):
                                   "upd": s.get("upd", ""),
                                   "look": s.get("look") or {"view": "classic"},
                                   "looks": {k: list(v) for k, v in LOOKS.items()},
-                                  "look_order": list(LOOKS),
+                                  "look_order": list(LOOKS), "look_bands": look_bands(),
                                   "community": community_on()})
+            if u.path == "/api/profiles":
+                from studio import profiles as PF
+                return self.send(PF.listing(PROFILES))
+            if u.path == "/api/playlists":
+                from studio import stickcheck as K
+                try:
+                    return self.send(K.playlists(stick_path()))
+                except Exception:
+                    return self.send({"error": "no rekordbox library on this stick"}, code=400)
             if u.path == "/api/tracks":
                 return self.send(scan(stick_path()))
             if u.path == "/api/cues":
@@ -2784,10 +3163,16 @@ class H(BaseHTTPRequestHandler):
                     with RENDER:
                         b = page_png(v, "menus")
                         return self.send(day_png(b) if day else b, "image/png")
-                f = os.path.join(LOOKPICS, f"{v}_{k}.png")
-                if v not in LOOKS or not os.path.exists(f):
+                own = BANDS_RE.fullmatch(q.get("bands") or "") and v != "classic"
+                try:
+                    if v not in LOOKS:
+                        raise OSError
+                    b, day = look_pic(v, k, day, not own)
+                except OSError:
                     return self.send({"error": "no picture"}, code=404)
-                b = open(f, "rb").read()
+                if own:
+                    with RENDER:
+                        b = bands_png(b, v, k == "perform", q["bands"])
                 if day:
                     with RENDER:
                         b = day_png(b)
@@ -3043,19 +3428,27 @@ class H(BaseHTTPRequestHandler):
                 return self.send({"error": "no such share"}, code=404)
             sh = it["share"]
             out = {"ok": True}
+            if sh["kind"] == "setup":                # ticks + starting settings, never the look
+                from studio import profiles as PF
+                prof, left = _clean_profile({"xdjprofile": 1, "name": sh["title"], **sh["setup"]})
+                profile_save(f"My setup before {sh['title']}"[:40])
+                with edit_settings() as s:
+                    s["pick"] = {**(s.get("pick") or {}), **prof["mods"]}
+                    s["start"] = prof["start"]
+                    return self.send({"ok": True, "pick": s["pick"], "start": s["start"], "left": left})
             if sh["kind"] == "screen":
-                s = settings()
-                s["look"] = {**(s.get("look") or {}), "view": "custom", "screen": sh["screen"],
-                             "day": bool(sh.get("day"))}
-                save_settings(s)
+                with edit_settings() as s:
+                    if (s.get("look") or {}).get("screen") != sh["screen"]:
+                        keep_own_look(sh["title"])
+                    s["look"] = {**(s.get("look") or {}), "view": "custom", "screen": sh["screen"],
+                                 "day": bool(sh.get("day"))}
                 out["screen"], out["day"] = sh["screen"], bool(sh.get("day"))
                 return self.send(out)
             theme = sh["theme"] if sh["kind"] == "theme" else sh["view"]["theme"]
             if sh["kind"] == "view":
-                s = settings()
-                s["look"] = {"view": sh["view"]["base"], "waveform": sh["view"]["waveform"],
-                             "day": bool(sh.get("day"))}
-                save_settings(s)
+                with edit_settings() as s:
+                    s["look"] = {**(s.get("look") or {}), "view": sh["view"]["base"], "waveform": sh["view"]["waveform"],
+                                 "day": bool(sh.get("day"))}
                 out["day"] = bool(sh.get("day"))
             if theme and theme.get("wave"):
                 out["wave"] = theme["wave"]
@@ -3092,6 +3485,8 @@ class H(BaseHTTPRequestHandler):
         return self.send({"error": "not found"}, code=404)
 
     def do_POST(self):
+        if self._foreign():
+            return
         if self.path == "/api/pick":               # blocks while the dialog is open
             n = int(self.headers.get("Content-Length") or 0)
             try:
@@ -3118,24 +3513,63 @@ class H(BaseHTTPRequestHandler):
         p = self.path
         stick = stick_path()
         try:
+            if p == "/api/stick/state":
+                return self.send(mods_state(b))
+            if p == "/api/ready":
+                return self.send(ready_check(b))
+            if p == "/api/cuesheet":
+                try:
+                    return self.send({"path": cue_sheet(b.get("id"))})
+                except (ValueError, OSError) as e:
+                    return self.send({"error": str(e)}, code=400)
+            if p == "/api/bands":                    # own 3-band waveform colours; "" = the look's own
+                v = str(b.get("bands") or "").lower()
+                if v and not BANDS_RE.fullmatch(v):
+                    return self.send({"error": "three colours, please"}, code=400)
+                with edit_settings() as s:
+                    s["look"] = {"view": "classic", **(s.get("look") or {}), "bands": v}
+                return self.send({"ok": True})
             if p == "/api/look":
                 v = b.get("view")
                 if v not in LOOKS and v != "custom":
                     return self.send({"error": "unknown screen style"}, code=400)
-                s = settings()
-                s["look"] = {**(s.get("look") or {}), "view": v}
-                if "day" in b:                      # day mode: the light version of the look
-                    s["look"]["day"] = bool(b["day"])
+                scr = None                          # check first: an error must not save half of it
                 if "screen" in b:
                     from studio import community as CM
                     try:
-                        s["look"]["screen"] = CM.clean_screen(b["screen"])
+                        scr = CM.clean_screen(b["screen"])
                     except CM.ShareError as e:
                         return self.send({"error": str(e)}, code=400)
-                save_settings(s)
+                with edit_settings() as s:
+                    s["look"] = {**(s.get("look") or {}), "view": v}
+                    if "day" in b:                  # day mode: the light version of the look
+                        s["look"]["day"] = bool(b["day"])
+                    if scr is not None:
+                        s["look"]["screen"] = scr
                 return self.send({"ok": True})
             if p.startswith("/api/community/"):
                 return self._community_post(p, b)
+            if p == "/api/setup":                    # the Mods page: ticks + starting settings
+                from studio import profiles as PF
+                import start_settings as SS
+                try:
+                    new = {k: f(b[k]) for k, f in (("pick", PF.clean_mods), ("start", SS.clean)) if k in b}
+                except ValueError as e:
+                    return self.send({"error": str(e)}, code=400)
+                with edit_settings() as s:
+                    s.update(new)
+                return self.send({"ok": True})
+            if p.startswith("/api/profile/"):
+                try:
+                    return self.send(profile_post(p, b))
+                except (ValueError, OSError) as e:
+                    return self.send({"error": str(e)}, code=400)
+            if p == "/api/report":
+                dst = os.path.join(os.path.expanduser("~/Downloads"), "XDJ Mod Studio report.txt")
+                with open(dst, "w", encoding="utf-8") as f:
+                    f.write(report_text())
+                reveal(dst)
+                return self.send({"path": dst})
             if p == "/api/emu/input":
                 return self.send({"ok": emu().input(b.get("events", []))})
             if p == "/api/emu/cmd":
@@ -3152,18 +3586,16 @@ class H(BaseHTTPRequestHandler):
                                              os.path.expanduser(b["path"].strip()))})
             if p == "/api/stick":
                 path = os.path.expanduser(b["path"].strip())
-                s = settings()
-                s["stick"] = path
-                save_settings(s)
+                with edit_settings() as s:
+                    s["stick"] = path
                 _SCAN.clear()
                 return self.send({"ok": os.path.isdir(path)})
             if p == "/api/project":
                 path = os.path.expanduser(b["path"].strip())
                 ok = os.path.isdir(os.path.join(path, "tools"))
                 if ok:
-                    s = settings()
-                    s["project"] = path
-                    save_settings(s)
+                    with edit_settings() as s:
+                        s["project"] = path
                 return self.send({"ok": ok, "restart": ok and path != ROOT})
             if p == "/api/3band":
                 return self.send({"job": job("3-band waveforms", j_3band, stick,
@@ -3229,9 +3661,8 @@ class H(BaseHTTPRequestHandler):
                 if not os.path.isfile(upd):
                     return self.send({"error": "pick your official XDJ700.UPD (v1.15) file"},
                                      code=400)
-                s_ = settings()
-                s_["upd"] = upd
-                save_settings(s_)
+                with edit_settings() as s_:
+                    s_["upd"] = upd
                 banner = upd_banner(b.get("banner"))
                 if not banner:
                     return self.send({"error": BANNER_ERR}, code=400)
@@ -3249,13 +3680,16 @@ class H(BaseHTTPRequestHandler):
                                              bool(b.get("versions", True)), banner,
                                              extras, logo)})
             if p == "/api/stick/pack":
-                sel = {k: b[k] for k in ("mode", "pads", "themes", "liveks", "stems",
-                                         "phase", "brake", "flac", "opus", "touchfx",
-                                         "tfilter", "fps30")
-                       if k in b}
+                sel = {k: b[k] for k in PACK_KEYS if k in b}
                 sel["look"] = look_arg()
                 return self.send({"job": job("Write mods file to the USB stick",
                                              j_stick_pack, sel)})
+            if p == "/api/deck/quick":
+                sel = {k: b[k] for k in PACK_KEYS if k in b}
+                if not stick_path() or not os.path.isdir(stick_path()):
+                    return self.send({"error": "choose your USB stick in Settings first"}, code=400)
+                sel["look"] = look_arg()
+                return self.send({"job": job("Install over the cable", j_cable, sel)})
             if p == "/api/stick/loader":
                 upd = os.path.expanduser((b.get("path") or "").strip())
                 if not os.path.isfile(upd):

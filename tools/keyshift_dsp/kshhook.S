@@ -42,3 +42,10 @@ _ksh_dbg:    .long 0,0,0,0,0,0,0,0	/* diagnostic snapshots, see ksh.c  */
         .align 3
 _ks_dsp:     .incbin "ks.bin"
 _ks_dsp_end:
+#ifdef TOP
+/* the big engine (tools/fx_big): its code for the chip's top memory */
+        .global _ks_top, _ks_top_end
+        .align 3
+_ks_top:     .incbin "top.bin"
+_ks_top_end:
+#endif

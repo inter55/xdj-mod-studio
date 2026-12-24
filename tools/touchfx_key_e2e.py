@@ -109,6 +109,19 @@ def scenario(snap, kind, secs):
         info["panel"] = v("tfx_mode") == 1
         hold = (TF.PAD[0] + 20, TF.PAD[3] - 30)
         info["finger"] = press(hold)
+    if kind in ("echo", "ctlecho"):                # ECHO, column 1/2 beat, then let go
+        tap(TF.TAB)
+        info["panel"] = v("tfx_mode") == 1
+        tap((TF.RX + TF.GB_DX + TF.GB_W // 2, TF.GB_Y0 + TF.GB_DY + TF.GB_H // 2))
+        info["eff"] = v("tfx_eff")
+        # same touches in both runs, so the music is at the same place; the
+        # control run's first extra tap switches FX ON off
+        blank = (TF.PAD[2] + 12, TF.PAD[1] + 100)
+        tap((TF.RX + TF.BTN_W // 2, TF.BTN_Y + TF.BTN_H // 2) if kind == "ctlecho" else blank)
+        hold = (TF.PAD[0] + 5 * (TF.PAD[2] - TF.PAD[0]) // 12, 180)
+        info["finger"] = press(hold)
+        info["d"] = ((mem.r32(TF.KEYWORD) >> 14) & 0xFFF) * 16
+        info["bpm"] = mem.r16(0x09D24692) / 100
     # settle, then record from the same emulated moment in every run
     run(40_000_000, panl.build_frame(touch=hold) if hold else None)
     n0 = len(d.asp1.out)
@@ -120,6 +133,10 @@ def scenario(snap, kind, secs):
         run(k, panl.build_frame(touch=hold) if hold else None)
         bd.add(d.bus.read(BD8, 4))
         steps -= k
+        if kind in ("echo", "ctlecho") and hold and steps < secs * P.SH_STEPS_PER_S * 0.4:
+            lift()                                 # the last 40 %: only the tail
+            hold = None
+            info["cut"] = (len(d.asp1.out) - n0) // 2
     a = np.array(d.asp1.out[n0:], dtype=np.uint32).view(np.int32)
     a = (a[: len(a) // 2 * 2].reshape(-1, 2) >> 16).astype(float)
     info.update(
@@ -134,9 +151,9 @@ def scenario(snap, kind, secs):
 
 
 def main():
-    snap = sys.argv[1] if len(sys.argv) > 1 else "cache/emu_fxkey_playing.pkl"
+    snap = sys.argv[1] if len(sys.argv) > 1 else "cache/emu_fxbig_playing.pkl"
     secs = float(os.environ.get("SECS", "2.5"))
-    r = {k: scenario(snap, k, secs) for k in ("ctl", "key", "keyfx")}
+    r = {k: scenario(snap, k, secs) for k in (os.environ.get("KINDS") or "ctl,key,keyfx,ctlecho,echo").split(",")}
     ok = True
 
     def chk(label, good):
@@ -144,7 +161,27 @@ def main():
         print(("  ok   " if good else "CHECK FAIL: ") + label, flush=True)
         ok &= bool(good)
 
-    c, k, kf = r["ctl"], r["key"], r["keyfx"]
+    c = r.get("ctl") or r["ctlecho"]
+    if "echo" in r:
+        c = r["ctlecho"]
+        e = r["echo"]
+        n = min(e["cut"], len(c["audio"]))
+        f, g = e["audio"][:n].mean(1), c["audio"][:n].mean(1)
+        want = 44100 * 30 / e["bpm"]
+        x = [float((f[q:] * g[:n - q]).sum() / np.sqrt((f[q:] ** 2).sum() * (g[:n - q] ** 2).sum()))
+             for q in range(int(want) - 40, int(want) + 41)]
+        at = int(want) - 40 + int(np.argmax(x))
+        chk(f"ECHO by finger: 1/2 beat at {e['bpm']} BPM = {want:.0f} frames, word {e['d']}, heard at {at} "
+            f"(corr {max(x):.2f})", e["eff"] == 3 and abs(e["d"] - want) <= 16 and abs(at - want) <= 24 and max(x) > 0.2)
+        m2 = min(len(e["audio"]), len(c["audio"]))
+        q = slice(n + 6000, min(n + 14000, m2))
+        t = np.sqrt(np.mean((e["audio"][q] - c["audio"][q]) ** 2)) / np.sqrt(np.mean(c["audio"][q] ** 2))
+        chk(f"echo rings on after the finger lifts ({t:.2f} of the music)", 0.05 < t < 1.3)
+        chk("echo: position, no error", e["err"] is None and abs(e["pos"] - c["pos"]) <= 3)
+    if "key" not in r or "keyfx" not in r:
+        print("RESULT:", "PASS" if ok else "FAIL")
+        return 0 if ok else 1
+    k, kf, c = r["key"], r["keyfx"], r["ctl"]
     chk("combined engine live in the DSP", c["engine"])
     chk("MASTER TEMPO on, PERFORM open", all(x["mt"] and x["perform"] for x in r.values()))
     chk(f"KEY SHIFT tab stepped the key to +2 ({k.get('rtkey')})",

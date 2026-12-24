@@ -82,7 +82,7 @@ def main():
                     sys.exit(f"FAIL: pool {p:#x} not restored - REBOOT the deck")
             print("RESULT: reverted")
             return 0
-        tick = "ut_tick" in s          # LINKED DECKS only in UT_LINK=1 builds
+        tick = "ut_tick" in s          # the settings at start-up, only in UT_LINK=1 builds
         if all(p == tab_ours for p in pools) and count == U.STOCK_N + U.NOURS and (not tick or rd32(h, U.TICK) != U.TICK_STOCK):
             print("RESULT: PASS (already armed)")
             return 0
@@ -121,7 +121,7 @@ def main():
         if rd32(h, U.COUNT) != U.STOCK_N + U.NOURS:
             lw(h, U.COUNT, U.STOCK_N)
             sys.exit("FAIL: count verify - restored; REBOOT before playing")
-        if tick:                              # LINKED DECKS
+        if tick:                              # the settings at start-up
             if rd32(h, U.TICK) != U.TICK_STOCK:
                 sys.exit("FAIL: screen-loop pool not stock - REBOOT before playing")
             lw(h, U.TICK, s["ut_tick"])

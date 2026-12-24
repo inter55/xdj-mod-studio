@@ -212,7 +212,28 @@ def main():
                     help="also 5w: a new look for the player + PERFORM screens: "
                          "3000 1500x club retro minimal studio, or a design "
                          ".json (tools/viewengine_apply.py; beta)")
+    ap.add_argument("--start", default="",
+                    help="also 5z: the UTILITY choices the deck begins with, "
+                         "e.g. theme=crimson-red,brake=4x (tools/start_settings.py)")
+    ap.add_argument("--bands", default="",
+                    help="own 3-band waveform colours, low-mid-high, e.g. "
+                         "ff2020-ffa000-40c0ff (the deck's own screen and a "
+                         "built-in --look)")
     a = ap.parse_args()
+    if a.bands:                               # before anything imports rgb_overview
+        import re
+        if not re.fullmatch(r"[0-9a-f]{6}(-[0-9a-f]{6}){2}", a.bands):
+            sys.exit("STOP: --bands wants three colours like ff2020-ffa000-40c0ff - nothing installed.")
+        os.environ["XDJ_BANDS"] = a.bands
+        if a.look and not a.look.endswith(".json") and a.look != "classic" and "@" not in a.look:
+            n, _, d = a.look.partition("+")
+            a.look = f"{n}@{a.bands}" + ("+" + d if d else "")
+    if a.start:                               # a typo stops here, not after 20 minutes
+        import start_settings as SS
+        try:
+            a.start = SS.text(SS.parse(a.start))
+        except ValueError as e:
+            sys.exit(f"STOP: {e} - nothing installed.")
     # 1.4: --keyshift with --touchfx = the combined engine (tools/fx_dsp/fx.c
     # FX_KEY): one audio-chip patch carries both, TOUCH FX writes the word
     # and the KEY SHIFT tab only steps the key (pads --fx-word).
@@ -585,6 +606,16 @@ def main():
             print("    FLAC NOT installed -- everything else IS installed "
                   "and working. (FLAC needs the stick out of the deck.)",
                   flush=True)
+    # last: the deck applies these like a hand-made choice (a theme recolours
+    # the artwork), which no installer after it could still check against
+    if not a.start:
+        print("5z  starting settings skipped (UTILITY defaults)")
+    else:
+        print(f"5z  starting settings ({a.start})")
+        r = until_pass(["tools/start_settings.py", a.start, "--mode", a.mode], "settings")
+        if r is not True:
+            print("    WARNING: starting settings NOT set -- everything else is "
+                  "installed; pick them in UTILITY.", flush=True)
     print(f"DONE in {(time.time() - t0) / 60:.0f} min: insert the stick and "
           f"load a track. Waveform = {a.mode}; PERFORM has BEAT JUMP / "
           f"HOT CUE{' / KEY SHIFT' if a.keyshift else ''}"

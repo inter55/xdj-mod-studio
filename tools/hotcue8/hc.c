@@ -940,49 +940,49 @@ static int mk_col(u32 n, u32 len)     /* marker column of cue n, or -1 */
     return t < len ? (int)(t * 500u / len) : -1;
 }
 
-static void __attribute__((noinline, optimize("Os"))) mk_draw(u16 *lay, int st, int c, u32 n, u16 col, int erase)
-{
-    for (int y = 0; y < 9; y++) {
-        u16 *row = lay + y * st;
-        if (y >= 4) {                 /* triangle rows 4..8 */
-            int r = y - 4;
-            for (int x = 0; x < 9; x++) {
-                int on = x >= r && x <= 8 - r;
-                if (erase) row[c + 4 + x] = MK_KEY;
-                else if (on) row[c + 4 + x] = col;
-            }
-        }
-        for (int x = 0; x < 8; x++) {
-            int on = (MK_PAT[n - 1][y] >> (7 - x)) & 1;
-            if (erase) row[c + 15 + x] = MK_KEY;
-            else if (on) row[c + 15 + x] = col;
-        }
-    }
-}
-
+/* Cues close together (2026-12-23, deck photo: letters on top of each other,
+ * the deck's own beside them): like the deck, first the triangles of such a
+ * group, then its letters in a row behind the last one. The deck's letters are
+ * NOT at c + 15 then, so everything in a cue colour is wiped, wherever it is. */
 void __attribute__((noinline, optimize("Os"))) hc_markers(u16 *lay, int st)      /* also called by the looks' engine */
 {
     if (R8(MSOFF)) return;
-    u32 len = R32(UNCACHED(TRACKLEN)), page = R8(HCPAGE);
-    if (!len || len > 0x00FFFFFFu || page >= HCPAGES) return;
-    u16 green = R16(UNCACHED(MK_TRI));
+    u32 len = R32(UNCACHED(TRACKLEN)), cm = R8(MSHCCOL);
+    if (!len || len > 0x00FFFFFFu || R8(HCPAGE) >= HCPAGES) return;
+    u16 col[8], green = R16(UNCACHED(MK_TRI));
+    int c[8], n, x, y, lc = 0;
+    u8 pend[8], np = 0;
     if (green == MK_KEY) green = 0x0700;
-    u32 cm = R8(MSHCCOL);
-    if (cm > 2) cm = 0;
-    /* the deck's three slot markers: on page 1 they are A-C and stay as the
-     * deck drew them unless A-C get colours of their own; on pages 2/3 they
-     * sit at our D-F / G-H labelled A-C and always go */
-    int keep = !page && cm != 0;
-    if (!keep)
-        for (u32 n = 3 * page + 1; n <= 3 * page + 3 && n <= 8; n++) {
-            int c = mk_col(n, len);
-            if (c >= 0) mk_draw(lay, st, c, n, 0, 1);
+    for (n = 0; n < 8; n++) {
+        c[n] = mk_col((u32)n + 1u, len);
+        col[n] = cm == 2 || (cm == 1 && n < 3) ? green : MK_COL[n];
+    }
+    /* Rows 46..59 = the marks under the bar: the deck draws every hot cue there
+     * once more (memory cues are only above it, red, no letter) -- "the hot cues
+     * show twice" (2026-12-23). Gone, unless ALL STOCK is set. */
+    for (y = 0; y < (cm == 2 ? 9 : 60); y == 8 ? y = 46 : y++)
+        for (x = 0; x < 528; x++) {
+            u16 *q = lay + y * st + x, v = *q;
+            if (v == MK_KEY) continue;
+            for (n = 0; n < 8 && v != MK_COL[n]; n++) ;
+            if (n < 8 || v == green) *q = MK_KEY;
         }
-    for (u32 n = 1; n <= 8; n++) {
-        if (keep && n <= 3) continue;
-        int c = mk_col(n, len);
-        if (c >= 0)
-            mk_draw(lay, st, c, n, cm == 2 || (cm == 1 && n <= 3) ? green : MK_COL[n - 1], 0);
+    for (;;) {
+        int b = -1;
+        for (n = 0; n < 8; n++) if (c[n] >= 0 && (b < 0 || c[n] < c[b])) b = n;
+        if (np && (b < 0 || c[b] + 4 > lc + 15 + 8 * np)) {     /* the group's letters */
+            x = lc + 15;
+            if (x > 528 - 8 * np) x = 528 - 8 * np;
+            for (n = 0; n < np; n++, x += 8)
+                for (y = 0; y < 72; y++)
+                    if (MK_PAT[pend[n]][y >> 3] >> (7 - (y & 7)) & 1) lay[(y >> 3) * st + x + (y & 7)] = col[pend[n]];
+            np = 0;
+        }
+        if (b < 0) break;
+        lc = c[b]; c[b] = -1;
+        for (y = 0; y < 5; y++)
+            for (x = y; x < 9 - y; x++) lay[(y + 4) * st + lc + 4 + x] = col[b];
+        pend[np++] = (u8)b;
     }
     hc_mkdraws++;
 }

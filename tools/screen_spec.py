@@ -278,6 +278,17 @@ def _weight(f, w):
         pass
 
 
+def patch(img, draw):
+    """run draw() (something of the BPM / the beat rulers in the still picture)
+    -> the record that lets the deck paint it over: UTILITY > VINYL MIXING MODE"""
+    from PIL import ImageChops
+    was = img.copy()
+    draw()
+    # a box in the background's own colour draws nothing: one pixel of what is there
+    box = ImageChops.difference(was, img).getbbox() or (0, 0, 1, 1)
+    return {"kind": "patch", "box": box, "c": was.getpixel(box[:2])}
+
+
 class Painter:
     def __init__(self, spec, img):
         self.s = spec
@@ -325,6 +336,12 @@ class Painter:
             x += d.textlength(c, font=f) + track
 
     def label(self, xy, s, fill=None, anchor="la"):
+        if s == "bpm" and self.rec is not None:
+            self.rec.append(patch(self.img, lambda: self._label(xy, s, fill, anchor)))
+        else:
+            self._label(xy, s, fill, anchor)
+
+    def _label(self, xy, s, fill, anchor):
         caps = self.s["caps"]
         self.T(xy, s.upper() if caps else s.capitalize(), self.F(9 if caps else 10, 600),
                fill=fill or self.c["dim"], anchor=anchor, track=1.2 if caps else 0.3)
@@ -383,7 +400,10 @@ class Painter:
             q.c = self.c
             q._draw_btn((0, 0, r[2] - r[0], r[3] - r[1]), which, True, col)
             self.rec.append({"kind": "button", "which": which, "box": r, "lit": sub})
-            self._draw_btn(r, which, False, col)
+            if which in ("sync", "master"):
+                self.rec.append(patch(self.img, lambda: self._draw_btn(r, which, False, col)))
+            else:
+                self._draw_btn(r, which, False, col)
             return
         self._draw_btn(r, which, preview_lit, col)
 
@@ -973,14 +993,22 @@ def _readout(p, r, it, label, main, small, col, chip=None, src=None, warn=False,
     x0, y0, x1, y1 = r
     h = y1 - y0
     if it["tile"]:
-        p.box(r, c["panel"])
+        if src == "bpm" and p.rec is not None:
+            p.rec.append(patch(p.img, lambda: p.box(r, c["panel"])))
+        else:
+            p.box(r, c["panel"])
         x0, x1 = x0 + 12, x1 - 10
     top = h >= 54 and it.get("label", True)
     if top:
         p.label((x0, y0 + 9), label, fill=col if it["accent"] else None)
         if chip and x1 - x0 > max(38, 9 * max(len(chip), 3)) + 46:
-            p.pill((x1 - 8 - max(38, 9 * max(len(chip), 3)), y0 + 6, x1, y0 + 24), chip,
-                   on=chip in ("master", "mt"), col=None, src=chipsrc)
+            def pill():
+                p.pill((x1 - 8 - max(38, 9 * max(len(chip), 3)), y0 + 6, x1, y0 + 24), chip,
+                       on=chip in ("master", "mt"), col=None, src=chipsrc)
+            if src == "bpm" and p.rec is not None:
+                p.rec.append(patch(p.img, pill))
+            else:
+                pill()
     base = y1 - max(8, int(h * 0.14))
     room = h - (30 if top else 10)
     sm, ss = SAMPLE[src]

@@ -10,7 +10,7 @@ from PIL import ImageDraw                 # noqa: E402
 import listview                           # noqa: E402
 VAL = {"title": "Midnight Drive", "artist": "The Examples", "len": "05:22", "bpm": "128", "bpm2": ".0", "key": "F#m",
        "player": "1", "trackno": "01", "loop": "", "time": "03:50", "time2": "03:50", "ms3": ".212", "tempo": "+0.00",
-       "lit%": "%", "range": "±10", "mt": "MT", "peer": "2", "peerbpm": "128.0", "cuebars": "04.1", "cl0": "A", "cl1": "B",
+       "lit%": "%", "range": "±10", "mt": "MT", "peer": "2", "peerbpm": "128.0", "cuebars": "04.1", "cuetime": "0:07", "cl0": "A", "cl1": "B",
        "cl2": "C", "ct0": "00:30", "ct1": "01:32", "ct2": "02:40", "cpage": "A-C", "clock": "20:50"}
 ROWS = (("ARTIST", "Adventure"), ("ALBUM", "After Hours"), ("TRACK", "City Lights"), ("KEY", "Midnight Drive"),
         ("PLAYLIST", "Northbound"), ("HISTORY", "Slow Motion"), ("SEARCH", "Warehouse"))

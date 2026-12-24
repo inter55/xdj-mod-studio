@@ -24,7 +24,7 @@ LIB = os.path.expanduser("~/Downloads/Rekordbox stuff")
 ANLZ = "PIONEER/USBANLZ/P000/0002D83A"
 TRACK = ("Contents/Aaron Carl/The Greatest House Acappellas/"
          "aaron_carl_-_house_music-sq.mp3")
-TIMES = [5000 + 8000 * i for i in range(8)]          # A..H in ms
+TIMES = [int(x) for x in os.environ.get("HC_TIMES", ",".join(str(5000 + 8000 * i) for i in range(8))).split(",")]   # A..H in ms
 ROT = 0x0B6C7B48
 # 2026-10-21: the old lineage (cache/emu_realusb.pkl + XDJ_HLE_DSP=1)
 # loads the track but the fake DSP errors the load partway -- the cues
@@ -75,6 +75,11 @@ def rewrite(path, kind):
             ents = b"".join(pcpt(i + 1, t) for i, t in enumerate(times))
             sec = (b"PCOB" + struct.pack(">II", 0x18, 0x18 + len(ents)) +
                    struct.pack(">IHHI", 1, 0, len(times), 0xFFFFFFFF) + ents)
+        elif tag == b"PCOB" and typ == 0 and os.environ.get("HC_MEM") and kind == "dat":
+            ts = [int(x) for x in os.environ["HC_MEM"].split(",")]        # plain memory cues (no letter)
+            ents = b"".join(pcpt(0, t) for t in ts)
+            sec = (b"PCOB" + struct.pack(">II", 0x18, 0x18 + len(ents)) +
+                   struct.pack(">IHHI", 0, 0, len(ts), 0) + ents)
         elif tag == b"PCO2" and typ == 1:
             ents = b"".join(pcp2(i + 1, t) for i, t in enumerate(TIMES))
             sec = (b"PCO2" + struct.pack(">II", 0x14, 0x14 + len(ents)) +

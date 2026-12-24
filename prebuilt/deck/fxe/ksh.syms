@@ -1,0 +1,11 @@
+098007d0 D _ks_dsp
+098007f0 D _ks_dsp_end
+098007f0 D _ks_top
+098040a0 D _ks_top_end
+09800790 D _ksh_dbg
+09800000 T _ksh_entry
+09800784 D _ksh_flag
+098000e4 T _ksh_hook
+09800780 D _ksh_prev
+09800788 D _ksh_status
+0980078c D _ksh_tries

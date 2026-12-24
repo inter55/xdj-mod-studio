@@ -141,15 +141,28 @@ static u32 rd_mask = ~0u, rd_chg;
  * clock-ms first. The emulated stick answers at once; the real one costs
  * ~4-5 ms per trip (deck 2026-11-13: 4.4 ms for one 2352-B plane read), and
  * that is what decides whether a short read-ahead can keep the chip fed. */
+/* 2026-12-23: SM_SIMKB = clock-ms per 16 KB on top (long trips), SM_SIMSTALL =
+ * every 9th trip takes that much longer (a stick that hangs for a moment). */
 #if defined(SM_SIMLAT) && !defined(SM_NATIVE)
-#define SIMLAT() ((void)((s32 (*)(u32))0x08E0335Cu)(SM_SIMLAT))
+#ifndef SM_SIMKB
+#define SM_SIMKB 0u
+#endif
+#ifndef SM_SIMSTALL
+#define SM_SIMSTALL 0u
+#endif
+static void simlat(u32 n)
+{
+    static u32 k;
+    ((s32 (*)(u32))0x08E0335Cu)(SM_SIMLAT + (n * SM_SIMKB >> 14) + (++k % 9u ? 0u : SM_SIMSTALL));
+}
+#define SIMLAT(n) simlat(n)
 #else
-#define SIMLAT() ((void)0)
+#define SIMLAT(n) ((void)0)
 #endif
 
 static u32 rd(void *b, u32 n, u32 fp)
 {
-    SIMLAT();
+    SIMLAT(n);
     return ((fread_t)FREAD)(b, 1, n, fp);
 }
 
@@ -225,6 +238,102 @@ static int mixb(u8 *out, u32 pos, u32 n, u32 mask, u32 fp, u8 *tmp, s32 *acc)
     }
     return 1;
 }
+
+#ifdef SM_CHUNK
+/* 2026-12-23 (user: "stop instant stems from glitching"). What the old pass
+ * did wrong, from the deck's own counters (11-29: 12 taps, overtaken 1, 77 of
+ * 585 blocks on the slow path) and the code:
+ *  - it subtracted the stem from what the CHIP holds; a full-scale sample
+ *    (every loud master) or a second tap while a pass ran sent the block to
+ *    dr_mix: 3-4 stick trips = ~15 ms a block, slower than playback (13.3) ->
+ *    playback caught up, the old mix came back;
+ *  - the stick was read while the pass was only 20 blocks (0.27 s) ahead: one
+ *    slow trip = overtaken;
+ *  - no fade when a pass started over a half-changed store, or was overtaken:
+ *    a click.
+ * Now: read CN blocks of the finished new mix into RAM FIRST (at most two
+ * long trips on an exact file: file mix - stem, or the stems left), then look
+ * where the chip plays and write from just ahead of it. Nothing depends on
+ * what the store held. Every start fades from what is really in the slot. */
+#define CN     24u                      /* blocks per batch of the rewrite: 56,448 B */
+#define RN     8u                       /* ... and of the deck's own reads: 18,816 B */
+#ifdef SM_NATIVE
+static short rbuf_[RN * BLKF * 2];
+#define RBUF   rbuf_
+#else
+#define CBUF   ((short *)0x09870000u)   /* free: behind the theme map (ts.c), before linkrgb */
+#define RBUF   ((short *)0x0984B400u)   /* free: behind TOUCH FX (touchfx/build.sh stops at 0x0984B000), before the theme map */
+#endif
+static u8 pcache[8u * BLKF * 4] __attribute__((aligned(4)));
+/* len bytes (whole frames) of the finished mix from byte `at` of the track, as
+ * samples: at most two stick trips per stretch on an exact file (the file's
+ * mix less one stem, or the stems that are left), three on an older one */
+static int fill(short *out, u32 at, u32 len, u32 mask, u32 fp)
+{
+    u32 off[4], n = 0, neg = 0, x = len >> 1;
+    const u32 lo = big ? 1u : 0u;
+    if (!mask || (exact && !(mask & (mask - 1u)))) {
+        off[n++] = 0;
+        neg = 1;
+    }
+    for (u32 k = 0; k < 4; k++)
+        if ((mask >> k & 1u) == neg) off[n++] = rel[k];
+    if (!n) {
+        for (u32 i = 0; i < x; i++) out[i] = 0;
+        return 1;
+    }
+    u32 a = d_off + at, sl = n > 1u ? 8u / (n - 1u) * BLKF * 4u : 0;
+    if (((fseek_t)FSEEK3)(fp, (s32)(a + off[0]), 0) != 0 || rd(out, len, fp) != len) return 0;
+    if (big) {
+        u16 *w = (u16 *)out;
+        for (u32 i = 0; i < x; i++) w[i] = (u16)(w[i] << 8 | w[i] >> 8);
+    }
+    for (u32 d = 0; sl && d < len; d += sl) {
+        u32 m = len - d < sl ? len - d : sl;
+        for (u32 j = 1; j < n; j++)
+            if (((fseek_t)FSEEK3)(fp, (s32)(a + off[j] + d), 0) != 0 || rd(pcache + (j - 1u) * sl, m, fp) != m) return 0;
+        short *o = out + d / 2u;
+        for (u32 i = 0; i < m; i += 2, o++) {
+            s32 v = *o;
+            for (u32 j = 1; j < n; j++) {
+                const u8 *q = pcache + (j - 1u) * sl + i;
+                s32 e = (short)(q[!lo] << 8 | q[lo]);
+                v += neg ? -e : e;
+            }
+            *o = (short)(v > 32767 ? 32767 : v < -32768 ? -32768 : v);
+        }
+    }
+    return 1;
+}
+/* the deck's own read [pos, pos + n) of a muted track, from batches of RN
+ * blocks (2 of its reads): 2-3 trips instead of 6-14, so the chip stays fed and
+ * the rewrite gets its turn. 0 = not wholly inside the music: the old way. */
+static u32 rb_at, rb_n, rb_mask, rb_fp;
+u32 sm_rb;                              /* batches read for the deck */
+static int serve(u8 *o, u32 pos, u32 n, u32 mask, u32 fp)
+{
+    u32 at = pos - d_off;
+    if (pos < d_off || (at & 3u) || (n & 3u) || at > d_len || n > d_len - at) return 0;
+    if (rb_mask != mask || rb_fp != fp) { rb_n = 0; rb_mask = mask; rb_fp = fp; }
+    while (n) {
+        if (!rb_n || at < rb_at || at >= rb_at + rb_n) {
+            u32 m = d_len - at;
+            if (m > RN * BLKF * 4u) m = RN * BLKF * 4u;
+            rb_n = 0;
+            if (!(m &= ~3u) || !fill(RBUF, at, m, mask, fp)) return 0;
+            rb_at = at; rb_n = m;
+            sm_rb++;
+        }
+        const u16 *q = (const u16 *)RBUF + ((at - rb_at) >> 1);
+        u32 m = rb_at + rb_n - at;
+        if (m > n) m = n;
+        for (u32 i = 0; i < m; i += 2, o += 2, q++) { o[!big ? 1 : 0] = (u8)(*q >> 8); o[!big ? 0 : 1] = (u8)*q; }
+        at += m; n -= m;
+    }
+    ((fseek_t)FSEEK3)(fp, (s32)(d_off + at), 0);
+    return 1;
+}
+#endif
 
 static int mix(u8 *out, u32 pos, u32 n, u32 mask, u32 fp)
 {
@@ -465,7 +574,8 @@ u32 sm_drbat, sm_drtot;                 /* batches run / ms spent in them (deck:
 extern u32 sm_drminl;
 u32 sm_drpk;                            /* longest masked section, samples (2026-11-11) */
 u32 sm_drbase, sm_drmask, sm_drold;     /* the subtract-path decision */
-static u32 dr_old = ~0u, dr_fade, dr_lead = DR_LEAD;
+static u32 dr_old = ~0u, dr_fade;
+__attribute__((unused)) static u32 dr_lead = DR_LEAD;
 static u32 dr_base_ok;          /* last pass finished: the store is one known mix */
 static u32 dr_store_ok;         /* a pass reached the decoded frontier since install */
 static u32 dr_checked;          /* this pass: 1 = base verified, 2 = full re-sum */
@@ -658,7 +768,7 @@ static u32 dr_slot(u32 b, u32 ps, u32 p)
 
 /* the current mix of blocks b..b+n-1 (n <= DRN) as clipped samples in dacc;
  * one seek + read per plane for the whole batch */
-static int dr_mix(u32 b, u32 n, u32 fp)
+__attribute__((unused)) static int dr_mix(u32 b, u32 n, u32 fp)
 {
     u32 a = d_off + b * BLKF * 4, len = n * BLKF * 4, ns = len >> 1;
     const u8 *q;
@@ -736,7 +846,11 @@ static int dr_get8(u32 b, u32 s, s32 *v, int cmp)
             u32 w = R32(HPID_P2);
             if (cmp) {
                 if (s16of(w) != v[i]) { bad = 1; break; }
-            } else if (w == 0x3F7FFE00u || w == 0xBF800000u) {   /* 32767 / -32768 */
+            } else if (
+#ifdef SM_CHUNK
+                       0 &&                              /* only faded from: any sample will do */
+#endif
+                       (w == 0x3F7FFE00u || w == 0xBF800000u)) {   /* 32767 / -32768 */
                 bad = 1; break;
             } else
                 v[i] = s16of(w);
@@ -750,7 +864,7 @@ static int dr_get8(u32 b, u32 s, s32 *v, int cmp)
 }
 
 static int dr_get(u32 b, u32 s, s32 *v) { return dr_get8(b, s, v, 0); }
-static int dr_get_cmp(u32 b, u32 s, const s32 *v) { return dr_get8(b, s, (s32 *)v, 1); }
+__attribute__((unused)) static int dr_get_cmp(u32 b, u32 s, const s32 *v) { return dr_get8(b, s, (s32 *)v, 1); }
 
 /* the current mix of b..b+n-1 from the ring, plus/minus one plane, into dacc */
 /* 2026-11-13 deck timing: one stem block (2352 B) per stick read cost
@@ -758,6 +872,7 @@ static int dr_get_cmp(u32 b, u32 s, const s32 *v) { return dr_get8(b, s, (s32 *)
  * read's fixed cost. The one-stem path now reads PCN blocks per trip and
  * serves the following blocks from this cache (key = stem + first block;
  * dropped whenever a new pass starts). */
+#ifndef SM_CHUNK
 #ifndef PCN
 #define PCN 4u
 #endif
@@ -765,7 +880,7 @@ static u8 pcache[PCN * BLKF * 4] __attribute__((aligned(4)));
 static u32 pc_b = ~0u, pc_k = ~0u, pc_n;
 u32 sm_pcread, sm_pchit;                 /* stick trips / blocks served from the cache */
 static void pc_drop(void) { pc_b = ~0u; }
-static const u8 *plane_blocks(u32 b, u32 n, int k, u32 fp)
+__attribute__((unused)) static const u8 *plane_blocks(u32 b, u32 n, int k, u32 fp)
 {
     if (pc_k == (u32)k && pc_b != ~0u && b >= pc_b && b + n <= pc_b + pc_n) {
         sm_pchit += n;
@@ -789,7 +904,7 @@ static const u8 *plane_blocks(u32 b, u32 n, int k, u32 fp)
  * ms spent reading the chip's block (HPI), reading the stem off the stick,
  * writing the block back (HPI), and blocks timed. stems_probe prints them. */
 u32 sm_tget, sm_tusb, sm_tput, sm_tn;
-static int dr_mix_sub(u32 b, u32 n, u32 fp, const u32 *sl, int k, int mute)
+__attribute__((unused)) static int dr_mix_sub(u32 b, u32 n, u32 fp, const u32 *sl, int k, int mute)
 {
     u32 t = R32(MSCLK);
     for (u32 j = 0; j < n; j++)
@@ -814,6 +929,9 @@ static int dr_mix_sub(u32 b, u32 n, u32 fp, const u32 *sl, int k, int mute)
     return 1;
 }
 
+#else
+static void pc_drop(void) { }
+#endif
 /* write one block's samples v[0..1175] into slot s (must still hold block b).
  * 0 = port busy or the slot was recycled: nothing lost, the caller retries
  * (a half-written block is simply written again) */
@@ -841,6 +959,88 @@ static int dr_put(u32 b, u32 s, const s32 *v)
     return 1;
 }
 
+#ifdef SM_CHUNK
+u32 sm_cn, sm_cms;                      /* chunks read / longest, ms */
+static u32 cb_b, cb_n;
+static int chunk(u32 b, u32 fp)
+{
+    u32 last = d_len / (BLKF * 4u), m = CN, t = R32(MSCLK);
+    cb_n = 0;
+    if (b >= last) return 0;
+    if (b + m > last) m = last - b;
+    if (!fill(CBUF, b * BLKF * 4u, m * BLKF * 4u, dr_mask, fp)) return 0;
+    cb_b = b; cb_n = m;
+    sm_cn++;
+    t = R32(MSCLK) - t;
+    if (t > sm_cms) sm_cms = t;
+    return 1;
+}
+
+static void dr_run(u32 fp, u32 budget)
+{
+    (void)budget;
+    if (!dr_on)
+        return;
+    u32 ps, p = play_blk(&ps), now = R32(MSCLK), save = POS(fp), b1 = sm_drblk;
+    if (p == ~0u) { sm_drbusy++; return; }
+    if (!dr_end) dr_end = p + MAXAHEAD;
+    if (dr_next < p + DR_SAFE + 1u) {   /* a tap (0), or playback caught up */
+        if (dr_next) sm_drbump++;
+        if (!chunk(p + 3u, fp)) goto failed;
+        p = play_blk(&ps);
+        if (p == ~0u) { dr_next = 0; sm_drbusy++; goto out; }
+        dr_next = p + DR_FIRST;
+        dr_fade = 1;
+        dr_miss = 0;
+    }
+    if (dr_next >= dr_end) { dr_on = 0; dr_miss = 0; return; }
+    if (!cb_n || dr_next < cb_b || dr_next >= cb_b + cb_n) {
+        if (!chunk(dr_next, fp)) goto failed;
+        goto out;                       /* fresh look at the play position first */
+    }
+    /* close to playback: several blocks at once, no pause in between */
+    for (u32 k = dr_next - p < 40u ? 6u : 2u; k && dr_next < dr_end && dr_next < cb_b + cb_n; k--) {
+        u32 s0 = dr_slot(dr_next, ps, p), s1 = s0 < NSLOT ? dr_slot(dr_next + 1u, ps, p) : s0;
+        if (s1 >= NSLOT) {              /* not there (yet): as in the old pass */
+            if (s0 == DR_BUSY || s1 == DR_BUSY) { sm_drbusy++; break; }
+            if (!dr_miss) dr_misst = now;
+            dr_miss++;
+            if (dr_sube ? now - dr_misst > 3000u : dr_miss >= DR_GAP) {
+                if (dr_sube) sm_drwait++;
+                dr_on = 0; dr_miss = 0;
+            }
+            sm_drnoslot++;
+            break;
+        }
+        dr_miss = 0;
+        const short *q = CBUF + (dr_next - cb_b) * BLKF * 2u;
+        int fade = dr_fade && dr_get(dr_next, s0, dacc);
+        for (u32 i = 0; i < BLKF * 2u; i++) {
+            u32 f = i >> 1;
+            dacc[i] = fade && f < 512u ? (dacc[i] * (s32)(512u - f) + q[i] * (s32)f) >> 9 : q[i];
+        }
+        u32 p2 = play_blk(0);           /* where the chip plays NOW */
+        if (p2 == ~0u) { sm_drbusy++; break; }
+        if (dr_next < p2 + DR_SAFE) { sm_drlate++; break; }
+        if (dr_next - p2 < sm_drminl) sm_drminl = dr_next - p2;
+        if (!dr_put(dr_next, s0, dacc)) { sm_drwfail++; break; }
+        if (fade) sm_drfade++;
+        dr_fade = 0;
+        dr_next++;
+        sm_drblk++;
+    }
+    sm_drlastp = p; sm_drlastb = dr_next;
+    goto out;
+failed:
+    sm_drwfail++;
+    if (dr_next >= d_len / (BLKF * 4u) || p + 3u >= d_len / (BLKF * 4u)) dr_on = 0;    /* the end of the track */
+out:
+    ((fseek_t)FSEEK3)(fp, (s32)save, 0);
+    now = R32(MSCLK) - now;
+    if (now > sm_drms) sm_drms = now;
+    sm_drbat += sm_drblk - b1; sm_drtot += now;     /* per written block */
+}
+#else
 /* One pass. Rules (2026-11-09 deck ring map + counters):
  *  - always from just ahead of the playing block (the label at PSLOT), in
  *    order, so what plays next changes first;
@@ -1006,6 +1206,8 @@ static void dr_run(u32 fp, u32 budget)
     rl_t = R32(MSCLK);                  /* pace from the END of the batch */
 }
 
+#endif /* SM_CHUNK */
+
 __attribute__((unused)) static void dr_step(u32 fp)
 {
     dr_run(fp, DR_BUDGET);
@@ -1138,6 +1340,9 @@ static void dr_arm(u32 mask, u32 dr_mask_now)
         dr_old = dr_on ? ~0u : dr_mask_now;   /* mid-pass: store is mixed, no fade */
         dr_on = 1;
         pc_drop();
+#ifdef SM_CHUNK
+        cb_n = 0;
+#endif
         dr_mask = mask;
         dr_next = 0;
         /* finish line = where reads with the NEW mask begin (or will) */
@@ -1288,6 +1493,9 @@ static int current_file(u32 fp, u32 n)
         dr_checked = 0;                 /* new file: do not subtract from old mixes */
         dr_miss = 0;
         dr_end = 0; dr_sube = 0;
+#ifdef SM_CHUNK
+        cb_n = 0;
+#endif
         if (!player_task)
             player_task = R8(TASK_CUR);
         sm_curfp = fp;
@@ -1485,7 +1693,14 @@ static void throttle(u32 pos, u32 n, u32 fp)
             /* not while the pass is stuck (dr_stall: 8 turns without a block
              * written -- it waits for a block or its successor still on the
              * way to the chip, which arrives only if the deck keeps reading) */
-            if (ok && dr_on && dr_stall < 8u && pos + n - thr_run0 > w && lv != ~0u && lv >= DR_FLOOR) {
+            u32 fl = DR_FLOOR;
+#ifdef SM_CHUNK
+            /* the pass is not far ahead of playback yet: it goes first for
+             * longer. 2026-12-23: a refill to 300 in one go (15 stick trips)
+             * let playback catch up. The deck slows down below ~240. */
+            if (dr_on && p != ~0u && dr_next < p + 120u) fl = 255u;
+#endif
+            if (ok && dr_on && dr_stall < 8u && pos + n - thr_run0 > w && lv != ~0u && lv >= fl) {
                 ok = 0;
                 sm_drprio++;
             }
@@ -1519,7 +1734,7 @@ static void throttle(u32 pos, u32 n, u32 fp)
             sm_drmed += sm_drblk - b0;
             dr_stall = sm_drblk != b0 ? 0 : dr_stall + 1u;
 #ifdef DR_SIMCOST                       /* EMULATOR ONLY: a deck-like cost per written block */
-            if (sm_drblk != b0) ((dly_t)DLY)(DR_SIMCOST);
+            if (sm_drblk != b0) ((dly_t)DLY)(DR_SIMCOST * (sm_drblk - b0));
 #endif
             ((dly_t)DLY)(DR_YIELD_MS);
             continue;
@@ -1622,16 +1837,31 @@ u32 sm_fread(void *buf, u32 size, u32 count, u32 fp)
                 }
             }
         }
-        if (valid) SIMLAT();
+        if (valid) SIMLAT(n);
         return ((fread_t)sm_prev)(buf, size, count, fp);
     }
+#ifdef SM_CHUNK
+    {
+#ifndef SM_NATIVE
+        u32 t9 = R32(MSCLK_U);
+#endif
+        if (serve((u8 *)buf, pos, n, mask, fp)) {
+#ifndef SM_NATIVE
+            t9 = R32(MSCLK_U) - t9; sm_rdtot += t9; if (t9 > sm_rdms) sm_rdms = t9;
+#endif
+            sm_hits++;
+            return count;
+        }
+        ((fseek_t)FSEEK3)(fp, (s32)pos, 0);
+    }
+#endif
     /* plain read first (any size, the deck's real reads are big); then
      * overwrite the part inside the sample data with the mix, 16 KB at a
      * time, 4-byte frames aligned to the data start */
 #ifndef SM_NATIVE
     u32 tr0 = R32(MSCLK_U);
 #endif
-    SIMLAT();
+    SIMLAT(n);
     u32 got = ((fread_t)sm_prev)(buf, size, count, fp);
     u32 end = pos + got * size;                       /* bytes actually read */
     u32 a = pos > lo ? pos : lo, b = end < hi ? end : hi;

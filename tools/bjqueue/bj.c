@@ -49,7 +49,7 @@ typedef unsigned int u32;
 #define QMAX 8u
 #define HOLD 3u                 /* panel frames the re-press holds the key */
 
-u32 bj_refused, bj_retries, bj_landed, bj_dropped;   /* diagnostics */
+u32 bj_refused, bj_retries, bj_landed, bj_dropped, bj_avail;   /* diagnostics */
 static u8 q_act, q_n, fire, hold, rw_on;
 static int q_beats, rw_val;        /* queued jump size; row value we replaced */
 static u32 q_t, q_next, p_since;
@@ -93,6 +93,7 @@ int bj_check(int avail, u32 act)
 {
     if (act != 1u && act != 2u) return avail;
     int need = (int)R32(ROWS + act * 8u);
+    bj_avail = (u32)avail;
     u32 now = R32(SYS_MS);
     int mine = R8(MSOFF) == 0 && R32(MODEW) == 7u;
     int ok = avail >= need;
@@ -118,7 +119,7 @@ int bj_check(int avail, u32 act)
     return -1;
 }
 
-void bj_hook(u32 down)
+static void queue_run(u32 down)
 {
     u32 now = R32(SYS_MS);
     if (!R32(JPHASE)) p_since = 0;
@@ -150,4 +151,86 @@ void bj_hook(u32 down)
     hold = HOLD;
     bj_retries++;
     q_next = now + RETRY_MS;
+}
+
+/* ---- what the touch panel reports is not what the finger does (GitHub #22,
+ * 2026-12-23: "it fails on all jumps ... the classic one" too) ----
+ * The pads take a press by its FIRST reading, and more than 48 px of movement
+ * makes it a swipe. A first reading beside the pad = the whole press ignored;
+ * a wild reading, also while the finger lifts = a swipe, which shows nothing
+ * on the first / last size page. So, for the BEAT JUMP row of the deck's own
+ * screen (the looks do this themselves, ve.c perf_touch):
+ *  - a press is passed on after SETTLE_MS, from where the finger is then (a
+ *    shorter tap: when it lifts; the jump comes on lifting anyway);
+ *  - just beside a pad = that pad;
+ *  - readings far from the last one count only if they last WILD_MS.
+ * The pad's number is orange from then until the jump has landed. */
+#ifndef SETTLE_MS
+#define SETTLE_MS 24u
+#endif
+#ifndef WILD_MS
+#define WILD_MS 28u
+#endif
+#define LOOK7  0x09A0BFF8u              /* 'VE07' = a look's own PERFORM screen is up */
+static const short PADX[6] = {ITEMX};   /* perform_pads ITEMS, all PADW wide */
+#define NEAR 10
+static u8 st, lit;                /* st: 0 none, 1 settling, 2 passed on, 3 short tap: lift next; lit: pad + 1 */
+static u32 t_t0, t_w;
+static int lx, ly, was;
+
+/* The deck repaints the row many times a second, so the light is a colour the
+ * pads ask for: while lit, their "which ink" word PDKW points at bj_pdk
+ * (bjhook.S), which gives orange for text inside [bj_lx, +PADW) of the row. */
+#define PDKW (PST + 56u)
+extern void bj_pdk(void);
+u32 bj_pdkprev; int bj_lx;
+static void light(int on)
+{
+    if (on) {
+        bj_lx = PADX[lit - 1];
+        if (R32(PDKW) != (u32)&bj_pdk) { bj_pdkprev = R32(PDKW); R32(PDKW) = (u32)&bj_pdk; }
+    } else {
+        if (R32(PDKW) == (u32)&bj_pdk) R32(PDKW) = bj_pdkprev;
+        lit = 0;
+    }
+    R32(PST + 4u) = 0;                      /* paint the row again */
+}
+static void snap(int *x, int *y)
+{
+    if (*y < HCY - NEAR || *y >= HCY + HCH + NEAR) return;
+    for (int i = 0; i < 6; i++) {
+        int d = *x - PADX[i];
+        if (d < -NEAR || d >= PADW + NEAR) continue;
+        *x = PADX[i] + (d < 1 ? 1 : d > PADW - 2 ? PADW - 2 : d);
+        if (*y < HCY) *y = HCY + 1;
+        if (*y >= HCY + HCH) *y = HCY + HCH - 2;
+        lit = (u8)(i + 1);
+        light(1);
+        return;
+    }
+}
+/* a = the hit-tester's arguments as saved by bj_entry: y, x, down */
+void bj_hook(int *a)
+{
+    int x = a[1], y = a[0], down = a[2] != 0, fresh = down && !was;
+    u32 now = R32(SYS_MS);
+    was = down;
+    queue_run((u32)down);
+    if (lit && !down && !st && !q_n && !hold && !R8(PST) && !R32(JPHASE)) light(0);
+    if (R32(MODEW) != 7u || R8(MSOFF) || R8(PST + 2u) != 1u || R32(LOOK7) == 0x56453037u) { st = 0; return; }
+    if (fresh && y >= HCY - 22 && y < HCY + HCH + 22 && x >= PADX[0] - 16 && x < PADX[5] + PADW + 20) { st = 1; t_t0 = now; t_w = 0; }
+    if (!st) return;
+    if (st == 3 || (!down && st == 2)) { st = 0; if (down) st = 1, t_t0 = now; else return; }
+    if (st == 1) {
+        if (down) { lx = x; ly = y; }
+        if (down && now - t_t0 < SETTLE_MS) { a[2] = a[1] = a[0] = 0; return; }
+        snap(&lx, &ly);
+        st = down ? 2 : 3;
+    } else {
+        int d = x - lx;
+        if (d <= 40 && d >= -40) { t_w = 0; lx = x; }
+        else if (!t_w) t_w = now | 1u;
+        else if (now - t_w >= WILD_MS) { t_w = 0; lx = x; }
+    }
+    a[2] = 1; a[1] = lx; a[0] = ly;
 }

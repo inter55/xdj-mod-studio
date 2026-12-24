@@ -2,7 +2,10 @@
 """two_decks_test.py -- TWO emulated XDJ-700s (QEMU, real firmware, "With
 mods" image) joined by an emulated LINK cable, no router (both give themselves
 a 169.254 address), no root. A setting changed on one must show up on the
-other: UTILITY > LINKED DECKS (tools/utility/ut.c ls_tick)."""
+other: UTILITY > LINKED DECKS (tools/utility/ut.c ls_tick).
+OUT OF DATE: live sharing is gone, a deck only takes a linked deck's saved
+settings when it starts (tools/settings_kept_test.py), so the legs that expect
+a change to arrive on the other deck fail now."""
 import os, re, socket, subprocess, sys, threading, time
 sys.path[:0] = [".", "tools"]
 os.environ["XDJ_QEMU_AUDIO"] = "none"

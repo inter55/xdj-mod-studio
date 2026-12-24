@@ -5,9 +5,9 @@ ROOT=$(cd "$(dirname "$0")/../.." && pwd)
 SH=$ROOT/work/sh-tools/bin
 OUT=${SM_OUT:-$ROOT/build/stems}     # SM_OUT: build a variant beside the deck build
 BASE=${SM_BASE:-0x09836000}
-# No flags given = the SHIPPING build (media20, tools/stems_apply.py BUILDS).
+# No flags given = the SHIPPING build ("chunk" since 2026-12-23, tools/stems_apply.py BUILDS).
 # 1.4 was packaged with empty flags and lost the instant mute (2026-12-13).
-SM_CFLAGS=${SM_CFLAGS-"-DSM_AHEAD=340u -DSM_MEDIA -DSM_RDSUB -DPCN=8u -DDR_FIRST=20u -DDR_PACE_MS=0u"}
+SM_CFLAGS=${SM_CFLAGS-"-DSM_AHEAD=340u -DSM_MEDIA -DSM_CHUNK -DDR_FIRST=5u -DDR_PACE_MS=0u"}
 mkdir -p "$OUT"
 cd "$ROOT/tools/stems"
 "$SH/sh-elf-gcc" -m4-nofpu -mdiv=call-div1 -ml -O2 -Wall -ffreestanding -fno-builtin \

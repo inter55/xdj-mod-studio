@@ -16,6 +16,7 @@ from hotcue8_markers_test import screen, COL8                              # noq
 V = sys.argv[1] if len(sys.argv) > 1 else "3000"
 FIX = os.environ.get("FIX", os.path.join(os.environ.get("TMPDIR", "/tmp"), "hc_s0", "hc_rb_s0_loaded.pkl"))
 bad = []
+LEN150 = 0x0BA3C050
 
 
 def chk(ok, t):
@@ -27,6 +28,14 @@ def start(snap):
     global m, mem
     m = Machine.load(snap); mem = m.mem
     RF.install(m, {"core", "pads", "hc"})
+    # this state has no audio chip and so no track length: the waveforms are only
+    # drawn when their data is as long as the track. Give it the real one.
+    x = mem.r32(0x09826BE4) + 0x13B8
+    for i in range(mem.r32(x)):
+        e = x + 4 + 16 * i
+        if mem.r32(e + 4) == 0x35565750:
+            q = mem.r32(e + 12); be = lambda k: int.from_bytes(bytes(mem.r8(q + k + j) for j in range(4)), "big")
+            mem.w32(LEN150, (be(8) - be(4)) // 2)
     return emuinst.install(mem, V)
 
 

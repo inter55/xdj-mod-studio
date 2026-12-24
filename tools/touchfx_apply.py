@@ -30,6 +30,8 @@ STOCK_TOUCH = 0x08DD0128
 OUT = "build/touchfx"
 
 
+ENGINE = 2      # what keyshift_hot_apply.py --engine fx installs (tools/fx_big): all effects
+
 def syms():
     s = {}
     for line in open(f"{OUT}/tfx.syms"):
@@ -127,7 +129,7 @@ def main():
             return 0
         if lf == base and lt == s["tfx_touch_entry"]:
             if engine_ok:
-                lw(h, s["tfx_engine"], 1)
+                lw(h, s["tfx_engine"], ENGINE)
             print("RESULT: PASS (already armed)")
             return 0
         # a half-armed earlier run: never chain the module to itself
@@ -170,8 +172,8 @@ def main():
             if rd32(h, scratch) != val:
                 sys.exit("FAIL: LW self-test - nothing armed (deck unchanged)")
         if engine_ok:
-            lw(h, s["tfx_engine"], 1)
-            if rd32(h, s["tfx_engine"]) != 1:
+            lw(h, s["tfx_engine"], ENGINE)
+            if rd32(h, s["tfx_engine"]) != ENGINE:
                 sys.exit("FAIL: engine flag - nothing armed")
         lw(h, HOOK_TOUCH, s["tfx_touch_entry"])       # touch first: it only
         if rd32(h, HOOK_TOUCH) != s["tfx_touch_entry"]:   # acts once drawn

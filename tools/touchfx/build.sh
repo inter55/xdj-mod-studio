@@ -3,7 +3,7 @@
 # TFX_BASE default 0x09844000 (after the stems module, inside the
 # all-states-zero band 0x09836000..0x0996D000, CLAUDE.md sec. 77; still
 # needs a read-only deck survey before a deck install). Must end
-# before 0x09850000 (theme maps).
+# before 0x0984B000 (stems read batch at 0x0984B400, theme map at 0x09850000).
 set -e
 ROOT=$(cd "$(dirname "$0")/../.." && pwd)
 SH=$ROOT/work/sh-tools/bin
@@ -41,7 +41,7 @@ LTA=$(awk '$3=="_lt_active"{print "0x"$1}' "$ROOT/build/lighttext/lt.syms" 2>/de
 "$SH/sh-elf-nm" "$OUT/tfx.elf" | grep -E " _tfx_|_end$" > "$OUT/tfx.syms"
 "$SH/sh-elf-size" "$OUT/tfx.elf"
 END=$(awk '$3=="_end"{print "0x"$1}' "$OUT/tfx.syms")
-[ $((END)) -le $((0x09850000)) ] || { echo "cave too big: ends $END"; exit 1; }
+[ $((END)) -le $((0x0984B000)) ] || { echo "cave too big: ends $END"; exit 1; }
 N=$("$SH/sh-elf-objdump" -d "$OUT/tfx.elf" | awk -F'\t' 'NF>=3{print $3}' | grep -cE '^(f[a-z.]+|frchg|fschg)\s|fpscr|fpul' || true)
 echo "FPU instructions: $N (must be 0)"; [ "$N" = 0 ]
 echo "end $END"; ls -l "$OUT/tfx.bin"

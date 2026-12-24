@@ -109,6 +109,8 @@ typedef unsigned int u32;
 #define C_PADF RGB(6, 9, 14)       /* XY pad face */
 
 #include "tfx_glyphs.h"
+/* not drawing loops: small code (the flash slot is nearly full) */
+#define COLD __attribute__((noinline, optimize("Os")))
 
 /* ---- state (zeroed bss; the installer writes the cave fresh) ---- */
 u32 tfx_mode;          /* 1 = panel open */
@@ -122,7 +124,9 @@ u32 tfx_eff;           /* 0 filter 1 crush 2 gate 3 echo 4 flanger (5..7 not yet
 u32 tfx_x = 128, tfx_y = 128, tfx_depth = 200;
 u32 tfx_on = 1, tfx_hold;
 u32 tfx_touching, tfx_drag;   /* drag: 1 pad 2 depth 3 tab 4 button */
-u32 tfx_engine;        /* 1 = DSP FX engine installed (installer writes) */
+u32 tfx_engine;        /* DSP FX engine (the installer writes): 1 = the small one
+                        * (tools/fx_dsp), 2 = the big one (tools/fx_big: ECHO,
+                        * FLANGER, REVERB too, and their tails) */
 u32 tfx_word;          /* last word written (0 = never) */
 u32 tfx_active;        /* effect live now */
 u32 tfx_ver = 1;       /* bumps on every visible state change */
@@ -153,10 +157,10 @@ u32 tfx_defer;                  /* repaints put off by the limit */
 static const char *const fx_name[8] = {
     "FILTER", "CRUSH", "GATE", "ECHO", "FLANGER", "PITCH", "ROLL", "REVERB" };
 static const char *const fx_x[8] = { "X: CUTOFF", "X: RATE", "X: SPEED", "X: TIME",
-                                    "X: RATE", "X: SEMITONES", "X: LOOP 1/2-4",
-                                    "X: DECAY" };
+                                    "X: RATE", "X: SEMITONES", "X: LOOP",
+                                    "X: LENGTH" };
 static const char *const fx_y[8] = { "Y: RESONANCE", "Y: BITS", "Y: DEPTH", "Y: FEEDBACK",
-                                    "Y: DEPTH", "Y: -", "Y: -", "Y: DEPTH" };
+                                    "Y: DEPTH", "Y: -", "Y: FILTER", "Y: TONE" };
 /* What is actually live in this build: FILTER, CRUSH, GATE. ECHO (3) and
  * FLANGER (4) need a delay line the deck does not have -- the 52 KB block
  * came back in use with audio playing (docs/TOUCHFX_MEMORY_SURVEY.md).
@@ -182,17 +186,20 @@ static const char *const fx_y[8] = { "Y: RESONANCE", "Y: BITS", "Y: DEPTH", "Y: 
  * this panel (2026-11-12): no audio-chip memory at all. Finger down on the
  * pad = a touch forwarded to the stock BEAT LOOP row (zone 22, x 116..616,
  * y 154..207; the handler 0x08DD08F2 picks the size from x: 1/2 1 2 4 8 16)
- * at the size chosen by X (1/2, 1, 2, 4 beats), moving it as the finger
+ * at the size chosen by X (1/16 .. 4 beats, ROLLC), moving it as the finger
  * moves; finger up = release, then RELOOP/EXIT (key bit KEYB+86 0x10) ends
  * the loop and play carries on. With SLIP on (0x0B6C3E4C == 1) the deck's
  * beat loop is momentary and ends by itself, so no RELOOP/EXIT is sent (it
  * would re-arm the loop). Emulator, real audio chip: held 1/2-beat pad =
  * a 0.21 s loop in the DAC output, RELOOP/EXIT = plays on. */
-#define LOOPROLL(i) ((i) == 6 && !FX_ROLL)
-#define FX_LIVE(i) ((i) < 3 || ((i) == 5 && FX_PITCH) || \
-                    ((i) == 6) || ((i) == 7 && FX_REVERB))
-u32 tfx_live = (FX_LIVE(0) ? 1u : 0) | (FX_LIVE(1) ? 2u : 0) | (FX_LIVE(2) ? 4u : 0) | (FX_LIVE(3) ? 8u : 0) |
-               (FX_LIVE(4) ? 16u : 0) | (FX_LIVE(5) ? 32u : 0) | (FX_LIVE(6) ? 64u : 0) | (FX_LIVE(7) ? 128u : 0);
+#define LOOPROLL(i) ((i) == 6 && !FX_ROLL && !BIG)
+/* With the big engine ROLL is a real one (2026-12-23): the part is repeated over
+ * the running track in the audio chip, up to 2 beats (1.49 s of the track). */
+/* 2026-12-22: which buttons work follows the engine in the chip (tfx_flush) */
+#define LIVE_SMALL (7u | (FX_PITCH ? 32u : 0u) | 64u | (FX_REVERB ? 128u : 0u))
+#define FX_LIVE(i) (tfx_live >> (i) & 1u)
+#define BIG (tfx_engine >= 2u)
+u32 tfx_live = LIVE_SMALL;
 #define KEYB     0x0B6C7A28u   /* key bitmap */
 #define SLIPW    0x0B6C3E4Cu   /* SLIP 1 = on */
 #define BL_X0    116           /* stock BEAT LOOP row */
@@ -207,7 +214,74 @@ u32 tfx_mtauto;                /* diagnostic: times MT was switched on for FX */
 u32 tfx_kdown;                 /* finger down last frame (MT auto-on edge) */
 u32 tfx_mtkey;                 /* diagnostic: times MT was switched on for KEY SHIFT */
 static u32 tfx_tabx;           /* where a press on our tab landed (0x7FFF = moved) */
-static u32 roll_size(void) { return tfx_x * 4u / 256u; }   /* 0..3 = 1/2 1 2 4 */
+/* 2026-12-21: beat columns. ROLL 1/16..4: the loop pad handler sends the
+ * deck a size CODE from a table (0x080D6220; 0x080D6238 while SLIP is on);
+ * the engine knows more codes than the six pads use (2 = 1/16 .. 10 = 4
+ * beats, measured in touchfx_roll_e2e.py). While a roll is held the pad we
+ * press gets the wanted code in both tables; the stock code goes back when
+ * it moves on or ends.
+ * GATE 1/2..1/16 beat: the engine's rate is 2 + (x/255)^2 * 38 Hz of the
+ * track itself (before MASTER TEMPO), so the track's own BPM is enough. */
+#define LTAB(t, i) R32(0xA80D6220u + (t) * 24u + (i) * 4u)
+#define BPM100   0x09D24692u   /* the loaded track's BPM x 100 */
+#define NROLL 7
+#define NGATE 4
+static const u8 ROLLC[NROLL] = { 2, 3, 4, 6, 8, 9, 10 };
+static const char *const ROLLN[NROLL] = { "1/16", "1/8", "1/4", "1/2", "1", "2", "4" };
+static const char *const GATEN[NGATE] = { "1/2", "1/4", "1/8", "1/16" };
+static u32 lt_slot, lt_old[2];                 /* slot + 1 = its codes are ours now */
+COLD static void loop_code(int k)                   /* k = ROLL column, -1 = all stock again */
+{
+    u32 want = k < 0 ? 0 : (u32)k % 6u + 1u;
+    if (lt_slot && lt_slot != want) {
+        LTAB(0, lt_slot - 1u) = lt_old[0]; LTAB(1, lt_slot - 1u) = lt_old[1];
+        lt_slot = 0;
+    }
+    if (!want) return;
+    if (!lt_slot) { lt_old[0] = LTAB(0, want - 1u); lt_old[1] = LTAB(1, want - 1u); lt_slot = want; }
+    LTAB(0, want - 1u) = LTAB(1, want - 1u) = ROLLC[k];
+}
+static u32 bpm100(void)
+{
+    u32 b = R16(UNCACHED(BPM100));
+    return b >= 4000u && b <= 30000u ? b : 0;
+}
+/* ECHO: beats x 8 per column. The engine's line holds 65,520 frames of the
+ * track itself (1.49 s), so the track's own BPM is what counts, as for GATE. */
+#define NECHO 6
+static const u8 ECHOB[NECHO] = { 1, 2, 4, 6, 8, 16 };
+static const char *const ECHON[NECHO] = { "1/8", "1/4", "1/2", "3/4", "1", "2" };
+static int columns(u32 e)
+{
+    return LOOPROLL(e) ? NROLL : e == 6 && bpm100() ? NROLL - 1 : !bpm100() ? 0 : e == 2 ? NGATE : e == 3 ? NECHO : 0;
+}
+static const char *column(u32 e, int i) { return e == 6 ? ROLLN[i] : e == 2 ? GATEN[i] : ECHON[i]; }
+COLD static u32 echo_d16(void)                      /* echo time in 16-frame steps, 1..4095 */
+{
+    u32 b = bpm100(), d;
+    if (!b) return 165u + tfx_x * 3700u / 255u;               /* 60 ms .. 1.4 s */
+    d = 2067187u * ECHOB[tfx_x * NECHO / 256u] / b;           /* 44100 * 60 * 100 / 16 / 8 */
+    while (d > 4095u) d >>= 1;                                 /* slow track: half of it */
+    return d;
+}
+COLD static u32 roll_len(void)                      /* length in frames of the track */
+{
+    u32 b = bpm100(), d;
+    if (!b) return 1400u + tfx_x * 230u;                      /* 30 ms .. 1.36 s */
+    u32 c = tfx_x * (NROLL - 1) / 256u;                       /* 1/16 << c beat */
+    d = ((16537500u << (c > 4u ? 4u : c)) + b / 2u) / b << (c > 4u);
+    while (d > 65424u) d >>= 1;
+    return d;
+}
+COLD static u32 gate_x(void)                        /* X for the column's rate at this BPM */
+{
+    u32 b = bpm100(), c = tfx_x * NGATE / 256u, x = 0;
+    if (!b) return tfx_x & 0xFFu;
+    b = (b << (c + 1u)) / 60u;                 /* Hz x 100 */
+    while (b > 4000u) b >>= 1;                 /* faster than the engine can: every second one */
+    while (x < 255u && 200u + (x * x + x) * 3800u / 65025u < b) x++;
+    return x;
+}
 
 /* ---------------------------------------------------------- drawing ---- */
 static u16 *L;            /* current layer (uncached) */
@@ -354,10 +428,13 @@ static void button(int x, int y, int w, int h, const char *s, int sel, int live)
 
 /* XY pad: flat dark face, 1-px stock edge, soft corners; no grid. ROLL
  * shows its four sizes as quarter columns (the size follows X). */
+static int pad_cols;
 static int roll_div(int x)
 {
-    int q = (PAD_X1 - PAD_X0) / 4;
-    return LOOPROLL(tfx_eff) && x > PAD_X0 && x < PAD_X1 - 1 && (x - PAD_X0) % q == 0;
+    int n = pad_cols;                          /* set by draw_panel */
+    if (!n || x <= PAD_X0 || x >= PAD_X1 - 1) return 0;
+    x -= PAD_X0;
+    return x * n / (PAD_X1 - PAD_X0) != (x - 1) * n / (PAD_X1 - PAD_X0);
 }
 static u16 pad_bg(int x, int y)
 {
@@ -380,18 +457,18 @@ static int in_pad_label(int x, int y)
     return show_status() && y >= my - 10 && y < my + 10;
 }
 static const char *axis(const char *s) { return s[0] && s[1] == ':' ? s + 3 : s; }
-static void pad_labels(void)
+COLD static void pad_labels(void)
 {
     int e = FX_LIVE(tfx_eff) ? (int)tfx_eff : 0;
     text(&F_CAPS, PAD_X0 + 8, PAD_Y0 + 5, fx_name[e], C_WH, C_PADF);
     const char *ya = axis(fx_y[e]);
     if (ya[0] != '-')
         text(&F_LBL, PAD_X1 - 8 - text_w(&F_LBL, ya), PAD_Y0 + 6, ya, C_LBL, C_PADF);
-    if (LOOPROLL(e)) {
-        static const char *const rz[4] = { "1/2", "1", "2", "4" };
-        int q = (PAD_X1 - PAD_X0) / 4;
-        for (int i = 0; i < 4; i++)
-            ctext(&F_LBL, PAD_X0 + i * q, PAD_Y1 - 14, q, 9, rz[i], C_LBL, C_PADF);
+    if (pad_cols) {
+        int w = PAD_X1 - PAD_X0;
+        for (int i = 0; i < pad_cols; i++)
+            ctext(&F_LBL, PAD_X0 + i * w / pad_cols, PAD_Y1 - 14, w / pad_cols, 9,
+                  column(tfx_eff, i), C_LBL, C_PADF);
     } else
         text(&F_LBL, PAD_X0 + 8, PAD_Y1 - 14, axis(fx_x[e]), C_LBL, C_PADF);
 }
@@ -412,7 +489,7 @@ static void cross_line(int cx, int cy, int erase)
 }
 
 /* only what the DJ must act on; nothing while it simply works */
-static const char *status(void)
+COLD static const char *status(void)
 {
     if (LOOPROLL(tfx_eff)) return tfx_on ? 0 : "FX OFF";
     if (!tfx_engine || R16(NOPSITE) != 0x0009u) return "FX ENGINE NOT INSTALLED";
@@ -461,6 +538,7 @@ static void section(int x0, int x1, int y, const char *s)   /* "-- LABEL --" */
 static void draw_panel(void)
 {
     char buf[8];
+    pad_cols = columns(tfx_eff);
     /* the whole area except the pads' tab column (x 14..111, y 230..):
      * the panel draws after the pads, and their tabs stay usable */
     fill(AR_X0, AR_Y0, AR_X1 - AR_X0, 230 - AR_Y0, C_BG);
@@ -516,13 +594,23 @@ static int intact(int k)
 }
 
 /* ------------------------------------------------------------ word ---- */
-static void set_word(void)
+COLD static void set_word(void)
 {
+    u32 e = tfx_eff & 7u, x = tfx_x & 0xFFu, y = tfx_y & 0xFFu, dep = tfx_depth & 0xFFu;
     int live = tfx_mode && tfx_engine && R16(NOPSITE) == 0x0009u && R8(MTW) == 1 &&
-               FX_LIVE(tfx_eff) && !LOOPROLL(tfx_eff) && tfx_on && (tfx_touching || tfx_hold) &&
+               FX_LIVE(tfx_eff) && tfx_on && (tfx_touching || tfx_hold) &&
                R32(MODEW) == 7u && !R8(MSOFF);
-    u32 w = 0x80000000u | 1u << 29 | (tfx_eff & 7u) << 26 | (tfx_x & 0xFFu) << 18 |
-            (tfx_y & 0xFFu) << 10 | (tfx_depth & 0xFFu) << 2;
+    if (LOOPROLL(e)) {
+        /* 2026-12-21: loop = main CPU, filter = audio chip, so they run
+         * together: the lower the finger, the more the rolled part is
+         * filtered (top third = none). Without the engine or MASTER TEMPO
+         * ROLL is the plain loop it always was. */
+        if (!tfx_roll || y > 170u) live = 0;
+        x = 30u + y; y = 110u; e = 0; dep = 255u;
+    } else if (e == 2) x = gate_x();
+    u32 w = 0x80000000u | 1u << 29 | e << 26 | x << 18 | y << 10 | dep << 2;
+    if (e == 6 && BIG) { w = 0xA0000000u | 6u << 26 | roll_len() << 10; dep = y; }
+    if (e == 3) w = 0xA0000000u | e << 26 | echo_d16() << 14 | (y >> 4) << 10;
     int shown = live || tfx_roll;
     if ((u32)shown != tfx_active) { tfx_active = (u32)shown; tfx_ver++; }
 #ifdef FX_KEY
@@ -538,8 +626,10 @@ static void set_word(void)
         int key = (signed char)R8(PST + 60u);
         if (key < -11 || key > 11 || R8(MSOFF)) key = 0;
         u32 kb = (u32)key & 31u;
-        u32 want = live ? (w & ~0x3FFu) | ((tfx_depth & 0xFFu) >> 3) << 5 | kb
-                        : key ? 0x80000000u | kb : WORD_OFF;
+        u32 want = live ? (w & ~0x3FFu) | (dep >> 3) << 5 | kb
+                        : key || (BIG && !R8(MSOFF)) ? 0x80000000u | kb : WORD_OFF;
+        /* the big engine lets echo and reverb ring out after the finger
+         * lifts; the untagged WORD_OFF would cut them */
         if (R32(KEYWORD) != want) R32(KEYWORD) = want;
         tfx_word = want;
         return;
@@ -568,7 +658,7 @@ static int inside(int x0, int y0, int x1, int y1)
      * normally erased by the pane-wide fill we now cut short. */
     return x0 >= AR_X0 && x1 <= AR_X1 && y0 >= AR_Y0 && y0 < AR_Y1 && y1 <= 320;
 }
-static void strip_stock(u32 req)
+COLD static void strip_stock(u32 req)
 {
     u32 l = R32(req), end = R32(req - 4);
     if ((l >> 29) != 5 || end <= l || end - l > 0x1000 || ((end - l) & 3))
@@ -666,6 +756,10 @@ void tfx_flush(u32 dev, u32 req)
 {
     (void)dev;
     set_word();
+    {
+        u32 lv = BIG ? 0xFFu : LIVE_SMALL;
+        if (tfx_live != lv) { tfx_live = lv; tfx_ver++; }
+    }
 #ifdef LT_ACTIVE
     {
         int l = R32(LT_ACTIVE) != 0;
@@ -788,10 +882,11 @@ int tfx_touch(int down, int x, int y)
     set_word();                               /* the word follows the finger */
     return r;
 }
-static int touch(int down, int x, int y)
+COLD static int touch(int down, int x, int y)
 {
     if (tfx_roll && (!down || R32(MODEW) != 7u || R8(MSOFF))) {
         tfx_roll = 0;                         /* roll ends: release the loop pad */
+        loop_code(-1);
         if (R32(SLIPW) != 1u) tfx_rexit = 1;  /* then RELOOP/EXIT (not in SLIP) */
         tfx_ver++;
     }
@@ -843,7 +938,9 @@ static int touch(int down, int x, int y)
         if (!tfx_touching) tfx_ver++;
         tfx_touching = 1; tfx_drag = 1;
         if (LOOPROLL(tfx_eff) && tfx_on && !tfx_rexit) {   /* the deck's own loop */
-            u32 k = roll_size();
+            u32 k = tfx_x * NROLL / 256u;
+            loop_code((int)k);
+            k %= 6u;
             if (!tfx_roll) { tfx_roll = 1; tfx_rolls++; tfx_ver++; }
             tfx_fwd[0] = 1;
             tfx_fwd[1] = BL_X0 + k * BL_STEP + BL_STEP / 2;

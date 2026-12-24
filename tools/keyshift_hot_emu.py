@@ -76,6 +76,12 @@ def main():
     m = Machine.load(snap)
     mem, d = m.mem, m.mem.dev.dspemu
     assert d is not None, "snapshot has no real DSP"
+    top = None
+    if os.path.exists(os.path.join(B, "fxe.bin")):   # big engine: its code goes to the
+        import numpy as np                            # chip's top memory, full of power-on noise
+        top = open(os.path.join(B, "fxe.bin"), "rb").read()
+        buf, o = d.bus._ram(0xC1F40000)
+        buf[o:o + 0xC0000] = np.random.default_rng(1).uniform(-1, 1, 0x30000).astype("<f4").tobytes()
     m.cpu.run(limit=10_000_000)
     land0 = bytes(d.bus.read(LAND + i, 1) for i in range(len(ks)))
     print("landing area before:", "all FF" if land0 == b"\xff" * len(ks) else land0[:16].hex())
@@ -87,6 +93,12 @@ def main():
     st_i, prev = arm(m, S, blob, "install")
     call = d.bus.read(CALL, 4)
     ddr = bytes(d.bus.read(LAND + i, 1) for i in range(len(ks)))
+    if top:
+        g = bytes(d.bus.read(0xC1F40000 + i, 1) for i in range(len(top)))
+        z = all(d.bus.read(0xC1F44000 + i, 4) == 0 for i in range(0, 0x800, 4))
+        print(f"top memory: code {'==' if g == top else '!='} fxe.bin, state zeroed {z}")
+        if g != top or not z:
+            ddr = b""
     hpia_ok = mem.r32(S["ksh_dbg"] + 4 * 11) == mem.r32(S["ksh_dbg"])
     print(f"call word {call:#x}, ks in DDR {'==' if ddr == ks else '!='} ks.bin, "
           f"HPIA restored {hpia_ok} (now {d.hpia:#x}, before probe {hpia0:#x}) "

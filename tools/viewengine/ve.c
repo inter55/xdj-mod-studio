@@ -68,6 +68,7 @@ u32 ve_clk_s = 0xFFFFFFFFu, ve_clk_sys;
 /* where the deck keeps tempo range / player / track number (deck-probed;
  * 0 = unknown: the field stays blank). Layout: address | width<<28 */
 u32 ve_a_range = 0x2B6C4014u, ve_a_player = 0x4A8BE5E8u, ve_a_trackno = 0x49D246D4u;
+#define MTAP_FN COLD
 #include "../phasemeter/mtap.h"
 
 #ifdef VE_DBG
@@ -141,6 +142,9 @@ static int pg_x0, pg_y0, pg_x1, pg_y1;      /* the box now; x1 = 0: no page up *
 #define SKIN 0x09A3D000u
 static u32 pg_cover;                        /* lines the TRACK FILTER screen covers */
 static u32 pop_bg, pop_btn;
+#define KBUP   R32(MODEW + 0x48u)           /* the deck's keyboard: 1 SEARCH, 2 HISTORY NAME */
+#define KBKEY  R32(MODEW + 0x4Cu)           /* u16 page (1 = numbers), u16 key held (0xFFFF none) */
+static u32 kb, kb_st[2];                    /* its block in the design while it is up; as drawn, per layer */
 static u32 pg_pop;                          /* MENU pop-up over the player: screens to go */
 u32 ve_pgmap, ve_pgmiss;                    /* pictures replaced / left stock (diag) */
 COLD static void pg_set(void)
@@ -488,38 +492,33 @@ COLD static int keyname(char *o)
     return n;
 }
 
-COLD static void camelot(const char *k, char *o)
+/* the key text -> 0..11 (C = 0), | 16 = minor; -1 = no key */
+static const u8 KBASE[7] = {9, 11, 0, 2, 4, 5, 7};          /* A..G */
+COLD static int key_pc(const char *k)
 {
-    static const char *const MIN[12] = {"Abm", "Ebm", "Bbm", "Fm", "Cm", "Gm", "Dm", "Am", "Em", "Bm", "F#m", "Dbm"};
-    static const char *const MAJ[12] = {"B", "F#", "Db", "Ab", "Eb", "Bb", "F", "C", "G", "D", "A", "E"};
-    static const char *const ALI[10][2] = {{"G#m", "Abm"}, {"D#m", "Ebm"}, {"A#m", "Bbm"}, {"C#m", "Dbm"},
-                                           {"Gb", "F#"}, {"C#", "Db"}, {"G#", "Ab"}, {"D#", "Eb"},
-                                           {"A#", "Bb"}, {"Gbm", "F#m"}};
-    const char *s = k;
-    for (int i = 0; i < 10; i++) {
-        const char *a = ALI[i][0];
-        int j = 0;
-        while (a[j] && a[j] == k[j]) j++;
-        if (!a[j] && !k[j]) { s = ALI[i][1]; break; }
-    }
-    for (int m = 0; m < 2; m++)
-        for (int i = 0; i < 12; i++) {
-            const char *a = m ? MAJ[i] : MIN[i];
-            int j = 0;
-            while (a[j] && a[j] == s[j]) j++;
-            if (!a[j] && !s[j]) {
-                int n = i + 1, p = 0;
-                if (n >= 10) o[p++] = '1';
-                o[p++] = (char)('0' + n % 10);
-                o[p++] = m ? 'B' : 'A';
-                o[p] = 0;
-                return;
-            }
-        }
-    o[0] = 0;
+    if (k[0] < 'A' || k[0] > 'G') return -1;
+    int v = KBASE[k[0] - 'A'], i = 1;
+    if (k[i] == '#') { v++; i++; } else if (k[i] == 'b') { v--; i++; }
+    return (v + 12) % 12 | (k[i] == 'm' ? 16 : 0);
+}
+/* wheel number: a fifth up = one step; 8B = C, 8A = Am */
+COLD static int camelot(int pc, char *o)
+{
+    int n = (7 * ((pc & 15) + (pc & 16 ? 3 : 0)) + 7) % 12 + 1, p = 0;
+    if (n >= 10) o[p++] = '1';
+    o[p++] = (char)('0' + n % 10);
+    o[p++] = pc & 16 ? 'A' : 'B';
+    o[p] = 0;
+    return p;
 }
 
-typedef struct { u32 rem_ms, len_ms, pos_ms, wpos_ms; int warn; } now_t;
+typedef struct { u32 rem_ms, len_ms, pos_ms, wpos_ms, sys; int warn; } now_t;     /* sys: the 1 ms clock then */
+/* One moment for one picture (2026-12-23, deck video: the meter 20..40 ms behind
+ * the waveform, the linked deck's row ~20 ms ahead of ours with SYNC on): the UI
+ * layer takes ~25 ms to draw and the waveform came after it, each looking at the
+ * position and the clock for itself. */
+static now_t N;
+u32 ve_lag;                                 /* ms from the UI's moment to the waveform's (diag) */
 
 /* the deck updates its position word in steps (tens of ms); the waveform
  * scrolls from a position carried forward on the 1 ms clock between steps
@@ -556,7 +555,7 @@ COLD static void now(now_t *n)
 {
     u32 len = R32(UNCACHED(LEN150));
     n->len_ms = len && len < 150u * 60u * 180u ? len * 20u / 3u : 0;
-    n->pos_ms = R32(UNCACHED(POSMS));
+    n->pos_ms = R32(UNCACHED(POSMS)); n->sys = R32(UNCACHED(SYSMS));
     if ((int)n->pos_ms < 0) n->pos_ms = 0;
     if (n->pos_ms > n->len_ms) n->pos_ms = n->len_ms;
     n->wpos_ms = smooth_pos(n->pos_ms);
@@ -568,7 +567,7 @@ COLD static void now(now_t *n)
 /* beats from the play position up to the next set hot cue (A-C slots),
  * shown as bars.beat like the CDJ's countdown; "--.-" with none ahead */
 #define SLOTS 0x0B6C4118u
-COLD static int cuebars(const now_t *n, char *o)
+COLD static u32 next_cue(const now_t *n)      /* ms, all ones = none ahead */
 {
     u32 cue = 0xFFFFFFFFu;
     for (u32 k = 0; k < 3; k++) {
@@ -577,8 +576,13 @@ COLD static int cuebars(const now_t *n, char *o)
         u32 ms = R32(UNCACHED(b + 0x0C));
         if (st && st != 0xFFFFu && ms > n->pos_ms && ms < cue) cue = ms;
     }
+    return n->len_ms ? cue : 0xFFFFFFFFu;
+}
+COLD static int cuebars(const now_t *n, char *o)
+{
+    u32 cue = next_cue(n);
     u32 cnt = R32(UNCACHED(BEATCNT));
-    if (cue == 0xFFFFFFFFu || cnt < 2 || cnt > 20000u || !n->len_ms) {
+    if (cue == 0xFFFFFFFFu || cnt < 2 || cnt > 20000u) {
         o[0] = '-'; o[1] = '-'; o[2] = '.'; o[3] = '-'; o[4] = 0; return 4;
     }
     /* first beat after pos, first beat after cue (binary searches) */
@@ -616,7 +620,6 @@ COLD static int shift_now(void)                  /* live key shift, semitones (0
 COLD static int key_at(int d, char *o)           /* the track's key, d semitones up */
 {
     static const char *const N[12] = {"C", "C#", "D", "Eb", "E", "F", "F#", "G", "Ab", "A", "Bb", "B"};
-    static const u8 base[7] = {9, 11, 0, 2, 4, 5, 7};          /* A..G */
     char k[8];
     o[0] = '-'; o[1] = 0;
     if (!keyname(k)) return 1;
@@ -627,19 +630,13 @@ COLD static int key_at(int d, char *o)           /* the track's key, d semitones
         o[q] = k[i]; o[q + 1] = 0;
         return q + 1;
     }
-    if (k[0] < 'A' || k[0] > 'G') return 1;
-    int v = base[k[0] - 'A'], i = 1, p = 0;
-    if (k[i] == '#') { v++; i++; } else if (k[i] == 'b') { v--; i++; }
-    v = (v + d + 48) % 12;
-    for (const char *c = N[v]; *c; ) o[p++] = *c++;
-    if (k[i] == 'm') o[p++] = 'm';
+    int v = key_pc(k), p = 0;
+    if (v < 0) return 1;
+    v = ((v & 15) + d + 48) % 12 | (v & 16);
+    if (ve_camelot) return camelot(v, o);
+    for (const char *c = N[v & 15]; *c; ) o[p++] = *c++;
+    if (v & 16) o[p++] = 'm';
     o[p] = 0;
-    if (ve_camelot) {
-        char t[6];
-        for (i = 0; i <= p; i++) t[i] = o[i];
-        camelot(t, o);
-        for (p = 0; o[p]; ) p++;
-    }
     return p;
 }
 COLD static int key_from(char *o)                /* " (+2 from F#m)" while the key is shifted */
@@ -665,8 +662,8 @@ static int cpy(char *o, const char *s)
 COLD static int fx_text(int i, char *o)          /* TOUCH FX panel (ids = tools/touchfx/tfx.c) */
 {
     static const char *const NM[8] = {"FILTER", "CRUSH", "GATE", "ECHO", "FLANGER", "PITCH", "ROLL", "REVERB"};
-    static const char *const AX[8] = {"CUTOFF", "RATE", "SPEED", "TIME", "RATE", "SEMITONES", "LOOP 1/2 - 4", "DECAY"};
-    static const char *const AY[8] = {"RESONANCE", "BITS", "DEPTH", "FEEDBACK", "DEPTH", "", "", "DEPTH"};
+    static const char *const AX[8] = {"CUTOFF", "RATE", "BEATS 1/2 - 1/16", "BEATS 1/8 - 2", "RATE", "SEMITONES", "LOOP 1/16 - 4", "LENGTH"};
+    static const char *const AY[8] = {"RESONANCE", "BITS", "DEPTH", "FEEDBACK", "DEPTH", "", "FILTER", "TONE"};
     u32 e = R32(TFX_EFF) & 7u;
     if (i == 0) return cpy(o, NM[e]);
     if (i == 1) return cpy(o, AX[e]);
@@ -798,7 +795,7 @@ COLD static int text_of(int src, const now_t *n, char *o)
     case 12: o[0] = 'M'; o[1] = 'T'; o[2] = 0; return 2;
     case 8: return key_at(shift_now(), o);                      /* as it sounds */
     case 23: return key_from(o);
-    case 9: { char k[5]; if (keyname(k)) { if (k[0] <= '9') { int i = 0; while ((o[i] = k[i]) != 0) i++; } else camelot(k, o); } else o[0] = 0; if (!o[0]) { o[0] = '-'; o[1] = 0; } return 1; }
+    case 9: { char k[5]; if (keyname(k)) { if (k[0] <= '9') { int i = 0; while ((o[i] = k[i]) != 0) i++; } else { int v = key_pc(k); o[0] = 0; if (v >= 0) camelot(v, o); } } else o[0] = 0; if (!o[0]) { o[0] = '-'; o[1] = 0; } return 1; }
     case 15: {                                  /* wall clock H:MM (24 h) */
         if (ve_clk_s >= 86400u) { o[0] = 0; return 0; }
         u32 t = (ve_clk_s + (R32(UNCACHED(SYSMS)) - ve_clk_sys) / 1000u) % 86400u;
@@ -837,6 +834,15 @@ COLD static int text_of(int src, const now_t *n, char *o)
         return pv_text(src - 30, o);
     case 22: return cpy(o, R32(UNCACHED(0x0B6C3D4Cu)) ? "LOOP" : "");   /* a loop is playing */
     case 16: return cuebars(n, o);              /* bars.beat to the next hot cue */
+    case 24: {                                  /* the same as time, m:ss ("" = none ahead) */
+        u32 t = next_cue(n);
+        o[0] = 0;
+        if (t == 0xFFFFFFFFu) return 0;
+        t = (t - n->pos_ms) / 1000u;
+        int p = num(o, t / 60u);
+        o[p++] = ':'; put2(o + p, t % 60u); o[p + 2] = 0;
+        return p + 2;
+    }
     case 17: case 18: case 19: {                /* deck-probed numbers */
         u32 a = src == 17 ? ve_a_range : src == 18 ? ve_a_player : ve_a_trackno;
         if (!a) { o[0] = 0; return 0; }
@@ -1048,27 +1054,33 @@ static void draw_text(const field_t *f, const now_t *n)
 
 /* the beat the position is in (index into the deck's beat grid) and how far
  * through it (0..255); -1 without a grid */
+#define NOX 0x7000000
 static int master_x(u32 sms, int step, int *bar0)     /* px from the playhead to the last beat */
 {
     const mtap *m = &mt[m_sel];
-    if (!m->p) return -9999;
+    if (!m->p) return NOX;
     int now_ = (int)sms, lim = (int)(m->a + 2u * m->p);
     if (now_ - lim > 0) now_ = lim;             /* the other deck stopped: hold still */
     *bar0 = (int)(m->bar - 1);
-    return ((int)m->a - now_) * step / (int)m->p;
+    return -(((now_ - (int)m->a) * step + (int)(m->p / 2u)) / (int)m->p);          /* the nearest pixel */
 }
 
-static int beat_frac(u32 ms, int *fr)
+/* The rulers are drawn to the scale of the big waveform, at every zoom: a tick stands
+ * right over its beat line (deck video 2026-12-23: 28 px a beat over a waveform with 47
+ * reads as "terribly out of sync"). beat_at: the beat at or before `ms` (0 before the
+ * first), and bsp = the px (Q8) of a beat there. -1 = no beat grid. */
+static u32 wv_ppx(void), wv_zoom;
+static int bsp;
+COLD static __attribute__((noinline)) int col_of(u32 ms) { return (int)((ms * 3u / 20u << 8) / wv_ppx()); }     /* waveform column of a time */
+COLD static int beat_at(u32 ms, const field_t *f)
 {
-    u32 cnt = R32(UNCACHED(BEATCNT));
-    *fr = 0;
-    if (cnt < 2 || cnt > 20000u || ms < R32(UNCACHED(BEATTAB))) return -1;
-    u32 lo = 0, hi = cnt;
+    u32 cnt = R32(UNCACHED(BEATCNT)), lo = 0, hi = cnt;
+    bsp = f->seg[1].wcol << 8;
+    if (cnt < 2 || cnt > 20000u || !HDR(H_WAVE)) return -1;
     while (lo + 1 < hi) { u32 m = (lo + hi) / 2; if (R32(UNCACHED(BEATTAB + 8u * m)) <= ms) lo = m; else hi = m; }
-    if (lo + 1 < cnt) {
-        u32 a = R32(UNCACHED(BEATTAB + 8u * lo)), b = R32(UNCACHED(BEATTAB + 8u * (lo + 1)));
-        if (b > a) *fr = (int)((ms - a) * 256u / (b - a));
-    }
+    u32 b = BEATTAB + 8u * (lo + 1 < cnt ? lo : lo - 1);
+    b = (R32(UNCACHED(b + 8u)) - R32(UNCACHED(b))) * 9830u / wv_ppx();      /* 150 entries a second */
+    if (b - 1024u < 0x20000u) bsp = (int)b;
     return (int)lo;
 }
 
@@ -1076,8 +1088,8 @@ static int boxes(void) { return R32(PM_PREV) && R32(PM_MODE) == 0; }        /* U
 static int box_beat(const field_t *f, const now_t *n)  /* 1..4, 0 = none: which box is lit */
 {
     if (!f->nseg) { u32 b = R8(UNCACHED(BEATB)); return n->len_ms && b <= 4u ? (int)b : 0; }
-    int b0 = 0, x = master_x(R32(UNCACHED(SYSMS)), 256, &b0);
-    if (x == -9999) return 0;
+    int b0 = 0, x = master_x(n->sys, 256, &b0);
+    if (x == NOX) return 0;
     while (x > 0) { x -= 256; b0--; }
     while (x <= -256) { x += 256; b0++; }
     return (b0 & 3) + 1;
@@ -1101,12 +1113,12 @@ COLD static u32 field_key(const field_t *f, const now_t *n)
     if (f->kind == 5) return art_ver * 2u + 1u;
     if (f->kind == 4 && boxes()) return 0xF0000000u + (u32)box_beat(f, n);
     if (f->kind == 4 && f->nseg) {
-        int b0 = 0, x = master_x(R32(UNCACHED(SYSMS)), f->seg[1].wcol, &b0);
-        return (u32)(x + 20000) * 8u + (u32)b0;
+        beat_at(n->wpos_ms, f);
+        int b0 = 0, x = master_x(n->sys, bsp, &b0);
+        return ((u32)(x >> 8) * 8u + (u32)b0) ^ (u32)bsp << 16;
     }
     if (f->kind == 4) {
-        int fr, i = beat_frac(n->wpos_ms, &fr);
-        return (u32)i * 64u + (u32)(fr * f->seg[1].wcol >> 8) + 1u;
+        return (u32)col_of(n->wpos_ms) ^ wv_zoom << 28 ^ R32(UNCACHED(BEATCNT)) << 20;
     }
     return 0;
 }
@@ -1132,7 +1144,7 @@ COLD static void disc(int cx, int cy, int r, u16 c, int ring, u16 rc)
         }
 }
 
-static void draw_field(const field_t *f, const now_t *n)
+COLD static void draw_field(const field_t *f, const now_t *n)   /* (the pixels: draw_text, fill_rect, bg_rect) */
 {
     if (f->kind == 1) {
         bg_rect(f->bx0, f->by0, f->bx1, f->by1);
@@ -1149,33 +1161,29 @@ static void draw_field(const field_t *f, const now_t *n)
     } else if (f->kind == 4 && boxes()) {       /* TYPE 2: four boxes, like the deck's own meter */
         int b = box_beat(f, n), w = (f->bx1 - f->bx0 - 18) / 4;
         bg_rect(f->bx0, f->by0, f->bx1, f->by1);
+        if (f->nseg && !b) return;              /* nobody to show */
         for (int i = 0; i < 4; i++) {
             int x = f->bx0 + i * (w + 6);
             u16 c = f->seg[0].col;
             fill_rect(x, f->by0, x + w, f->by1 - 1, c);
             if (i != b - 1) fill_rect(x + 1, f->by0 + 1, x + w - 1, f->by1 - 2, (u16)(c >> 2 & 0x39E7u));
         }
-    } else if (f->kind == 4 && f->nseg) {       /* the linked deck's ruler */
+    } else if (f->kind == 4) {                  /* live beat ruler (nseg: the linked deck's): ticks scroll past the playhead */
         bg_rect(f->bx0, f->by0, f->bx1, f->by1);
+        if (f->nseg && !mt[m_sel].p) return;    /* nobody to show */
         fill_rect(f->bx0, f->y, f->bx1, f->y + 2, f->seg[0].col);
-        int sp = f->seg[1].wcol, b0 = 0, x0 = master_x(R32(UNCACHED(SYSMS)), sp, &b0);
-        if (x0 == -9999) return;
-        for (int k = -16; k <= 16; k++) {
-            int x = f->x + x0 + k * sp, bar = ((b0 + k) & 3) == 0;
+        int i = beat_at(n->wpos_ms, f), x0 = 0, own = !f->nseg;
+        if (own && i < 0) return;
+        if (!own) x0 = master_x(n->sys, bsp, &i);
+        for (int k = -60; k <= 60; k++) {
+            int x, j = i + k, bar = (j & 3) == 0;
+            if (own) {                          /* the waveform's own columns (ring_update, beat_in) */
+                if (j < 0 || (u32)j >= R32(UNCACHED(BEATCNT))) continue;
+                u32 q = BEATTAB + 8u * (u32)j;
+                x = f->x + col_of(R32(UNCACHED(q)) + 6u) - col_of(n->wpos_ms);
+                bar = R32(UNCACHED(q + 4u)) == 1;
+            } else x = f->x + ((x0 + k * bsp + 128) >> 8);
             if (x < f->bx0 || x >= f->bx1) continue;
-            int y0 = f->ax ? f->y : f->y - 6, y1 = f->ax ? f->y + 7 : f->y + 1;
-            fill_rect(x, y0, x + (bar ? 2 : 1), y1, bar ? f->seg[1].col : f->seg[0].wcol);
-        }
-    } else if (f->kind == 4) {                  /* live beat ruler: ticks scroll past the playhead */
-        bg_rect(f->bx0, f->by0, f->bx1, f->by1);
-        fill_rect(f->bx0, f->y, f->bx1, f->y + 2, f->seg[0].col);
-        int fr, i = beat_frac(n->wpos_ms, &fr), sp = f->seg[1].wcol;
-        if (i < 0 || sp < 4) return;
-        u32 cnt = R32(UNCACHED(BEATCNT));
-        for (int k = -16; k <= 16; k++) {
-            int x = f->x + (k * sp) - (fr * sp >> 8);
-            if (x < f->bx0 || x >= f->bx1 || i + k < 0 || (u32)(i + k) >= cnt) continue;
-            int bar = R32(UNCACHED(BEATTAB + 8u * (u32)(i + k) + 4u)) == 1;
             int y0 = f->ax ? f->y : f->y - 6, y1 = f->ax ? f->y + 7 : f->y + 1;
             fill_rect(x, y0, x + (bar ? 2 : 1), y1, bar ? f->seg[1].col : f->seg[0].wcol);
         }
@@ -1325,6 +1333,14 @@ COLD static int same_track(u32 ctx)
     return any && agree >= 380;                 /* nothing loaded = all zero on both sides */
 }
 
+/* a detail section (150 entries a second) of the loaded track: as many entries
+ * as the player's own length word says, +-1 s */
+COLD static int fits(u32 a, u32 esz)
+{
+    const u8 *p = (const u8 *)a;
+    int d = (int)((be32(p + 8) - be32(p + 4)) / esz) - (int)R32(UNCACHED(LEN150));
+    return d > -150 && d < 150;
+}
 /* a track from the other deck: the LINK colour mod (tools/linkrgb.py) fetches
  * its PWV4 / PWV5 into the snapshot slots; ours only if the length fits */
 COLD static int link_there(void)
@@ -1332,9 +1348,7 @@ COLD static int link_there(void)
     if (R32(UNCACHED(RGB_SLOT5)) != TAG_PWV5 || R32(UNCACHED(RGB_SLOT4)) != TAG_PWV4) return 0;
     const u8 *p = (const u8 *)UNCACHED(RGB_SLOT5);
     u32 hl = be32(p + 4), len = be32(p + 8);
-    if (hl < 12 || hl >= len || len > 0x40000u) return 0;
-    int d = (int)((len - hl) / 2u) - (int)R32(UNCACHED(LEN150));
-    return d > -150 && d < 150;
+    return hl >= 12 && hl < len && len <= 0x40000u && fits((u32)p, 2);
 }
 /* UTILITY > WAVEFORM COLOR in a look: 3-BAND = the look's own colours; RGB and
  * BLUE come from the track's private copy (tools/rgb_detail.py COPY5, also
@@ -1343,58 +1357,63 @@ static u32 wm;                                   /* 0 3-band, 1 RGB, 2 blue */
 static u32 src_kind;                             /* 1 = this deck's stick, 2 = LINK colours */
 COLD static u32 src_sec(u32 ctx, u32 tag)
 {
-    if (src_kind == 1) return find_sec(ctx, tag);
-    if (src_kind == 2) {                         /* LINK: what tools/linkrgb.py fetched */
-        u32 a = tag == TAG_PWV5 ? RGB_SLOT5 : tag == TAG_PWV4 ? RGB_SLOT4 :
-                tag == TAG_PWV6 ? RGB_SLOT6 : tag == TAG_PWV7 ? RGB_SLOT7 : 0;
+    u32 a = 0;
+    if (src_kind == 1) a = find_sec(ctx, tag);
+    else if (src_kind == 2) {                    /* LINK: what tools/linkrgb.py fetched */
+        a = tag == TAG_PWV5 ? RGB_SLOT5 : tag == TAG_PWV4 ? RGB_SLOT4 :
+            tag == TAG_PWV6 ? RGB_SLOT6 : RGB_SLOT7;
         /* the plain address: copy_sec's ok_ptr refuses P2 (0xA...) ones, so
          * until 2026-12-16 the looks never used a LINK fetch at all */
-        return a && R32(a) == tag ? a : 0;
+        if (R32(a) != tag) a = 0;
     }
-    return 0;
+    /* the deck reads a track's .DAT (overview, what same_track looks at) and
+     * its .EXT (these) one after the other: for a moment the big waveform's
+     * data can still be the track before */
+    if (a && ((tag == TAG_PWV7 && !fits(a, 3)) || (tag == TAG_PWV5 && !fits(a, 2)))) a = 0;
+    return a;
 }
-COLD static u32 sec_sig(u32 ctx)                      /* what there is to load, as one number */
+/* a section as one number, from its length and 64 words all over it: the same
+ * data at another address stays the same */
+COLD static u32 sec_sum(u32 h, u32 a)
 {
-    static const u32 T[4] = {TAG_PWV7, TAG_PWV5, TAG_PWV6, TAG_PWV4};
-    u32 h = src_kind;
-    for (int i = 0; i < 4; i++) {
-        u32 a = src_sec(ctx, T[i]);
-        h = h * 33u + a;
-        if (a) h = h * 33u + be32((const u8 *)a + 8);
-    }
-    return h;
+    h *= 33u;
+    if (!a) return h;
+    u32 n = be32((const u8 *)a + 8), st = (n >> 8) << 2;
+    if (!ok_ptr(a & 0x1FFFFFFFu, n)) return h;
+    for (u32 i = 0; i < 64; i++, a += st) h = h * 33u + R32(a);
+    return h + n;
 }
 
 COLD static void track_update(void)
 {
+    static const u32 T[4] = {TAG_PWV7, TAG_PWV5, TAG_PWV6, TAG_PWV4};
     static u32 again, sig;
-    u32 h = 5381u, z, mo, cx = R32(CTX_TAB);
-    /* RGB / BLUE draw from the private copy, which the stock overview fills
-     * only when it repaints: right after a load it is often still empty, so
-     * the look showed 3-BAND until MENU (GitHub #20, 2026-12-16). Fill it
-     * from this deck's own stick when the cache holds the loaded track. */
-    if (!link_there() && same_track(cx)) {
-        copy_sec(find_sec(cx, TAG_PWV5), RGB_SLOT5, 0x40000u, 2, &z);
-        copy_sec(find_sec(cx, TAG_PWV4), RGB_SLOT4, 0x2000u, 6, &z);
-    }
-    mo = R8(MODEB) > 1u || !link_there() ? 0u : R8(MODEB) ? 1u : 2u;
-    if (mo != wm) { wm = mo; ve_trk_ver++; }
-    for (u32 i = 0; i < 200; i++) h = h * 33u + R32(UNCACHED(PREVIEW + 4 * i));
+    u32 h = R32(UNCACHED(LEN150)), z, q, i, ctx = R32(CTX_TAB), old = src_kind;
+    for (i = 0; i < 200; i++) h = h * 33u + R32(UNCACHED(PREVIEW + 4 * i));
     /* the overview is filled in BEFORE the deck has read the track's colour
      * sections: one early "no" used to leave the stock blue waveform up for the
-     * whole track (2026-12-13) -> ask again every 16th screen until it is there */
-    int retry = h == ve_trk_hash;
-    if (retry && ((ve_ok7 && ve_ok6) || (++again & 15))) return;
-    u32 ctx = R32(CTX_TAB);
+     * whole track (2026-12-13), and one early "yes" the track before's (2.1.1)
+     * -> look again every few screens, also after both waveforms are there */
+    int retry = h == ve_trk_hash, have = retry && ve_ok7 && ve_ok6;
+    if (retry && (++again & (have ? 31u : 3u))) return;
     src_kind = same_track(ctx) ? 1 : link_there() ? 2 : 0;
-    if (retry) {
-        if (!src_kind) return;
-        u32 q = sec_sig(ctx);
-        if (q == sig) return;                        /* tried that very data already */
-        sig = q;
-        if (!(src_sec(ctx, TAG_PWV7) || src_sec(ctx, TAG_PWV5)) ||
-            !(src_sec(ctx, TAG_PWV6) || src_sec(ctx, TAG_PWV4))) return;
-    } else sig = 0;
+    if (have && src_kind != 1 && src_kind != old) { src_kind = old; return; }    /* browsing: the cache is another track's now */
+    for (q = src_kind, i = 0; i < 4; i++) q = sec_sum(q, src_sec(ctx, T[i]));
+    if (!(src_sec(ctx, TAG_PWV7) || src_sec(ctx, TAG_PWV5)) ||
+        !(src_sec(ctx, TAG_PWV6) || src_sec(ctx, TAG_PWV4))) src_kind = 0;       /* not (all) there yet */
+    i = !retry || (src_kind && q != sig);        /* 0 = nothing new; only the private copy may be missing */
+    if (i) sig = q;
+    /* RGB / BLUE draw from the private copy, which the stock overview fills
+     * only when it repaints: right after a load it is often still empty, so
+     * the look showed 3-BAND until MENU (GitHub #20, 2026-12-16), or still the
+     * last track's (2.1.1), or emptied while another track is browsed. Fill it
+     * from this deck's own stick. */
+    if (src_kind == 1 && (i || !link_there()) && (q = src_sec(ctx, TAG_PWV5)) && be32((const u8 *)q + 8) <= 0x40000u) {
+        copy_sec(q, RGB_SLOT5, 0x40000u, 2, &z);
+        R32(UNCACHED(RGB_SLOT4)) = 0;            /* never this track's big waveform over the last one's overview */
+        copy_sec(src_sec(ctx, TAG_PWV4), RGB_SLOT4, 0x2000u, 6, &z);
+    }
+    if (!i) { if (have) src_kind = old; return; }
     ve_ok7 = ve_ok6 = ve_src7 = ve_src6 = 0;
     if (src_kind) {
         u32 n7 = copy_sec(src_sec(ctx, TAG_PWV7), VE_S7, VE_S7_MAX, 3, &s7_sh);
@@ -1476,7 +1495,7 @@ static int wave_ok(void)
     return (ve_ok7 || wm) && w > 16 && h > 16 && (u32)(wv_st() * h * 2) <= VE_RING_MAX;
 }
 
-static int beat_in(u32 i0, u32 i1)          /* 0 none, 1 beat, 2 bar */
+COLD static int beat_in(u32 i0, u32 i1)          /* 0 none, 1 beat, 2 bar */
 {
     u32 n = R32(UNCACHED(BEATCNT));
     if (!n || n > 20000u) return 0;
@@ -1528,7 +1547,7 @@ static int col_rgb(u32 i0, u32 i1, int half, int *dh, u16 *c)
     return 1;
 }
 /* hot cues on the big waveform: their columns (1/150 s -> column) */
-static void cues_find(u32 ppx)
+COLD static void cues_find(u32 ppx)
 {
     int hc = R32(HC_HEAD) != 0;
     qc_n = 0;
@@ -1574,11 +1593,17 @@ static void col_draw(int a, int play)
     u32 hl = be32((const u8 *)UNCACHED(VE_S7) + 4);
     const u8 *d = (const u8 *)UNCACHED(VE_S7 + hl);
     int dh[3] = {0, 0, 0};
-    u32 i0 = 0, i1 = 0, b0 = 0, b1 = 0;
+    u32 i0 = 0, i1 = 0;
+    int bt = 0;                                /* beat line in this column: 1 beat, 2 bar */
     if (a >= 0) {
+        /* everything the column covers, not just the entry it draws (one per
+         * column in the CDJ looks: every third beat had no line, 2026-12-23);
+         * a bar is two columns wide */
+        u32 b0 = (u32)a * ppx >> 8;
+        bt = beat_in(b0, ((u32)a + 1u) * ppx >> 8);
+        if (!bt && a && beat_in(((u32)a - 1u) * ppx >> 8, b0) == 2) bt = 2;
         i0 = (u32)a * ppx >> 8; i1 = ((u32)a + 1u) * ppx >> 8;
         if (i1 <= i0 || ((opt & 0x8000u) && wv_zoom >= 2u)) i1 = i0 + 1;
-        b0 = i0; b1 = i1;
         if (wm) own = col_rgb(i0, i1, half, dh, sc);
         else {
         if (s7_sh) { i1 = ((i1 - 1) >> s7_sh) + 1; i0 >>= s7_sh; }
@@ -1641,6 +1666,8 @@ static void col_draw(int a, int play)
         cl = sc[0]; cm = sc[1];
         if (played && wm == 2u) { cl = blend(pal[0], cl, 2); cm = blend(pal[0], cm, 2); }
     }
+    u16 bc = pal[6 + (bt ? bt : 1)];
+    if (bt) bg = blend(bg, bc, 1);             /* faint all the way down behind the waveform ... */
     int head = a == play || a == play - 1, glow = a == play - 2 || a == play + 1;
     for (int dy = 0; dy <= cy; dy++) {
         u16 c = bg;
@@ -1653,18 +1680,11 @@ static void col_draw(int a, int play)
         if (yt >= 0) { c0[yt * st] = c; c1[yt * st] = c; }
         if (yb < vh && dy) { c0[yb * st] = c; c1[yb * st] = c; }
     }
-    if (a >= 0 && !head) {                       /* beat grid ticks top and bottom */
-        int b = beat_in(b0, b1);
-        if (b) {
-            u16 c = b == 2 ? pal[8] : pal[7];
-            int len = (b == 2 ? 8 : 4) >> wv_sh();
-            if (len < 1) len = 1;
-            for (int y = 0; y < len; y++) {
-                c0[y * st] = c; c1[y * st] = c;
-                c0[(vh - 1 - y) * st] = c; c1[(vh - 1 - y) * st] = c;
-            }
+    if (bt && !head)                             /* ... full colour at both ends, over it */
+        for (int y = (bt == 2 ? 20 : 12) >> wv_sh(); y-- > 0; ) {
+            c0[y * st] = c1[y * st] = bc;
+            c0[(vh - 1 - y) * st] = c1[(vh - 1 - y) * st] = bc;
         }
-    }
     if (a >= 0 && !head)                         /* hot cues: a line and a flag in the cue's colour */
         for (u32 i = 0; i < qc_n; i++) {
             int d = a - qc[i];
@@ -1676,7 +1696,7 @@ static void col_draw(int a, int play)
     ve_cols++;
 }
 
-static void ring_update(const now_t *n)
+COLD static void ring_update(const now_t *n)
 {
     int vw = wv_w();
     u32 z = R32(ZOOMW);
@@ -1684,8 +1704,7 @@ static void ring_update(const now_t *n)
     if (z != wv_zoom) { wv_zoom = z; rg_valid = 0; }
     u32 ppx = wv_ppx();
     cues_find(ppx);
-    u32 cur = n->wpos_ms * 3u / 20u;
-    int play = (int)((cur << 8) / ppx);
+    int play = col_of(n->wpos_ms);
     int a0 = play - (int)R16(WB(8));
     int la = 0, lb = 0, oa = lp_a, ob = lp_b;
     if (R32(UNCACHED(LOOPREC)) & 8u) {
@@ -1734,14 +1753,35 @@ static int menu_hit(int x0, int y0, int x1, int y1)
     u32 ma = ve_menu ? menu_at() : 0;
     return ma && x1 > MI(ma, 4) && x0 <= MI(ma, 6) && y1 > MI(ma, 5) && y0 <= MI(ma, 7);
 }
-static int field_hid(const field_t *f)
+/* UTILITY > VINYL MIXING MODE (MSHIDE): BPM numbers, beat rulers, beat dots
+ * and SYNC / MASTER (off_ctl) are left out; kind 6 = something of theirs in the
+ * still picture (the BPM's frame, the unlit buttons), painted over then */
+COLD static int gone(const field_t *f)
 {
-    if (!ve_menu) return 0;
+    u32 k = f->kind, s = f->seg[0].src;
+    return R8(MSHIDE) && (k == 3 || k == 4 || k == 6 || (k == 1 && (s - 10u < 2u || s - 20u < 2u)));
+}
+COLD static void field_box(const field_t *f, int *b)
+{
+    b[0] = f->bx0; b[1] = f->by0; b[2] = f->bx1; b[3] = f->by1;
     if (f->kind == 3) {                         /* dots: x, y = the first one's centre */
         int hh = f->by1 ? f->by1 : f->bx0;
-        return menu_hit(f->x - f->bx0, f->y - hh, f->x + 3 * f->bx1 + f->bx0 + 1, f->y + hh + 1);
+        b[0] = f->x - f->bx0 - 1; b[1] = f->y - hh - 1; b[2] = f->x + 3 * f->bx1 + f->bx0 + 2; b[3] = f->y + hh + 2;
     }
-    return menu_hit(f->bx0, f->by0, f->bx1, f->by1);
+}
+COLD static void put_away(const field_t *f)
+{
+    int b[4];
+    field_box(f, b);
+    bg_rect(b[0], b[1], b[2], b[3]);
+    if (f->kind == 6) fill_rect(b[0], b[1], b[2], b[3], f->seg[0].col);
+}
+COLD static int field_hid(const field_t *f)
+{
+    int b[4];
+    if (!ve_menu) return 0;
+    field_box(f, b);
+    return menu_hit(b[0], b[1], b[2], b[3]);
 }
 
 /* point the stock centre-waveform present list at the ring */
@@ -1924,10 +1964,13 @@ static u8 lit_drawn[NSLOT][MAXCTL], zlit[40];   /* zlit: last seen light per sto
 
 static u32 nctl(void)
 {
-    u32 n = HDR(H_CTL) ? R32(cb + HDR(H_CTL)) : 0;
+    u32 n = cb && HDR(H_CTL) ? R32(cb + HDR(H_CTL)) : 0;
     return n > MAXCTL ? MAXCTL : n;
 }
 static const ctl_t *ctl(u32 i) { return (const ctl_t *)(cb + HDR(H_CTL) + 4u + 24u * i); }
+
+/* SYNC (11) and MASTER (12): not there in VINYL MIXING MODE */
+COLD static int off_ctl(const ctl_t *c) { return R8(MSHIDE) && c->zone - 11u < 2u; }
 
 extern u32 ve_nprev;
 extern void ve_needle(void);
@@ -1950,7 +1993,7 @@ int ve_needle_c(int x)
 
 static void zone_menu_one(const ctl_t *c, volatile u32 *z)
 {
-    if (ve_menu) { z[0] = (u32)c->dx; z[1] = (u32)c->dy; z[2] = (u32)c->dw; z[3] = (u32)c->dh; }
+    if (ve_menu && !off_ctl(c)) { z[0] = (u32)c->dx; z[1] = (u32)c->dy; z[2] = (u32)c->dw; z[3] = (u32)c->dh; }
     else { z[0] = 0; z[1] = 0; z[2] = 0; z[3] = 0; }
 }
 
@@ -1979,6 +2022,7 @@ COLD static void zones(int on)
             if (z[0] != (u32)c->sx || z[1] != (u32)c->sy) { zone_save[i][0] = 0xFFFFFFFFu; continue; }
             if (c->pad & 1) { zone_menu_one(c, z); continue; }
             z[0] = (u32)c->dx; z[1] = (u32)c->dy; z[2] = (u32)c->dw; z[3] = (u32)c->dh;
+            if (off_ctl(c)) z[2] = z[3] = 0;
             if (c->zone == 13 && c->dw != 500 && (z[4] & 0x1FFFFFFFu) >= 0x08000000u) {
                 ve_nprev = z[4];                    /* needle: scale the touch (see ve_needle) */
                 nd_x = c->dx; nd_w = c->dw;
@@ -2044,7 +2088,19 @@ static void draw_pic(u32 off, int x0, int y0)
     }
 }
 
-static void lit_update(int k)
+/* the open menu's row picture */
+COLD static void menu_pic(u32 ma)
+{
+    int x = MI(ma, 4), y = MI(ma, 5);
+    draw_pic(R32(ma + 16u), x, y);
+    u16 bg = L[(y + 1) * S + x + 1];
+    for (u32 i = 0, n = nctl(); i < n; i++) {
+        const ctl_t *c = ctl(i);
+        if ((c->pad & 1) && off_ctl(c)) fill_rect(c->dx, c->dy, c->dx + c->dw + 1, c->dy + c->dh + 1, bg);
+    }
+}
+
+COLD static __attribute__((noinline)) void lit_update(int k)
 {
     u32 n = nctl();
     for (u32 i = 0; i < n; i++) {                   /* this frame's verdict */
@@ -2053,13 +2109,13 @@ static void lit_update(int k)
     }
     for (u32 i = 0; i < n; i++) {
         const ctl_t *c = ctl(i);
-        if (!c->pic || lit_drawn[k][i] == ctl_lit[i] + 1u || c->dy < (int)pg_cover) continue;
+        if (!c->pic || off_ctl(c) || lit_drawn[k][i] == ctl_lit[i] + 1u || c->dy < (int)pg_cover || (kb && c->dy + c->dh > 320)) continue;
         if (!(c->pad & 1) && menu_hit(c->dx, c->dy, c->dx + c->dw, c->dy + c->dh)) continue;
         if (c->pad & 1) {                           /* in the menu row */
             if (!ve_menu) continue;
             if (!ctl_lit[i] && lit_drawn[k][i] == 2u) {   /* unlit again: the row picture */
                 u32 ma = menu_at();
-                if (ma) draw_pic(R32(ma + 16u), MI(ma, 4), MI(ma, 5));
+                if (ma) menu_pic(ma);
                 for (u32 j = 0; j < n; j++) if (ctl(j)->pad & 1) lit_drawn[k][j] = 0;
                 lit_drawn[k][i] = 1;
                 i = (u32)-1;                        /* re-check the lit ones over it */
@@ -2243,7 +2299,7 @@ static u16 wcol(int cur)                    /* window background / its stripe */
     return cur || dark(c) ? c : 0x2104u;                        /* its text is white */
 }
 /* "Not Loaded." that was on the screen before the look came: written again */
-static void line_again(u32 surf, u32 st)
+COLD static void line_again(u32 surf, u32 st)
 {
     static const char T[] = "Not Loaded.";
     if (R32(UNCACHED(0x09D246D4u)) || R32(LF_DATA) != 0x3144464Cu || st < 528u || st > 1024u) return;
@@ -2305,7 +2361,7 @@ COLD static void win_blue(u32 surf, u32 st, u32 ww, u32 wh, u16 b)
         for (u32 x = 0; x < ww; x++) if (c[x] == WIN_BLUE) c[x] = d[x] = b;
     }
 }
-static void message(volatile u32 *q, u32 surf, u32 st, volatile u32 *ps, volatile u32 *pt)
+COLD static void message(volatile u32 *q, u32 surf, u32 st, volatile u32 *ps, volatile u32 *pt)
 {
     if ((surf & 0x1FFFFFFFu) < 0x08000000u) return;
     if (q[2] != 0x02100033u) {
@@ -2372,9 +2428,9 @@ static void strip_all(u32 req, int strip)
         if (op == 0x82 && (w[i + 2] == 0x01F8008Fu || w[i + 2] == 0x01F80048u) && pv_fx) {
             for (u32 k = 0; k < len; k++) w[i + k] = 0x08000000u;   /* TOUCH FX covers the waveform */
         } else if (op == 0x82 && (w[i + 2] == 0x01F8008Fu || w[i + 2] == 0x01F80048u) && wave_ok()) {
-            now_t nn;                              /* our centre waveform */
-            now(&nn);
-            ring_update(&nn);
+            u32 lag = R32(UNCACHED(SYSMS)) - N.sys;          /* our centre waveform */
+            if (lag > 80u) now(&N); else ve_lag = lag;
+            ring_update(&N);
             present_ring(w, i);
         } else if (op == 0x82 && ov_ok() && (w[i + 2] == 0x01F80022u || w[i + 2] == 0x0008002Bu ||
                                              w[i + 2] == 0x02000005u || w[i + 2] == 0x01F40006u)) {
@@ -2556,7 +2612,7 @@ static u32 pv_tab(void)
     return m == 1 ? T_JUMP : m == 2 ? T_KEY : m >= 3 ? T_STEM : T_CUE;
 }
 
-static int tab_there(u32 t)
+COLD static int tab_there(u32 t)
 {
     u32 f = R8(FEATB);
     if ((t == T_JUMP || t == T_KEY || t == T_STEM) && !R32(PADS_HEAD)) return 0;   /* pads mod not in */
@@ -2596,6 +2652,20 @@ COLD static u32 it_state(u32 i, const it_t *t)       /* 0 normal 1 on 2 alternat
     return held;
 }
 
+/* the keyboard in the look's own style (listview.py keyboard()), where the
+ * deck has its keys. A held key = its face in another colour. (#21) */
+static void kb_draw(int k)
+{
+    u32 s = KBKEY, i = s >> 16, pg = s & 1u;
+    if (s == kb_st[k]) return;
+    kb_st[k] = s;
+    draw_pic(kb - cb + R32(kb + 4u * pg), 0, 320);
+    if (i > 28u) return;
+    const s16 *r = (const s16 *)(kb + 12u + 232u * pg + 8u * i);
+    u16 f = R16(kb + 8u), h = R16(kb + 10u);
+    for (int y = r[1]; y < r[3]; y++)
+        for (int x = r[0]; x < r[2]; x++) if (L[y * S + x] == f) L[y * S + x] = h;
+}
 static void draw_text(const field_t *f, const now_t *n);
 static u32 field_key(const field_t *f, const now_t *n);
 /* the crosshair on the XY pad: only its own lines are drawn and erased */
@@ -2621,7 +2691,7 @@ static int fx_cross(int k, const it_t *t)   /* 1 = something was erased: labels 
     }
     return er | (want && !fxc[k][2]) << 1;
 }
-static void panel_update(int k, const field_t *fs, int nf, const now_t *n)
+COLD static __attribute__((noinline)) void panel_update(int k, const field_t *fs, int nf, const now_t *n)
 {
     u32 tab = pv_tab(), nn = nitems(), all = 0;
     ve_pvtab = tab;
@@ -2695,7 +2765,7 @@ static void nav_key(int z) { R8(pv_keys + NAVK[z][0]) = (u8)(R8(pv_keys + NAVK[z
  * down (held MENU = UTILITY, held INFO = LINK INFO). */
 static int nx_key, nx_n, nx_t, nx_out;
 u32 ve_navx;
-static void nav_exit(int down)
+COLD static void nav_exit(int down)
 {
     if (!nx_key) return;
     if (!nx_out && R32(MODEW) == 7u) {
@@ -2709,6 +2779,13 @@ static void nav_exit(int down)
     if (nx_n >= 16 && !down) nx_key = 0;
 }
 
+/* a soft press on the real panel: the first readings land beside the pad, or far
+ * off, before the finger settles (#22: slow presses did nothing). The pad is
+ * looked for again until SOFT_MS, and movement in the first SETTLE_MS is not
+ * a swipe. */
+#define SOFT_MS 400u
+#define SETTLE_MS 35u                  /* two readings: longer eats a quick flick */
+static u32 pv_t, pv_soft;
 COLD static int perf_touch(int down, int fresh, int x, int y)
 {
     if (!down) {
@@ -2716,13 +2793,15 @@ COLD static int perf_touch(int down, int fresh, int x, int y)
         pv_m = PV_PASS; pv_h = -1;
         return m >= PV_EAT;
     }
-    if (fresh) {
+    u32 ms = R32(UNCACHED(SYSMS));
+    if (fresh) { pv_t = ms; pv_soft = 1; }
+    if (fresh || (pv_m == PV_EAT && pv_soft && ms - pv_t < SOFT_MS)) {
         pv_m = PV_EAT; pv_h = -1; pv_cb = cb;
         pv_x = x; pv_y = y;
         u32 n = nctl(), tab = pv_tab(), nn = nitems();
         for (u32 i = 0; i < n; i++) {
             const ctl_t *c = ctl(i);
-            if (c->zone > 40 || (c->pad & 1) || !inbox(x, y, c->dx, c->dy, c->dw, c->dh)) continue;
+            if (c->zone > 40 || (c->pad & 1) || off_ctl(c) || !inbox(x, y, c->dx, c->dy, c->dw, c->dh)) continue;
             /* the stock hit tester ignores BROWSE..MENU and the source buttons
              * while PERFORM is open: press their keys ourselves */
             if (c->zone < 8 && c->zone != 4) {
@@ -2736,6 +2815,7 @@ COLD static int perf_touch(int down, int fresh, int x, int y)
         for (u32 i = 0; i < nn && pv_m == PV_EAT; i++) {
             const it_t *t = item(i);
             if ((t->tab && t->tab != tab) || !inbox(x, y, t->x - 2, t->y - 2, t->w + 5, t->h + 5)) continue;
+            pv_soft = 0; pv_t = ms;
             if (it_state(i, t) == 3) break;
             ve_pvtaps++;
             pv_h = (int)i;
@@ -2784,6 +2864,7 @@ COLD static int perf_touch(int down, int fresh, int x, int y)
         if (t && t->kind == K_FXDEPTH)
             return fwd(58, 204 - part(x, t->x + 92, t->w - 166, 112));
         if (t && (t->kind >= K_FX || t->kind == K_TAB || t->kind == K_CUEPG || t->kind == K_JUMPPG)) return fwd(pv_bx, pv_by);
+        if (ms - pv_t < SETTLE_MS) { pv_x = x; pv_y = y; }
         return fwd(pv_bx + x - pv_x, pv_by + y - pv_y);      /* swipes still page */
     }
     return pv_m == PV_EAT;
@@ -2822,21 +2903,32 @@ static int lz_one(u32 k)
     for (i = 0; i < want; i++) sum = sum * 33u + d[i];
     return sum == z[5];
 }
-static void unpack_screens(void)
+static void zones(int on);
+COLD static void unpack_screens(void)
 {
+    /* Another look is still on: let go of it while its lists are whole. With
+     * cb = 0 zones(0) read them at address 0. The emulator has zeros there; with
+     * anything else it freezes at every change from one look to another, which
+     * is what real decks did (2026-12-23). */
+    if (ve_zones_on) zones(0);
+    if (R32(LF_HEAD) == 0x31464B4Cu) ((void (*)(int))R32(LF_HEAD + 4u))(0);     /* its letters too */
+    blob_good = 0;
     for (u32 k = 0; k < 4; k++) {
         if (!ve_lz[k][0]) continue;
         u32 dst = ve_lz[k][2];
         if (lz_one(k)) { if (k == 3) ; else if (k == 2) ve_blob8 = dst; else if (k) ve_blob7 = dst; else ve_blob = dst; ve_lz_done++; }
         else ve_lz_bad++;
-        cb = 0; rg_valid = 0;
-        return;                                 /* one per screen refresh */
     }
+    cb = 0; rg_valid = 0;                       /* (the packed data went through the waveform buffer) */
+    if ((ve_on & 3u) == 2u) ve_on = ve_lz_bad == ve_on >> 2;       /* a look from the stick: on if all four are good */
 }
 
 static u32 design(void)                     /* the design the deck's screen calls for, 0 = none */
 {
-    if (ve_on != 1u || R8(MSOFF)) return 0;
+    /* TOUCH DISPLAY CALIBRATION uses the whole screen, the keyboard the lower
+     * part: the deck's own then (#22, #21), unless the design has a keyboard */
+    if (ve_on != 1u || R8(MSOFF) || R32(MODEW + 0x80u)) return 0;
+    if (KBUP && !(ve_blob8 && R16(ve_blob8 + R32(ve_blob8 + 4u) + 22u))) return 0;
     u32 mw = R32(MODEW);
     if (ve_blob8 && ((mw >= 2u && mw <= 4u) || mw == 6u)) return ve_blob8;
     if (ve_blob8 && pg_pop && (mw == 1u || mw == 7u)) return ve_blob8;
@@ -2844,6 +2936,25 @@ static u32 design(void)                     /* the design the deck's screen call
     if (mw == 7u) return ve_blob7;
     return 0;
 }
+static u8 hid_drawn[NSLOT];                     /* MSHIDE as this layer was drawn: a change = all of it again */
+/* the live values that changed since this layer was drawn last */
+COLD static __attribute__((noinline)) void fields_update(int k, const field_t *fs, int nf, const now_t *n)
+{
+    for (int i = 0; i < nf; i++) {
+        if (fs[i].tab) continue;                /* a pad's text: panel_update */
+        if (pv_fx && fs[i].by1 > FX_Y0 && fs[i].by0 < fx_y1()) continue;
+        if (field_hid(&fs[i]) || fs[i].by0 < (int)pg_cover || (kb && fs[i].by1 > 320) || (fs[i].kind == 3 && pg_cover)) continue;
+        const field_t *f = &fs[i];
+        int g = gone(f);
+        u32 h = g ? 0xFFFFFFFEu : field_key(f, n);
+        if (h == lay_last[k][i]) continue;
+        if (g) put_away(f);
+        else draw_field(f, n);
+        lay_last[k][i] = h;
+        ve_fields++;
+    }
+}
+
 static int active(void) { return cb && design() == cb && blob_ok(); }
 static void zones(int on);
 COLD static void use_design(void)                /* display flush only */
@@ -2953,8 +3064,7 @@ int ve_txt_c(u32 dst, u32 col)
 void ve_flush(u32 dev, u32 req)
 {
     (void)dev;
-    if (ve_lz[0][0] | ve_lz[1][0] | ve_lz[2][0] | ve_lz[3][0]) unpack_screens();
-    else if ((ve_on & 3u) == 2u) ve_on = ve_lz_bad == ve_on >> 2;       /* a look from the stick: on once all four are good */
+    if ((ve_lz[0][0] | ve_lz[1][0] | ve_lz[2][0] | ve_lz[3][0]) || (ve_on & 3u) == 2u) unpack_screens();
     use_design();
     {   /* colours + letters for the TRACK FILTER screen (tools/trackfilter/tfs.c) */
         u32 pg = ve_blob8 ? R32(ve_blob8 + 4u) : 0, on = ve_on == 1u && !R8(MSOFF) && pg > 64u;
@@ -2962,8 +3072,9 @@ void ve_flush(u32 dev, u32 req)
         R32(SKIN + 8u) = R32(LF_HEAD) == 0x31464B4Cu && R32(LF_HEAD + 0x1000u) == 0x3144464Cu ? LF_HEAD + 0x1000u : 0;
         R32(SKIN) = on ? 0x314E4B53u : 0;
         /* its screen open: the top 320 lines (with a keypad: all) are its */
-        u32 cv = PG && R32(MODEW) == 2u && R32(TFS_MODE) ? R32(TFS_EDIT) ? 480u : 320u : 0;
-        if (cv != pg_cover) { pg_cover = cv; for (int k = 0; k < NSLOT; k++) lay_drawn[k] = 0; }
+        u32 cv = cb && PG && R32(MODEW) == 2u && R32(TFS_MODE) ? R32(TFS_EDIT) ? 480u : 320u : 0;
+        u32 kn = cb && PG && KBUP ? PG + R16(PG + 22u) : 0;
+        if (cv != pg_cover || kn != kb) { pg_cover = cv; kb = kn; for (int k = 0; k < NSLOT; k++) lay_drawn[k] = 0; }
     }
     if (R32(LF_HEAD) == 0x31464B4Cu) ((void (*)(int))R32(LF_HEAD + 4u))(ve_on == 1u && !R8(MSOFF) && ve_blob8);   /* the look's letters */
     blob_good = (u32)blob_ok();
@@ -3030,19 +3141,23 @@ void ve_flush(u32 dev, u32 req)
     }
     lay_k = k;
     track_update();
+    {   /* WAVEFORM COLOR as it can be drawn now (wm) */
+        u32 mo = R8(MODEB) > 1u || !link_there() ? 0u : R8(MODEB) ? 1u : 2u;
+        if (mo != wm) { wm = mo; ve_trk_ver++; }
+    }
     art_update();
     tap_master(R32(UNCACHED(SYSMS)));
     zones(1);
-    now_t n;
-    now(&n);
+    now(&N);
     const field_t *fs = (const field_t *)(cb + HDR(H_FIELDS));
     int nf = (int)HDR(H_NF);
+    if (hid_drawn[k] != R8(MSHIDE)) { hid_drawn[k] = R8(MSHIDE); lay_drawn[k] = 0; }
     if (!lay_drawn[k]) {
         if (pg_cover < 480u) bg_rect(0, (int)pg_cover, 800, 480);
         if (pv_fx) fill_rect(0, FX_Y0, 800, fx_y1(), 0);
         lay_drawn[k] = 1;
         for (int i = 0; i < nf; i++) lay_last[k][i] = ~0u;
-        ov_ver[k] = 0;
+        ov_ver[k] = 0; kb_st[k] = ~0u;
         for (int i = 0; i < MAXCTL; i++) lit_drawn[k][i] = 0;
         menu_drawn[k] = 0;
         pv_drawn[k] = 0;
@@ -3056,7 +3171,7 @@ void ve_flush(u32 dev, u32 req)
         u32 ma = menu_at();
         if (ma && menu_drawn[k] != ve_menu + 1u) {
             if (ve_menu) {
-                draw_pic(R32(ma + 16u), MI(ma, 4), MI(ma, 5));
+                menu_pic(ma);
                 u32 nn = nctl();
                 for (u32 j = 0; j < nn; j++) if (ctl(j)->pad & 1) lit_drawn[k][j] = 1;
             } else {
@@ -3072,18 +3187,10 @@ void ve_flush(u32 dev, u32 req)
     if (pg_cover >= 480u) return;
     lit_update(k);
     if (warn_line) warn_line--;
-    if (ov_ok()) ov_update(k, &n);
-    if (HDR(H_PANEL)) panel_update(k, fs, nf, &n);
-    for (int i = 0; i < nf; i++) {
-        if (fs[i].tab) continue;                /* a pad's text: panel_update */
-        if (pv_fx && fs[i].by1 > FX_Y0 && fs[i].by0 < fx_y1()) continue;
-        if (field_hid(&fs[i]) || fs[i].by0 < (int)pg_cover || (fs[i].kind == 3 && pg_cover)) continue;
-        u32 h = field_key(&fs[i], &n);
-        if (h == lay_last[k][i]) continue;
-        draw_field(&fs[i], &n);
-        lay_last[k][i] = h;
-        ve_fields++;
-    }
+    if (kb) kb_draw(k);
+    else if (ov_ok()) ov_update(k, &N);
+    if (HDR(H_PANEL)) panel_update(k, fs, nf, &N);
+    fields_update(k, fs, nf, &N);
     ve_draws++;
 }
 

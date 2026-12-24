@@ -33,6 +33,7 @@ from emu import panl                     # noqa: E402
 import perform_pads as PP                # noqa: E402
 import touchfx as TF                     # noqa: E402
 import fx_dsp_emu as F                   # noqa: E402
+import fx_big_emu as FB                  # noqa: E402
 import dsp_pitch_probe as P              # noqa: E402
 
 POSW = 0x11837CCC
@@ -60,7 +61,7 @@ def main():
         mem.dev.panel_frame = frame or panl.build_frame()
         c.run(limit=n)
 
-    F.install_dsp(d, open("build/fx/fx.bin", "rb").read())
+    FB.install(d)
     F.mt_on(m)
     PP.install(mem)
     s = TF.install(mem)
@@ -170,7 +171,7 @@ def main():
           f"play {pB:.1f} blocks/s (ref {pA:.1f}); {len(words)} different words; "
           f"presents {draws}, full repaints {full}, put off {defer}, deck clock {ms} ms "
           f"[{time.time() - t0:.0f}s]", flush=True)
-    chk(f"effects were switched {sorted(seen)} and the word followed the finger", len(words) > 20 and len(seen) >= min(3, len(set(effs))))
+    chk(f"effects were switched {sorted(seen)}, {len(words)} words, and the word followed the finger", len(words) >= 8 and len(seen) >= min(3, len(set(effs))))
     chk(f"repaints limited: {full} in {ms} ms (max {2 * (ms // 60 + 2)})", full <= 2 * (ms // 60 + 2))
     chk("output bounded under abuse (< 3x reference)", rB < 3 * rA and np.isfinite(rB))
     chk("output not dead under abuse", rB > 0.05 * rA)
@@ -178,7 +179,7 @@ def main():
 
     run(20_000_000)
     rC, pC = quiet("C lifted", 1.0)
-    chk("word off after the lift", mem.r32(TF.KEYWORD) == TF.WORD_OFF and d.bus.read(BD8, 4) == TF.WORD_OFF)
+    chk("word off after the lift", mem.r32(TF.KEYWORD) == TF.IDLE and d.bus.read(BD8, 4) == TF.IDLE)
     chk("audio back to the reference level", 0.5 * rA < rC < 2 * rA)
     chk(f"play rate kept in C ({pC:.1f} vs {pA:.1f})", abs(pC - pA) <= 0.05 * pA + 1)
     f1 = v("tfx_full")

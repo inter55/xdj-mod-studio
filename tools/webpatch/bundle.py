@@ -29,13 +29,13 @@ ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)
 OUT = os.path.join(ROOT, "build", "webpatch", "bundle")
 SITE = os.path.join(ROOT, "site", "patcher")
 STOCK = os.path.join(ROOT, "FIRMWARE", "XDJ700_stock_v1.15.UPD")
-PY = ["tools/permanent_build.py", "tools/artguard.py", "tools/fwtool.py", "tools/lzss_boot.py", "tools/shbuild.py",
+PY = ["tools/permanent_build.py", "tools/bjqueue_apply.py", "tools/artguard.py", "tools/fwtool.py", "tools/lzss_boot.py", "tools/shbuild.py",
       "tools/aafont.py", "tools/perform_pads.py", "tools/shasm.py", "tools/mysettings.py",
       "tools/rgb_detail.py", "tools/rgb_overview.py", "tools/theme_fixed.py",
       "tools/theme_rev.py", "tools/theme_switch.py", "tools/utility.py",
       "tools/vredirect.py", "tools/webpatch/webpatch.py",
       "emu/__init__.py", "emu/fwhome.py", "emu/paths.py"]
-BINS = ["centre/cw", "fx/fx", "fx/ksh", "hotcue8/hc", "keyshift/ks", "keyshift/ksh",
+BINS = ["bjqueue/bj", "centre/cw", "fx/fx", "fx/ksh", "hotcue8/hc", "keyshift/ks", "keyshift/ksh",
         "phasemeter/pm", "stems/sm", "touchfx/tfx", "usbloader/ld", "utility/ut"]
 # files no browser build may contain (firmware or firmware-derived)
 FORBID = (".UPD", ".img", ".pkl", "pad_digits", "screens.npz", "blk1")

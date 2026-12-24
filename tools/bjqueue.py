@@ -31,7 +31,7 @@ def syms(path=f"{OUT}/bj.syms"):
 def build(emu=False):
     env = dict(os.environ)
     if emu:     # the emulator's 1 ms clock runs ~6-8x fast: stretch the timings
-        env["BJ_CFLAGS"] = "-DRETRY_MS=800u -DGIVEUP_MS=30000u -DFLIGHT_MS=18000u"
+        env["BJ_CFLAGS"] = "-DRETRY_MS=800u -DGIVEUP_MS=30000u -DFLIGHT_MS=18000u -DSETTLE_MS=120u -DWILD_MS=140u"
         env["BJ_OUT"] = OUT + "_emu"            # never overwrite the deck build
     subprocess.run(["sh", "tools/bjqueue/build.sh"], check=True, stdout=subprocess.DEVNULL, env=env)
 
@@ -90,6 +90,7 @@ def emu(fix):
         blocks = (("mix", (2, 3, 32), (2, 5, 64)), ("mix", (2, 2, -32), (2, 4, -64)))
     if os.environ.get("ONLY64"):
         blocks = ((2, 5, 64, 1), (2, 5, 64, 1), (2, 4, -64, 2))
+    blocks = blocks[int(os.environ.get("FROM", "0")):]
     for blk in blocks:
         if blk[0] == "mix":
             taps = [b for b in blk[1:]]

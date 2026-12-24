@@ -46,12 +46,14 @@ deck will accept. Keep both to hand.
 | RGB and 3-band waveforms | overview strip and centre display; UTILITY › WAVEFORM COLOR switches them, the knob zooms |
 | Waveforms follow the theme | the blue waveforms and the 3-band colours take the deck theme's colours; colour waveforms never show another track's colours |
 | Live key shift | PERFORM › KEY SHIFT, MASTER TEMPO on, tempo stays put |
-| Touch FX | PERFORM › TOUCH FX, an X/Y pad with Filter, Crush, Gate, Pitch and Roll; opening it turns MASTER TEMPO on; works together with key shift. Echo, Flanger and Reverb are shown but not built yet |
+| Touch FX | PERFORM › TOUCH FX, an X/Y pad with Filter, Crush, Gate, Pitch, Roll, Echo, Flanger and Reverb; opening it turns MASTER TEMPO on; works together with key shift. Echo, Flanger and Reverb need the cable or USB stick install |
 | Live stems | PERFORM › STEMS mutes vocals / drums / bass / other, almost at once |
 | Beat jump pads | PERFORM › BEAT JUMP, tap and swipe (1–64 beats) |
 | 8 hot cues | pages A–C / D–F / G–H: tap the HOT CUE tab or swipe across the pads; REC records one cue; the overview markers read D E F / G H |
 | Live themes | pick on the deck: UTILITY › THEME; OFF restores the stock colours exactly |
-| Mod settings in UTILITY | hold MENU, end of the list: mods on/off, waveform style, screen look, key display, vinyl brake, hot cue gate and colours, theme |
+| Mod settings in UTILITY | hold MENU, end of the list. From the last row up: mods on/off, linked decks, vinyl mixing mode, vinyl brake, hot cue gate, quantize beat value, screen look, theme, phase meter, waveform colour, key display, hot cue colours, track filter |
+| Vinyl mixing mode | mix by ear: no BPM, beat meters, SYNC or MASTER button on the player and PERFORM screens. UTILITY › VINYL MIXING MODE |
+| Settings are kept | the mod settings in UTILITY are saved on the USB stick and come back at the next power-on; linked decks share them (LINKED DECKS) |
 | Vinyl brake length | UTILITY › VINYL BRAKE LENGTH, 0.5×–15× |
 | Track filter | BPM range, key, colour, rating, my tag, like the XDJ-1000MK2 |
 | FLAC and Ogg Opus playback | files list, load and play like any other track |

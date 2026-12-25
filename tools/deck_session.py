@@ -219,7 +219,11 @@ def main():
                     help="own 3-band waveform colours, low-mid-high, e.g. "
                          "ff2020-ffa000-40c0ff (the deck's own screen and a "
                          "built-in --look)")
+    ap.add_argument("--meter", default="", choices=["", "stock"],
+                    help="stock = a --look's beat rulers like the deck's own phase meter")
     a = ap.parse_args()
+    if a.meter:
+        os.environ["XDJ_METER"] = a.meter
     if a.bands:                               # before anything imports rgb_overview
         import re
         if not re.fullmatch(r"[0-9a-f]{6}(-[0-9a-f]{6}){2}", a.bands):
@@ -232,6 +236,9 @@ def main():
         import start_settings as SS
         try:
             a.start = SS.text(SS.parse(a.start))
+            th = SS.parse(a.start).get("theme")
+            if th:                            # every step below must pick the same themes
+                os.environ["XDJ_THEME_FIRST"] = th
         except ValueError as e:
             sys.exit(f"STOP: {e} - nothing installed.")
     # 1.4: --keyshift with --touchfx = the combined engine (tools/fx_dsp/fx.c

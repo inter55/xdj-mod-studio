@@ -479,13 +479,10 @@ class QemuApp(EmuApp):
                     sys.path.insert(0, os.path.join(root, d))
             import themes as T
             import theme_switch as TS
-            names = TS.default_names()
             start = self.theme if self.theme not in (None, "", "stock") else None
-            if start and self.theme_spec and start not in names:
-                T.THEMES[start] = self.theme_spec
-                names = names + [start]
-            elif start and self.theme_spec and T.THEMES.get(start) != self.theme_spec:
-                T.THEMES[start] = self.theme_spec        # edited, not saved yet
+            if start and self.theme_spec:
+                T.THEMES[start] = self.theme_spec        # new, or edited and not saved yet
+            names = TS.default_names(first=start)        # as many as the deck has room for
             return names, (start if start in names else None)
         except Exception:
             return [], None
@@ -957,7 +954,7 @@ class QemuApp(EmuApp):
 
     def _mods_key(self):
         return (self.wave_mode, self.theme, repr(self.theme_spec), self.audio_fx,
-                self.look, repr(self.look_spec))
+                self.look, repr(self.look_spec), os.environ.get("XDJ_METER") or "")
 
     def set_look(self, view, spec=None):
         """the screens' look: classic (the deck's own), 3000, 1500x, club,

@@ -465,10 +465,11 @@ def build_3000(perf=False):
     R.text((84, 98, 132, 117), (84, 108), [("cuebars", 15, 500, (90, 160, 255), None)], "lm")
     R.text((166, 98, 206, 117), (167, 108), [("cuetime", 15, 500, (90, 160, 255), None)], "lm")    # the same in m:ss
     V.text(d, (134, 109), "Bars", B(MIN), fill=(90, 160, 255), anchor="lm")
-    R.patch(lambda: d.line((218, 74, 218, 118), fill=WHITE, width=2))
-    R.rec.append({"kind": "ruler", "box": (208, 78, 631, 92), "line": 87, "play": 218, "step": 28,
+    mx = 420 if os.environ.get("XDJ_METER") == "stock" else 218      # like the original: "now" in the middle
+    R.patch(lambda: d.line((mx, 74, mx, 118), fill=WHITE, width=2))
+    R.rec.append({"kind": "ruler", "box": (208, 78, 631, 92), "line": 87, "play": mx, "step": 28,
                   "down": False, "master": True, "c": ORANGE, "tick": LAB, "bar": RED})
-    R.rec.append({"kind": "ruler", "box": (208, 104, 631, 118), "line": 106, "play": 218, "step": 28,
+    R.rec.append({"kind": "ruler", "box": (208, 104, 631, 118), "line": 106, "play": mx, "step": 28,
                   "down": True, "c": (90, 160, 255), "tick": LAB, "bar": RED})
     wy0, wy1 = (124, 218) if perf else (142, 268)     # the big waveform (shorter over the pads)
     R.clear((0, 121, 800, 316), BG)

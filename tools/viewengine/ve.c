@@ -1070,7 +1070,11 @@ static int master_x(u32 sms, int step, int *bar0)     /* px from the playhead to
  * reads as "terribly out of sync"). beat_at: the beat at or before `ms` (0 before the
  * first), and bsp = the px (Q8) of a beat there. -1 = no beat grid. */
 static u32 wv_ppx(void), wv_zoom;
-static int bsp;
+static int bsp, bfr;                    /* bfr: how far into that beat, px Q8 (stock ruler) */
+/* Look page "Phase meter like the original" (Reddit, 2026-12-25): 8 beats of fixed
+ * width with the playhead in the middle, red bars across the line -- not the
+ * waveform's scale. The design says so (compile.py stock_meter). */
+#define STOCKM(f) ((f)->ax & 2u)
 COLD static __attribute__((noinline)) int col_of(u32 ms) { return (int)((ms * 3u / 20u << 8) / wv_ppx()); }     /* waveform column of a time */
 COLD static int beat_at(u32 ms, const field_t *f)
 {
@@ -1078,8 +1082,12 @@ COLD static int beat_at(u32 ms, const field_t *f)
     bsp = f->seg[1].wcol << 8;
     if (cnt < 2 || cnt > 20000u || !HDR(H_WAVE)) return -1;
     while (lo + 1 < hi) { u32 m = (lo + hi) / 2; if (R32(UNCACHED(BEATTAB + 8u * m)) <= ms) lo = m; else hi = m; }
-    u32 b = BEATTAB + 8u * (lo + 1 < cnt ? lo : lo - 1);
-    b = (R32(UNCACHED(b + 8u)) - R32(UNCACHED(b))) * 9830u / wv_ppx();      /* 150 entries a second */
+    u32 b = BEATTAB + 8u * (lo + 1 < cnt ? lo : lo - 1), d = R32(UNCACHED(b + 8u)) - R32(UNCACHED(b));
+    if (STOCKM(f)) {
+        if (d - 100u < 3000u) bfr = (int)(ms - R32(UNCACHED(BEATTAB + 8u * lo))) * (bsp >> 4) / (int)d * 16;
+        return (int)lo;
+    }
+    b = d * 9830u / wv_ppx();                   /* 150 entries a second */
     if (b - 1024u < 0x20000u) bsp = (int)b;
     return (int)lo;
 }
@@ -1118,6 +1126,7 @@ COLD static u32 field_key(const field_t *f, const now_t *n)
         return ((u32)(x >> 8) * 8u + (u32)b0) ^ (u32)bsp << 16;
     }
     if (f->kind == 4) {
+        if (STOCKM(f)) return (u32)beat_at(n->wpos_ms, f) << 12 ^ (u32)(bfr >> 8);
         return (u32)col_of(n->wpos_ms) ^ wv_zoom << 28 ^ R32(UNCACHED(BEATCNT)) << 20;
     }
     return 0;
@@ -1175,6 +1184,7 @@ COLD static void draw_field(const field_t *f, const now_t *n)   /* (the pixels: 
         int i = beat_at(n->wpos_ms, f), x0 = 0, own = !f->nseg;
         if (own && i < 0) return;
         if (!own) x0 = master_x(n->sys, bsp, &i);
+        else x0 = -bfr;
         for (int k = -60; k <= 60; k++) {
             int x, j = i + k, bar = (j & 3) == 0;
             if (own) {                          /* the waveform's own columns (ring_update, beat_in) */
@@ -1182,9 +1192,10 @@ COLD static void draw_field(const field_t *f, const now_t *n)   /* (the pixels: 
                 u32 q = BEATTAB + 8u * (u32)j;
                 x = f->x + col_of(R32(UNCACHED(q)) + 6u) - col_of(n->wpos_ms);
                 bar = R32(UNCACHED(q + 4u)) == 1;
-            } else x = f->x + ((x0 + k * bsp + 128) >> 8);
+            }
+            if (!own || STOCKM(f)) x = f->x + ((x0 + k * bsp + 128) >> 8);
             if (x < f->bx0 || x >= f->bx1) continue;
-            int y0 = f->ax ? f->y : f->y - 6, y1 = f->ax ? f->y + 7 : f->y + 1;
+            int y0 = f->ax & 1u ? f->y : f->y - 6, y1 = f->ax & 1u || (bar && STOCKM(f)) ? f->y + 7 : f->y + 1;
             fill_rect(x, y0, x + (bar ? 2 : 1), y1, bar ? f->seg[1].col : f->seg[0].wcol);
         }
     } else if (f->kind == 3) {                  /* beat dots */

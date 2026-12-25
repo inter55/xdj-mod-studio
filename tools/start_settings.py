@@ -32,8 +32,15 @@ OPTIONS = {
 
 
 def theme_list():
+    """every saved theme (which of them go on the deck: theme_index)"""
     import theme_switch as TS
-    return TS.default_names()
+    return TS.all_names()
+
+
+def theme_index(name):
+    """its number in UTILITY > THEME; a starting theme is never left out"""
+    import theme_switch as TS
+    return TS.default_names(first=name).index(name) + 1
 
 
 def clean(d):
@@ -77,7 +84,7 @@ def word(d, mode="rgb"):
     v |= g("gate") << 19 | g("cues") << 20 | g("keys") << 22
     v |= int(d.get("night", "0h")[:-1]) << 1
     if "theme" in d:
-        v |= (theme_list().index(d["theme"]) + 1) << 8
+        v |= theme_index(d["theme"]) << 8
     return v | check(v) << 26
 
 
@@ -95,7 +102,7 @@ def check_deck(mem, d):
     g = lambda k: OPTIONS[k][0].index(d.get(k, OPTIONS[k][1]))   # noqa: E731
     cam = mem.r32(0x09A00000 + 40)                   # view engine: keys as Camelot numbers
     want = {
-        "theme": (mem.r8(TS.TS_DATA + 32), theme_list().index(d["theme"]) + 1 if "theme" in d else 0),
+        "theme": (mem.r8(TS.TS_DATA + 32), theme_index(d["theme"]) if "theme" in d else 0),
         "brake": (mem.r8(MS.MSBRAKE), g("brake")),
         "brake length": (mem.r32(MS.BRAKE_LIT), int(MS.BRAKE_STOCK * MS.BRAKES[g("brake")][1])),
         "gate": (mem.r8(MS.MSGATE), g("gate")), "cues": (mem.r8(MS.MSHCCOL), g("cues")),

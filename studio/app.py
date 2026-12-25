@@ -97,7 +97,7 @@ UIHTML = os.path.join(BUNDLE, "studio", "ui.html") if FROZEN else os.path.join(H
 
 APP_SUPPORT = app_support_dir()
 # the app's own release number (GitHub release tag v<APP_VERSION>)
-APP_VERSION = "2.2"
+APP_VERSION = "2.2.1"
 RELEASES_API = "https://api.github.com/repos/inter55/xdj-mod-studio/releases/latest"
 RELEASES_PAGE = "https://github.com/inter55/xdj-mod-studio/releases/latest"
 SETTINGS = os.path.join(APP_SUPPORT, "studio.json")
@@ -2015,6 +2015,14 @@ def bands():
     return b if BANDS_RE.fullmatch(b) else ""
 
 
+def meter():
+    """"stock" = the looks' beat rulers like the deck's own phase meter. The
+    tools and the emulator read it from the environment (compile.py)"""
+    v = "stock" if (settings().get("look") or {}).get("meter") == "stock" else ""
+    os.environ["XDJ_METER"] = v
+    return v
+
+
 _LOOKBANDS = {}
 
 
@@ -2050,12 +2058,13 @@ def look_bands():
 
 def looks_file_args(stick):
     """XDJMODS/LOOKS.BIN: every built-in look + the user's own"""
-    return ["tools/looks_file.py", "--stick", stick] + (["--bands", bands()] if bands() else []) + [x for f in own_look_files() for x in ("--own", f)]
+    return ["tools/looks_file.py", "--stick", stick] + (["--bands", bands()] if bands() else []) + (["--meter", "stock"] if meter() else []) + [x for f in own_look_files() for x in ("--own", f)]
 
 
 def look_arg():
     """the chosen look as tools/viewengine_apply.py --screen wants it: "" =
     the deck's own screen, a name, or the path of the design file"""
+    meter()
     lk = settings().get("look") or {}
     v = lk.get("view") or "classic"
     if v == "custom":
@@ -2067,6 +2076,7 @@ def look_arg():
 
 def look_for_emu():
     """(look, design) for the emulator: day mode as LOOK+day / "day" in the design"""
+    meter()
     lk = settings().get("look") or {}
     v, sp, day = lk.get("view") or "classic", lk.get("screen"), bool(lk.get("day"))
     if v == "custom" and sp and day:
@@ -2183,6 +2193,8 @@ def install_args(mode, pads=True, themes=True, liveks=False, stems=True,
         args += ["--bands", bands()]         # own 3-band waveform colours
     if look:
         args += ["--look", look]             # new player + PERFORM screens (step 5w)
+        if meter():
+            args += ["--meter", "stock"]     # its beat rulers like the original meter
     if not flac:
         args.append("--no-flac")
     elif not opus:
@@ -2752,7 +2764,8 @@ def j_theme_deck(log, prog, name):
     prog(0.0, "sending the themes to the deck", eta=5 * SESSION_S)
     total, t0, runs = None, time.time(), 0
     for i in range(20):
-        rc, out = run_tool(log, ["tools/theme_switch_apply.py", "--precheck"])
+        rc, out = run_tool(log, ["tools/theme_switch_apply.py", "--precheck",
+                                "--first", name])
         runs += 1
         if "RESULT: PASS" in out:
             log("themes installed: hold MENU > UTILITY > THEME "
@@ -3528,6 +3541,11 @@ class H(BaseHTTPRequestHandler):
                     return self.send({"error": "three colours, please"}, code=400)
                 with edit_settings() as s:
                     s["look"] = {"view": "classic", **(s.get("look") or {}), "bands": v}
+                return self.send({"ok": True})
+            if p == "/api/meter":                    # the looks' beat rulers like the original meter
+                with edit_settings() as s:
+                    s["look"] = {"view": "classic", **(s.get("look") or {}), "meter": "stock" if b.get("stock") else ""}
+                meter()
                 return self.send({"ok": True})
             if p == "/api/look":
                 v = b.get("view")

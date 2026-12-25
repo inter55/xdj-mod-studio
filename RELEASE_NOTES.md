@@ -1,3 +1,8 @@
+# XDJ Mod Studio v2.2.1
+
+- **Fixed: making the mods file stopped at the themes** as soon as you had saved a theme of your own (Theme Builder or Community). The deck has room for 9 themes, and the app now makes them fit: your own themes and the theme you start with go on first, and built-in ones are left out if there is no room. The log says which. A theme with its own button colour needs more space, so then it is about 7. The same fault stopped the cable install and the emulator.
+- **New: phase meter like the original** (Look page, for the looks with a beat ruler, such as 3000 and 1500X): 8 beats with "now" in the middle, as on the deck's own screen. Off by default. Tested in the emulator, not yet on a real deck: tell us how it looks on yours.
+
 # XDJ Mod Studio v2.2
 
 **Merry Christmas! 🎄** Thank you to everyone who tested, reported bugs and helped out this year.

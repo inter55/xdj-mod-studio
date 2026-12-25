@@ -6,7 +6,8 @@
     looks_file.py --stick /Volumes/X [LOOK ...]   writes X/XDJMODS/LOOKS.BIN
 
 --own DESIGN.json (repeatable) adds a design to the built-in looks;
---bands ff2020-ffa000-40c0ff = own low / mid / high waveform colours in them.
+--bands ff2020-ffa000-40c0ff = own low / mid / high waveform colours in them;
+--meter stock = the beat rulers like the deck's own phase meter.
 
 Read by tools/utility/ut.c: 16-B head {"XDJL", 1, n, 0}, n x 32 B {name[16],
 at, length, sum, 0}; each look = its 24-word table + the packed screens."""
@@ -51,6 +52,10 @@ def main():
     bands = a[a.index("--bands") + 1] if "--bands" in a else ""
     if bands:
         a = [x for i, x in enumerate(a) if x != "--bands" and (i == 0 or a[i - 1] != "--bands")]
+    if "--meter" in a:
+        i = a.index("--meter")
+        os.environ["XDJ_METER"] = a[i + 1]
+        del a[i:i + 2]
     if a[:1] == ["--stick"]:
         if not os.path.isdir(a[1]):
             sys.exit(f"FAIL: no stick at {a[1]}")

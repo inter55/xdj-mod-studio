@@ -460,6 +460,17 @@ def compile_spec(spec):
     return build(img, p, S.controls_of(spec), S._rgb(spec["colors"]["bg"]))
 
 
+def stock_meter(r):
+    """a look's beat ruler drawn like the deck's own TYPE 1 meter (tools/phasemeter):
+    8 beats in 211 px, the playhead in the middle, ticks up, bars across the line.
+    XDJ_METER=stock (deck_session / looks_file --meter stock; the app's Look page)"""
+    x0, y0, x1, y1 = r["box"]
+    play = min(max(r["play"], x0 + 106), x1 - 106)
+    line = y1 - 8 if r.get("down") else y0 + 7
+    return dict(r, box=(play - 105, line - 6, play + 106, line + 7), line=line, play=play, step=26,
+                down=False, stock=True)
+
+
 def split_lines(recs):
     """two lines of text under each other may not wipe each other's edge: where
     their boxes overlap a little, the lower one starts where the upper one ends
@@ -506,7 +517,7 @@ def build(img, p, have, bgrgb, accent=(240, 120, 30), page=None):
             fields.append(("cover", rec))
             continue
         if k == "ruler":
-            fields.append(("ruler", rec))
+            fields.append(("ruler", stock_meter(rec) if os.environ.get("XDJ_METER") == "stock" else rec))
             continue
         if k == "patch":
             continue
@@ -565,7 +576,7 @@ def build(img, p, have, bgrgb, accent=(240, 120, 30), page=None):
         elif f[0] == "ruler":                      # live beat ruler (kind 4)
             r = f[1]
             x0, y0, x1, y1 = r["box"]
-            fbin += struct.pack("<BBBBhhhhhh", 4, 1 if r.get("down") else 0, 1 if r.get("master") else 0, 0, r["play"], r["line"],
+            fbin += struct.pack("<BBBBhhhhhh", 4, (1 if r.get("down") else 0) | (2 if r.get("stock") else 0), 1 if r.get("master") else 0, 0, r["play"], r["line"],
                                 x0, y0, x1, y1)
             fbin += struct.pack("<BBHH", 0, 0, c565(r["c"]), c565(r["tick"]))
             fbin += struct.pack("<BBHH", 0, 0, c565(r["bar"]), r["step"])

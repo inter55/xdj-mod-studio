@@ -728,6 +728,11 @@ a { color: var(--blue); }
           <button class="btn sm quiet" id="bdreset">Back to normal</button></div>
         <div class="small dim" id="bdnote" style="margin-top:6px"></div>
       </div>
+      <div class="sec" id="metersec">
+        <h2>Phase meter</h2>
+        <label class="small"><input type="checkbox" id="meterstock"> Like the original</label>
+        <div class="small dim" style="margin-top:6px">8 beats, with “now” in the middle, as on the deck's own screen. Without it, the beats line up with the big waveform. For looks with a beat ruler, while UTILITY &gt; PHASE METER is on TYPE 1. The preview keeps the normal one.</div>
+      </div>
       <div class="sec" id="community" hidden>
         <h2>Community</h2>
         <div class="small dim" style="margin-bottom:8px">Looks other DJs made, and a place to share yours.</div>
@@ -1134,7 +1139,7 @@ async function state() {
   $('#projpanel').hidden = !!s.app;      // shipped app uses its bundled repo
   $('#nothemes').hidden = s.themes_ok; $('#themeerr').textContent = s.themes_err || ''; $('#themeroot').textContent = s.project || '';
   swatches();
-  if (!LOOK.set) { LOOK.view = (s.look && s.look.view) || 'classic'; LOOK.screen = (s.look && s.look.screen) || null; LOOK.day = !!(s.look && s.look.day); LOOK.bands = (s.look && s.look.bands) || '';
+  if (!LOOK.set) { LOOK.view = (s.look && s.look.view) || 'classic'; LOOK.screen = (s.look && s.look.screen) || null; LOOK.day = !!(s.look && s.look.day); LOOK.bands = (s.look && s.look.bands) || ''; LOOK.meter = (s.look && s.look.meter) || '';
                    LOOK.set = true; pickLoad(s.pick); startv = s.start || {}; startDraw(); profDraw(); if (typeof dsShow === 'function') dsShow(); }
   lookGallery(); renderHome();
   const cm = $('#community'); cm.hidden = !s.community; $('#tabcomm').hidden = !s.community;
@@ -1413,7 +1418,7 @@ async function profDraw() {
 }
 function profApply(r) {
   pickLoad(r.pick); startv = r.start || {}; startDraw();
-  LOOK.view = r.look.view; LOOK.day = !!r.look.day; LOOK.bands = r.look.bands || ''; LOOK.screen = r.look.screen || null;
+  LOOK.view = r.look.view; LOOK.day = !!r.look.day; LOOK.bands = r.look.bands || ''; LOOK.meter = r.look.meter || ''; LOOK.screen = r.look.screen || null;
   if (LOOK.screen && DS.meta) { dsLoad(LOOK.screen); dsDraw(); }
   $('#looks').dataset.k = ''; lookGallery(); dsShow(); mlook(); preview(); markDirty();
 }
@@ -2192,6 +2197,7 @@ function lookSeg() {
 const BAND0 = {classic: ['efe3c6', 'e7962b', '1861d6'], '3000': ['1e6ee6', 'f08c28', 'ffffff'], '1500x': ['1e6ee6', 'f08c28', 'ffffff']};
 function bandDraw() {
   const v = LOOK.view, own = v === 'custom';
+  $('#metersec').hidden = v === 'classic'; $('#meterstock').checked = LOOK.meter === 'stock';
   $('#bandsec').hidden = own || (v === 'classic' && MOD.wave !== '3band');
   if (own) return;
   const c = LOOK.bands ? LOOK.bands.split('-') : (ST.look_bands || {})[v] || BAND0.classic;
@@ -2199,6 +2205,7 @@ function bandDraw() {
   $('#bdreset').hidden = !LOOK.bands;
   $('#bdnote').textContent = (LOOK.bands ? 'Your colours, in every look that comes with the app' : 'Each look has its own colours. Change one and all looks use yours') + ', while WAVEFORM COLOR is on 3-BAND.' + (v === 'classic' ? ' Needs the Themes mod. This preview keeps the normal colours.' : '');
 }
+$('#meterstock').onchange = async () => { LOOK.meter = $('#meterstock').checked ? 'stock' : ''; markDirty(); await api('/api/meter', {stock: !!LOOK.meter}); };
 async function bandSet(b) { LOOK.bands = b; bandDraw(); preview(); markDirty(); await api('/api/bands', {bands: b}); }
 ['low', 'mid', 'high'].forEach(k => $('#bd-' + k).onchange = () => bandSet(['low', 'mid', 'high'].map(x => $('#bd-' + x).value.slice(1).toLowerCase()).join('-')));
 $('#bdreset').onclick = () => bandSet('');

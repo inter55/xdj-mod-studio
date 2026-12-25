@@ -1,5 +1,5 @@
 {
- "bundle_sha256": "e3a354543f0498dab5fbc32b204a790a6d4046e4ea137fed2e06249a0df59bec",
+ "bundle_sha256": "f7e28ea3706e0371d888e90be6ec6a7582d7ed30044650347d3fe95dcd8ab304",
  "images": {
   "colours:3band": {
    "check": "boot-tested",

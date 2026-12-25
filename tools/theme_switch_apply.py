@@ -32,11 +32,16 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--survey", action="store_true")
     ap.add_argument("--themes", nargs="*", default=None)
+    ap.add_argument("--first", default=None,
+                    help="a theme that must be among the ones that fit")
     ap.add_argument("--precheck", action="store_true",
                     help="skip the separate survey: the write step reads the "
                          "whole area (code + work area + tables) first anyway")
     a = ap.parse_args()
-    names = a.themes or TS.default_names()
+    names = a.themes or TS.default_names(first=a.first)
+    if not a.themes and TS.left_out(names):
+        print(f"  themes: {len(names)} fit on the deck, left out: "
+              + ", ".join(TS.left_out(names)))
     try:
         (cbase, code), (dbase, data) = TS.plan(names)
     except RuntimeError as e:

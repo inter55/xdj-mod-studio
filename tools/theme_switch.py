@@ -678,9 +678,59 @@ def guard_model(w, regs, S, Ds, light):
     return bad + int((img != w).sum())
 
 
-def default_names():
+def all_names():
     import themes as T
     return [n for n, s in T.THEMES.items() if s is not None]
+
+
+# 2026-12-25 (Reddit, 2.2: "making the mods file always stops at the themes"):
+# the table area holds the 9 built-in themes and nothing more, so ONE saved
+# theme of the user's own made plan() refuse and the whole install stop. Now
+# built-in themes are left out until it fits, in this order; the user's own
+# themes and the starting theme stay (own ones go, oldest first, only when no
+# built-in is left to drop). LIGHT always stays: the light add-on needs it.
+DROP_ORDER = ("sunset-orange", "hot-pink", "amber-gold", "slate-gray",
+              "forest-green", "neon-purple", "ice-cyan", "crimson-red")
+_FIT = {}
+
+
+def default_names(first=None):
+    """the themes that go on the deck, in THEMES order. first (or env
+    XDJ_THEME_FIRST) = a theme that must stay, e.g. the starting theme"""
+    import themes as T
+    names = all_names()
+    if set(names) <= set(DROP_ORDER) | {"light"}:
+        return names                       # built-ins only: they fit
+    first = first or os.environ.get("XDJ_THEME_FIRST") or ""
+    key = repr(([(n, T.THEMES[n]) for n in names], first))
+    if key not in _FIT:
+        _FIT[key] = _fit(names, first)
+    return list(_FIT[key])
+
+
+def _fit(names, first=""):
+    names = list(names)
+    room = TS_END - TS_DATA
+    drop = [n for n in DROP_ORDER if n in names]
+    drop += [n for n in names if n not in drop and n != "light"]
+    drop = [n for n in drop if n != first]
+    while drop:
+        try:
+            data = blob(names)
+            over = len(data) - room
+            per = 2 * struct.unpack_from("<I", data, 8)[0] + 84     # one theme's share
+        except RuntimeError:               # too many colours for ts.c
+            over, per = 1, 1 << 30
+        if over <= 0:
+            break
+        for n in drop[:max(1, over // per)]:
+            names.remove(n)
+            drop.remove(n)
+    return names
+
+
+def left_out(names):
+    return [n for n in all_names() if n not in names]
 
 
 def check(names):
@@ -821,7 +871,7 @@ def plan(names):
     assert TS_BASE + len(code) <= TS_DATA
     if TS_DATA + len(data) > TS_END:     # 2026-11-04: lit colours ~5 KB per theme
         raise RuntimeError(f"{len(names)} themes need {len(data) // 1024} KB of deck tables, "
-                           f"room for {(TS_END - TS_DATA) // 1024} KB: delete a few saved themes")
+                           f"room for {(TS_END - TS_DATA) // 1024} KB: use fewer themes")
     return [(TS_BASE, code), (TS_DATA, data)]
 
 

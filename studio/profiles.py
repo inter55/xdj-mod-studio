@@ -37,7 +37,8 @@ def clean(d, looks, clean_screen, clean_start):
     out = {"xdjprofile": 1, "name": name, "mods": clean_mods(d.get("mods") or {})}
     lk = d.get("look") if isinstance(d.get("look"), dict) else {}
     look = {"view": lk.get("view") if lk.get("view") in looks or lk.get("view") == "custom" else "classic",
-            "day": bool(lk.get("day")), "bands": str(lk.get("bands") or "")}
+            "day": bool(lk.get("day")), "bands": str(lk.get("bands") or ""),
+            "meter": "stock" if lk.get("meter") == "stock" else ""}
     if not re.fullmatch(r"([0-9a-f]{6}(-[0-9a-f]{6}){2})?", look["bands"]):
         look["bands"] = ""
     if lk.get("screen"):

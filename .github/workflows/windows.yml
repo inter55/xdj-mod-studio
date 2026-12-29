@@ -1,5 +1,5 @@
 # Windows build of XDJ Mod Studio (public, bring-your-own-firmware).
-#   natives  (MSYS2 MinGW-w64, built inside the qemu job): the emulator C
+#   natives  (MSYS2 UCRT64, built inside the qemu job): the emulator C
 #            cores as DLLs, the tic6x objdump the audio-chip emulator decodes
 #            with, hidapi.dll. It used to be a ubuntu-latest job installing
 #            mingw-w64 with apt; on 2026-11-11 the runner's apt mirror
@@ -25,13 +25,16 @@ permissions:
   contents: write
 jobs:
   qemu:
-    # The app's emulator on Windows: cdj-nxs2-qemu (GPL-2.0-or-later) at the
-    # commit our patch is made against, built + packaged by its own release
-    # script under MSYS2 (as its release workflow does), then the QEMU
-    # folder (exe, DLLs, audio-chip library, keymaps) is kept.
+    # The app's emulator on Windows: cdj-nxs2-qemu (GPL-2.0-or-later) at commit
+    # 63a518686cfb40382493f5a9a68fefcc4bdcb0cd + qemu/*.patch. Until 2.2.1 this
+    # job compiled it with MSYS2 MINGW64. MSYS2 is taking that environment away
+    # (their news of 2026-10-24; glib2, gtk3 and pixman were gone on 2026-12-29),
+    # and the reference's build script knows no other one. Nothing in it changed
+    # since, so the very build of 2.2.1 is taken out of that release, by its
+    # checksum. A changed patch stops the job: then QEMU has to be ported to
+    # UCRT64 (the old steps are in this file's history, v2.2.1).
     #
-    # The app's own native pieces are built here too (out/natives), so the
-    # build needs nothing from the Ubuntu runners.
+    # The app's own native pieces are still compiled here (out/natives).
     runs-on: windows-2022
     env:
       BINUTILS: binutils-2.43.1
@@ -42,39 +45,11 @@ jobs:
         shell: msys2 {0}
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/checkout@v4
-        with:
-          repository: Stijn-Jacobs/cdj-nxs2-qemu
-          ref: 63a518686cfb40382493f5a9a68fefcc4bdcb0cd
-          path: qemu-ref
       - uses: msys2/setup-msys2@v2
         with:
-          msystem: MINGW64
+          msystem: UCRT64
           update: true
-          install: mingw-w64-x86_64-python git unzip
-      - name: Our patch (knob, 16-bit jog, USB hot-plug)
-        run: |
-          git -C qemu-ref apply ../qemu/0001-xdj700-knob-and-jog16.patch
-          git -C qemu-ref apply ../qemu/0002-c66x-arm64-rounding.patch
-          git -C qemu-ref apply ../qemu/0004-smooth-screen.patch
-      - name: Portable CPU target (no -march=native)
-        # Issue #10: the reference builds the audio-chip core into
-        # qemu-system-sh4.exe with -march=native, i.e. for THIS runner's
-        # CPU (AVX-512 Xeon). On a desktop CPU without those instructions
-        # QEMU dies at start with 0xC000001D (3221225501, illegal
-        # instruction) -- for every firmware choice. x86-64-v2 (SSE4.2,
-        # POPCNT: every x86-64 PC since ~2009) keeps the float semantics
-        # (-ffp-contract=off -frounding-math are unchanged).
-        run: |
-          grep -rl -- '-march=native' qemu-ref/scripts qemu-ref/packaging qemu-ref/hw/cdj/c6x/tools \
-            | xargs sed -i 's/-march=native/-march=x86-64-v2/g'
-          ! grep -rn -- '-march=native' qemu-ref/scripts qemu-ref/packaging qemu-ref/hw/cdj/c6x/tools
-      - name: Prerequisites
-        working-directory: qemu-ref
-        run: |
-          pkgs="$(PYTHONPATH=. python -m launcher packages)"
-          [ -z "$pkgs" ] || pacman -S --needed --noconfirm $pkgs
-
+          install: mingw-w64-ucrt-x86_64-gcc make diffutils unzip
       # --- the app's native pieces (previously the ubuntu "natives" job) ---
       - uses: actions/cache@v4
         id: objcache
@@ -84,7 +59,6 @@ jobs:
       - name: App natives (emulator DLLs, tic6x objdump, hidapi.dll)
         run: |
           set -e
-          pacman -S --needed --noconfirm make diffutils mingw-w64-x86_64-gcc
           mkdir -p out/natives
           gcc -O2 -shared -static -static-libgcc -o out/natives/_fastcore.dll emu/fastcore.c -lm
           gcc -O2 -shared -static -static-libgcc -o out/natives/_c6xcore.dll emu/c6x/c6xcore.c -lm
@@ -106,45 +80,21 @@ jobs:
           cp "$(find hidapi -path '*x64*' -name hidapi.dll | head -1)" out/natives/hidapi.dll
           ls -la out/natives
 
-      - uses: actions/cache@v4
-        with:
-          path: |
-            qemu-ref/qemu-src
-            ${{ runner.temp }}/build
-          key: qemu-win-${{ hashFiles('qemu/*.patch') }}-63a5186-v2portable
-      - name: Build and package
-        working-directory: qemu-ref
+      - name: QEMU (the 2.2.1 build)
+        env:
+          ZIP: https://github.com/inter55/xdj-mod-studio/releases/download/v2.2.1/XDJ-Mod-Studio-Windows.zip
+          ZIP_SHA: cf6119f9608e248533f91da4040c4aef08cee5d5d9cbe45f72265b2fc4ca17b1
         run: |
-          root="$(cygpath -u "$RUNNER_TEMP")/build"
-          export QEMU_BUILD="$root/qemu-build-mingw" QEMU_EB_BUILD="$root/qemu-build-mingw-eb"
-          export C66X_JIT_LIBDIR="$root/c6x" JOBS=4
-          bash packaging/release.sh --out dist --cache "$root/downloads"
-      - name: Keep the QEMU folder
-        run: |
-          mkdir -p x out/qemu-bin
-          unzip -q qemu-ref/dist/CDJ-Emulator-*.zip -d x
-          q="$(dirname "$(find x -name qemu-system-sh4.exe | head -1)")"
-          cp -r "$q"/. out/qemu-bin/
-          # MSYS2's SDL2 is now sdl2-compat: SDL2.dll only forwards to SDL3.dll,
-          # which it loads at run time, so ldd (and the release script) never
-          # sees it. Without it QEMU says "failed loading SDL3 library" and
-          # quits (Reddit 2026-12-15). Ship SDL3.dll + whatever it needs.
-          if grep -aq "SDL3" out/qemu-bin/SDL2.dll 2>/dev/null; then
-            cp /mingw64/bin/SDL3.dll out/qemu-bin/
-            for d in $(ldd out/qemu-bin/SDL3.dll | awk '/\/mingw64\//{print $3}'); do
-              [ -f "out/qemu-bin/$(basename "$d")" ] || cp "$d" out/qemu-bin/
-            done
-          fi
-          # never ship the shim without what it loads
-          if grep -aq "SDL3" out/qemu-bin/SDL2.dll 2>/dev/null; then
-            test -f out/qemu-bin/SDL3.dll || { echo "SDL3.dll missing next to sdl2-compat"; exit 1; }
-          fi
-          cp qemu-ref/LICENSE out/qemu-bin/LICENSE-QEMU.txt
-          cp qemu/*.patch out/qemu-bin/
-          printf '%s\n' "QEMU (GPL-2.0-or-later) with the machine models of" \
-            "https://github.com/Stijn-Jacobs/cdj-nxs2-qemu at 63a5186 plus the" \
-            ".patch file(s) beside this note = the full source of this build." \
-            > out/qemu-bin/QEMU-SOURCE.txt
+          set -e
+          curl -sSL --retry 5 -o old.zip "$ZIP"
+          echo "$ZIP_SHA  old.zip" | sha256sum -c -
+          unzip -q old.zip 'XDJ Mod Studio/repo/qemu-bin/*' -d old
+          mkdir -p out && mv 'old/XDJ Mod Studio/repo/qemu-bin' out/qemu-bin
+          for f in qemu/*.patch; do                       # built from the patches we have now?
+            tr -d '\r' < "$f" > a.txt; tr -d '\r' < "out/qemu-bin/$(basename "$f")" > b.txt
+            cmp a.txt b.txt || { echo "$f changed since that build"; exit 1; }
+          done
+          test -f out/qemu-bin/SDL3.dll && test -f out/qemu-bin/qemu-system-sh4.exe
           ls out/qemu-bin
       - uses: actions/upload-artifact@v4
         with:

@@ -42,6 +42,8 @@ RAM-only; a power-cycle always returns the deck to stock):
                                      --trackfilter: survey, then install;
                                      UTILITY > TRACK FILTER / FILTER BPM /
                                      BPM RANGE / KEY / COLOR / RATING)
+  5p INSTANT DOUBLES               (tools/doubles_apply.py; --no-doubles)
+  5q BPM + KEY IN THE LISTS        (tools/listinfo_apply.py; --no-listinfo)
   5y TITLE-BAR KEY                 (tools/titlekey_apply.py, with key shift:
                                      shifted key + offset in the title bar;
                                      MASTER TEMPO twice = KEY SHIFT tab)
@@ -186,6 +188,20 @@ def main():
                     help="also 5n: the XDJ-1000MK2 system font (needs your own "
                          "1000MK2 firmware image, MK2_IMG; opt-in until proven "
                          "on hardware)")
+    ap.add_argument("--no-doubles", action="store_true",
+                    help="skip 5p: hold SYNC = load the linked deck's track, on the same beat")
+    ap.add_argument("--assist", type=int, default=0,
+                    help="also 5s: set helpers, 1 = warning before a track ends, 2 = safety loop on its last bar, 4 = set time, 8 = countdown to the mix-out point, 16 = phrase colours (add them up)")
+    ap.add_argument("--pairs", default="", metavar="FILE",
+                    help="with --trackfilter: tracks mixed together before (tools/pairs.py), first in SMART")
+    ap.add_argument("--energy", default="", metavar="FILE",
+                    help="with --trackfilter: how much each track drives (tools/energy.py), SMART's ENERGY button")
+    ap.add_argument("--setrec", action="store_true",
+                    help="also 5o set recorder: writes what the decks do to XDJMODS/SET.LOG (tools/setlog.py makes a DAW project of it)")
+    ap.add_argument("--no-fxrow", action="store_true",
+                    help="TOUCH FX without SAVE, the four presets and ECHO OUT")
+    ap.add_argument("--no-listinfo", action="store_true",
+                    help="skip 5q: BPM + key next to every track in the lists")
     ap.add_argument("--no-titlekey", action="store_true",
                     help="skip 5y: shifted key in the title bar + double-tap "
                          "MASTER TEMPO -> KEY SHIFT tab (on with key shift)")
@@ -222,6 +238,9 @@ def main():
     ap.add_argument("--meter", default="", choices=["", "stock"],
                     help="stock = a --look's beat rulers like the deck's own phase meter")
     a = ap.parse_args()
+    import modcheck
+    if modcheck.problems():                  # nothing has been sent yet
+        sys.exit("STOP: the mod files do not belong together:\n  " + "\n  ".join(modcheck.problems()))
     if a.meter:
         os.environ["XDJ_METER"] = a.meter
     if a.bands:                               # before anything imports rgb_overview
@@ -510,7 +529,7 @@ def main():
                   "deck off and on and install again; if this line comes "
                   "back, send the install log.", flush=True)
         else:
-            r = until_pass(["tools/touchfx_apply.py", "--engine-ok"], "touchfx")
+            r = until_pass(["tools/touchfx_apply.py", "--engine-ok"] + (["--no-fxrow"] if a.no_fxrow else []), "touchfx")
             if r is not True:
                 sys.exit("STOP: TOUCH FX screen install failed - switch the "
                          "deck off and on, then install again (once).")
@@ -564,6 +583,57 @@ def main():
             if r is not True:
                 sys.exit("STOP: title-bar key install failed - switch the deck "
                          "off and on, then install again (once).")
+    # 5p instant doubles: in front of the title key, behind the beat-jump retry
+    if a.no_doubles:
+        print("5p  instant doubles skipped")
+    else:
+        print("5p  instant doubles (area check, then install)")
+        out = run(["tools/doubles_apply.py", "--survey"])
+        if "SURVEY OK" not in out:
+            print("    WARNING: instant doubles NOT installed -- its memory is in "
+                  "use on this deck (nothing was written there). Everything "
+                  "else is installed.", flush=True)
+        else:
+            r = until_pass(["tools/doubles_apply.py"], "doubles")
+            if r is not True:
+                sys.exit("STOP: instant doubles install failed - switch the deck "
+                         "off and on, then install again (once).")
+    if a.pairs and a.trackfilter:
+        print("5t  tracks you mixed before, for SMART")
+        if until_pass(["tools/pairs_apply.py", a.pairs], "pairs") is not True:
+            print("    WARNING: not installed; SMART works without it", flush=True)
+    if a.energy and a.trackfilter:
+        print("5t  how much each track drives, for SMART")
+        if until_pass(["tools/pairs_apply.py", a.energy], "energy") is not True:
+            print("    WARNING: not installed; SMART works without it", flush=True)
+    # 5s set helpers: in front of instant doubles
+    if not a.assist:
+        print("5s  set helpers skipped (not selected)")
+    else:
+        print("5s  set helpers (area check, then install)")
+        out = run(["tools/assist_apply.py", "--survey"])
+        if "SURVEY OK" not in out:
+            print("    WARNING: set helpers NOT installed -- their memory is in "
+                  "use on this deck (nothing was written there). Everything "
+                  "else is installed.", flush=True)
+        else:
+            r = until_pass(["tools/assist_apply.py", "--opts", str(a.assist)], "assist")
+            if r is not True:
+                sys.exit("STOP: the set helpers did not install - switch the deck "
+                         "off and on, then install again (once).")
+    # 5o set recorder: behind the beat-jump retry, in front of everything else
+    if not a.setrec:
+        print("5o  set recorder skipped (not selected)")
+    else:
+        print("5o  set recorder (area check, then install)")
+        out = run(["tools/setrec_apply.py", "--survey"])
+        if "SURVEY OK" not in out:
+            print("    WARNING: set recorder NOT installed -- its memory is in "
+                  "use on this deck (nothing was written there). Everything "
+                  "else is installed.", flush=True)
+        elif until_pass(["tools/setrec_apply.py"], "set recorder") is not True:
+            sys.exit("STOP: the set recorder did not install - switch the deck "
+                     "off and on, then install again (once).")
     # 5j beat-jump retry (GitHub #20): after 5y/5t (it chains in front of the
     # touch hook; those installers only accept heads they know), before 5w
     if a.no_pads or a.no_bjqueue:
@@ -579,6 +649,22 @@ def main():
             r = until_pass(["tools/bjqueue_apply.py"], "bjqueue")
             if r is not True:
                 sys.exit("STOP: beat-jump retry install failed - switch the deck "
+                         "off and on, then install again (once).")
+    # 5q BPM + key in the lists: draws on the finished list, so behind every
+    # other screen mod and before the look (5w), which goes in front of all
+    if a.no_listinfo:
+        print("5q  BPM + key in the track lists skipped")
+    else:
+        print("5q  BPM + key in the track lists (area check, then install)")
+        out = run(["tools/listinfo_apply.py", "--survey"])
+        if "SURVEY OK" not in out:
+            print("    WARNING: BPM + key in the lists NOT installed -- its memory is in "
+                  "use on this deck (nothing was written there). Everything "
+                  "else is installed.", flush=True)
+        else:
+            r = until_pass(["tools/listinfo_apply.py"], "listinfo")
+            if r is not True:
+                sys.exit("STOP: the track-list install failed - switch the deck "
                          "off and on, then install again (once).")
     # 2026-11-03 deck: FLAC used to sit in the middle and its "a track is
     # loaded" refusal ended the whole run -> the phase meter, TOUCH FX and

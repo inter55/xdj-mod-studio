@@ -10,7 +10,7 @@ ROOT=$(cd "$(dirname "$0")/../.." && pwd)
 OUT=${VF_OUT:-$ROOT/build/xflac}
 SH=$ROOT/work/sh-tools/bin
 BASE=${VF_BASE:-0x09970000}
-LIMIT=0x09A00000
+LIMIT=0x099F8000      # the looks' second code piece starts there
 mkdir -p "$OUT"
 # $SRC/$INC/$DEFS are word-split lists: keep them relative to $ROOT so a
 # checkout path with spaces still builds

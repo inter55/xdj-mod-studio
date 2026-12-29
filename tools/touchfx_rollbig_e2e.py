@@ -8,7 +8,8 @@ import numpy as np                       # noqa: E402
 from emu.machine import Machine          # noqa: E402
 from emu import panl                     # noqa: E402
 import perform_pads as PP, touchfx as TF, fx_big_emu as FB     # noqa: E402,E401
-m = Machine.load("cache/emu_fxbig_playing.pkl"); mem, c, d = m.mem, m.cpu, m.mem.dev.dspemu
+FLASHED = os.environ.get("FLASHED")                          # snapshot of a booted update file with a track playing: nothing is put in here
+m = Machine.load(FLASHED or "cache/emu_fxbig_playing.pkl"); mem, c, d = m.mem, m.cpu, m.mem.dev.dspemu
 bad = []
 
 
@@ -21,18 +22,25 @@ def run(n, xy=None):
     mem.dev.panel_frame = panl.build_frame(touch=xy) if xy else panl.build_frame(); c.run(limit=int(n))
 
 
-b = open("build/fxe/fxe.bin", "rb").read()                    # this build's engine, fresh state
-for i in range(0, len(b), 4): d._store(FB.TOP + i, int.from_bytes(b[i:i + 4].ljust(4, b"\0"), "little"))
-for a in range(FB.STATE, FB.STATE + 0x800, 4): d._store(a, 0)
-PP.install(mem); s = TF.install(mem); v = lambda n: mem.r32(s[n])      # noqa: E731
-mem.w32(s["tfx_engine"], 2); mem.w16(0x08D36B3A, 0x0009)      # both: what the engine installer does
+if not FLASHED:
+    b = open("build/fxe/fxe.bin", "rb").read()                    # this build's engine, fresh state
+    for i in range(0, len(b), 4): d._store(FB.TOP + i, int.from_bytes(b[i:i + 4].ljust(4, b"\0"), "little"))
+    for a in range(FB.STATE, FB.STATE + 0x800, 4): d._store(a, 0)
+    b = open("build/fxe/stub.bin", "rb").read()                    # both jumps: the addresses moved with the build
+    for i in range(0, len(b), 4): d._store(FB.STUB + i, int.from_bytes(b[i:i + 4], "little"))
+PP.install(mem) if not FLASHED else None
+s = TF.install(mem) if not FLASHED else TF.syms(); v = lambda n: mem.r32(s[n])      # noqa: E731
+if not FLASHED: mem.w32(s["tfx_engine"], 2); mem.w16(0x08D36B3A, 0x0009)      # both: what the engine installer does
 for _ in range(3):
     if mem.r32(PP.MODEW) == 7: break
     run(3e6, (705, 37)); run(8e6)
 run(8e6, TF.TAB); run(12e6); run(8e6, (TF.RX + TF.GB_W // 2, TF.GB_Y0 + 3 * TF.GB_DY + TF.GB_H // 2)); run(12e6)
 chk("panel open, ROLL picked", v("tfx_mode") == 1 and v("tfx_eff") == 6)
-if mem.r8(0x0B6C4308) != 1: run(60e6)
-chk("MASTER TEMPO on", mem.r8(0x0B6C4308) == 1)
+MT = os.environ.get("MT", "1") == "1"                         # MT=0: the whole thing with MASTER TEMPO off (2026-12-28)
+chk("the panel leaves MASTER TEMPO alone", mem.r8(0x0B6C4308) != 1)
+if MT:
+    mem.dev.panel_frame = panl.build_frame(keys=["MasterTempo"]); c.run(limit=5_000_000); run(60e6)
+chk(f"MASTER TEMPO {'on' if MT else 'off'}", (mem.r8(0x0B6C4308) == 1) == MT)
 bpm, pos = mem.r16(0x09D24692), lambda: mem.r32(0x0C0E6D18) / 150
 idle = mem.r32(TF.KEYWORD)
 

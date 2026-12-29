@@ -135,6 +135,7 @@ K.write_note({stick!r}, A.APP_VERSION, plain, d); print(plain)"""], cwd=ROOT, en
         c = req("/api/ready", dict(sel, fresh=True))[1]
         chk(c[0]["title"] == "No rekordbox library" and any(x["title"] == "No looks file" for x in c), f"stick check on an empty stick: {[x['title'] for x in c]}")
         chk(req("/api/playlists")[0] == 400 and req("/api/cuesheet", {"id": 5})[0] == 400, "no library: no cue sheet, no crash")
+        chk(req("/api/histories")[0] == 400 and req("/api/recap", {"id": 5})[0] == 400, "no library: no gig recap, no crash")
         sh = {"format": "xdj-share", "version": 1, "kind": "setup", "name": "x", "title": "X", "setup": {"mods": {"wave": True}, "start": {"brake": "4x"}}}
         chk(req("/api/community/export", {"share": sh})[1].get("ok") is True, "a mod setup can be shared")
         chk(req("/api/community/export", {"share": dict(sh, setup={"mods": {"wave": True}, "start": {"brake": "/etc"}})})[0] == 400, "a wrong one is refused")

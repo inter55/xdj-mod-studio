@@ -35,7 +35,7 @@ PY = ["tools/permanent_build.py", "tools/bjqueue_apply.py", "tools/artguard.py",
       "tools/theme_rev.py", "tools/theme_switch.py", "tools/utility.py",
       "tools/vredirect.py", "tools/webpatch/webpatch.py",
       "emu/__init__.py", "emu/fwhome.py", "emu/paths.py"]
-BINS = ["bjqueue/bj", "centre/cw", "fx/fx", "fx/ksh", "hotcue8/hc", "keyshift/ks", "keyshift/ksh",
+BINS = ["bjqueue/bj", "centre/cw", "fx/fx", "fx/ksh", "hotcue8/hc", "hcpad/hp", "keyshift/ks", "keyshift/ksh",
         "phasemeter/pm", "stems/sm", "touchfx/tfx", "usbloader/ld", "utility/ut"]
 # files no browser build may contain (firmware or firmware-derived)
 FORBID = (".UPD", ".img", ".pkl", "pad_digits", "screens.npz", "blk1")

@@ -1,3 +1,36 @@
+# XDJ Mod Studio v2.3
+
+The last big release. After this one: fixes.
+
+## New
+
+- **Set recorder.** The deck writes down what you do while you play (tracks, jumps, loops, tempo, key), and what a linked deck does too. Afterwards **Home > Set to DAW** turns it into a project: one audio file per deck, all lined up, plus an Ableton Live set, a Reaper project and a tracklist. For Logic, drag the deck files in. Add your own recording of the mix and it is lined up as well. **It is off until you switch it on**: UTILITY > SET RECORDER, on the deck with your stick in, before you play. There are no faders or EQ in it, because the XDJ-700 never sees your mixer. Stem mutes and Touch FX are not in the project yet. A linked deck without the mods is less exact (about 10 to 20 ms).
+- **BUILD UP** on the PERFORM screen: SWEEP, ROLL, RISER, CHOP, ECHO or WASH over 2, 4, 8 or 16 bars. It ends on the first beat of a bar by itself.
+- **SMART**: shows what mixes with the playing track, best first, in the list you have open. With an energy button (more, less, same), and a heart for pairs you played before.
+- **BPM and key in the track lists**, the key in colour. Tracks that do not mix with the playing one are dimmed, tracks you played tonight get a tick.
+- **MY SET**: the tracks you played tonight, on the deck.
+- **Instant doubles**: hold SYNC for a second and the deck loads the other deck's track and joins in at the same place. Needs two linked decks.
+- **Key shift in fine steps** (cents).
+- **Touch FX without MASTER TEMPO.** Four **presets** that play while you hold them, SAVE for your own, and **ECHO OUT**: the track is cut, the echo rings away and the deck stops by itself.
+- **Set helpers**, each with its own tick: track end warning, MIX OUT countdown, a safety loop at the end of a track, set time, phrase colours over the waveform.
+- **Gig recap** (Home): a tracklist of your night, from the deck's own history.
+- **Five new designs in Community**: Blueprint, Paper, Acid, Night-drive and Terminal. Your own designs can have a menu button for everything you left off the screen, and big live cover art.
+- **Far more fits in the update file**: the big effects engine (Echo, Flanger, Reverb, the new Roll), themes, SMART and the set helpers. Leaving out the deck's other 17 languages makes room for it.
+
+**Good to know:** everything here passed its tests in the emulator. On a real XDJ-700 we have tried the new PERFORM pages, SMART and the new designs. **The set recorder and instant doubles have not been on a real deck yet**, and not every smaller item has. Try them at home before a gig, and tell us how it went.
+
+## Fixed
+
+- Wrong track title and flashing waveform colours after loading a track whose name starts like the one next to it in the list.
+- Tracks without colour data had a black box instead of a waveform in the day looks.
+- A LINK track without colours could show the waveform of the last track.
+- BLUE/THEME waveforms were white on white in Minimal (day).
+- With nothing loaded, the looks kept the last track's name, cover and beat ruler in some cases.
+- Beat grid shifts made on the deck (hold the knob: GRID) now move the beat lines and the phase meter in the looks too.
+- SMART or the track filter finding nothing, then switched off, left the list empty.
+- Track filter: key names of the previous stick were used after changing sticks.
+- Text in some looks left specks of the last title behind.
+
 # XDJ Mod Studio v2.2.1
 
 - **Fixed: making the mods file stopped at the themes** as soon as you had saved a theme of your own (Theme Builder or Community). The deck has room for 9 themes, and the app now makes them fit: your own themes and the theme you start with go on first, and built-in ones are left out if there is no room. The log says which. A theme with its own button colour needs more space, so then it is about 7. The same fault stopped the cable install and the emulator.

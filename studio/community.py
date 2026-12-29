@@ -173,7 +173,7 @@ def clean(share):
     return out
 
 
-SETUP_MODS = ("wave", "pads", "fx_on", "stems", "phase", "tfilter", "fps30", "themes", "flac")
+SETUP_MODS = ("wave", "pads", "fx_on", "stems", "phase", "tfilter", "fps30", "listinfo", "doubles", "themes", "flac")
 SETUP_START = {"brake": ("1x", "2x", "4x", "8x", "15x", "0.5x"), "gate": ("off", "gate"), "cues": ("8", "a-c", "stock"),
                "keys": ("notes", "camelot"), "meter": ("type1", "type2"), "link": ("same", "own"),
                "night": ("off", "1h", "2h", "3h", "4h", "5h", "6h", "8h", "10h", "12h")}
@@ -207,7 +207,7 @@ def clean_setup(d):
 
 
 SETUP_NAMES = {"wave": "Colour waveforms", "pads": "PERFORM pads", "stems": "Live stems", "phase": "Phase meter",
-               "tfilter": "Track filter", "fps30": "30 fps screen", "themes": "Themes", "flac": "FLAC playback"}
+               "tfilter": "Track filter", "fps30": "30 fps screen", "listinfo": "BPM + key in lists", "doubles": "Instant doubles", "themes": "Themes", "flac": "FLAC playback"}
 START_NAMES = {"theme": "Theme", "brake": "Vinyl brake", "gate": "Hot cue gate", "cues": "Hot cue colours", "keys": "Key display",
                "meter": "Phase meter", "link": "Linked decks", "night": "Night look after"}
 

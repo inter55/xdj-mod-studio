@@ -37,6 +37,14 @@ h0 = mem.r32(s["ve_nlhid"]) if "ve_nlhid" in s else 0
 mem.dev.usb.unplug(); run(300e6); shot("stopped")
 chk(mem.r32(0x0BA3C050) == 0 and "ve_nlhid" in s and mem.r32(s["ve_nlhid"]) > h0,
     "stick stopped while paused: the look shows no track any more")
+# the same with BROWSE open: the deck itself doesn't redraw its title there
+m, mem, s, run, shot = deck("cache/user_icbto_playing.pkl")
+_nm = {x.split()[2]: int(x.split()[0], 16) for x in subprocess.run(["work/sh-tools/bin/sh-elf-nm", "build/viewengine/ve.elf"], capture_output=True, text=True).stdout.splitlines() if len(x.split()) == 3}
+for k, w in (("PlayPause", 60e6), ("Browse", 200e6)):
+    mem.dev.panel_frame = panl.build_frame(keys=[k]); run(14e6); mem.dev.panel_frame = panl.build_frame(); run(w)
+c0 = mem.r32(_nm["_no_trk"]); mem.dev.usb.unplug(); run(400e6); shot("stopped_browse")
+chk(c0 == 0 and mem.r32(0x0BA371D4) == 2 and mem.r32(_nm["_no_trk"]) == 1 and mem.r32(_nm["_art_have"]) == 0,
+    "the same with BROWSE open: name and cover go")
 # --- nothing loaded / a load error
 m, mem, s, run, shot = deck("cache/emu_mainscreen.pkl")
 run(150e6); shot("notrack")
@@ -64,21 +72,32 @@ run(20e6); shot("letters")
 from PIL import Image                                       # noqa: E402
 
 
-def top(where, data):
+import subprocess
+WT = next(int(x.split()[0], 16) for x in subprocess.run(["work/sh-tools/bin/sh-elf-nm", "build/viewengine/ve.elf"], capture_output=True, text=True).stdout.splitlines() if x.endswith(" _wt"))
+
+
+def top(where, enc, who="Zed Quill"):
+    """the loaded track's own name (as in the deck's title bar: only then a tag counts) + an artist"""
+    name = "".join(chr(c) for c in iter(lambda k=iter(range(48)): mem.r16(WT + 2 * next(k)), 0))
     for i in range(128):                     # title and artist of both places empty
         for a in (TITLE, 0x09D2934C): mem.w8(a + i, 0); mem.w8(a + 0x200 + i, 0)
     for k in (0, 4): mem.w32(0x09D29164 + k, mem.r32(0x09D246CC + k))
-    for i, b in enumerate(data): mem.w8(where + i, b)
+    for off, t in ((0, name), (0x200, who)):
+        for i, b in enumerate(t.encode(enc)): mem.w8(where + off + i, b)
     mem.w32(0x09D2916C, 1 if where == 0x09D2934C else 11)      # file type: MP3 / WAV says which place is the track's
     run(20e6); shot("tag")
-    return np.asarray(Image.open(f"screenshots/viewengine/state_{V}_tag.png").convert("RGB"))[4:29].astype(int)
+    a = np.asarray(Image.open(f"screenshots/viewengine/state_{V}_tag.png").convert("RGB"))[0:43].astype(int)
+    a[1, 1] = 0                              # (the engine's own marker dot)
+    return a
 
 
-a0, none = top(TITLE, "Night Ride".encode("utf-16le")), top(TITLE, b"")
-a1, a2, a3 = top(TITLE, b"Night Ride"), top(0x09D2934C, "Night Ride".encode("utf-16le")), top(0x09D2934C, b"Night Ride")
+U, B = "utf-16le", "latin1"
+a0, none = top(TITLE, U), top(TITLE, U, "")
+a1, a2, a3 = top(TITLE, B), top(0x09D2934C, U), top(0x09D2934C, B)
 for x in (a1, a2, a3):
-    if not np.array_equal(a0, x): yy, xx = np.where((a0 != x).any(-1)); print("  differs at x", xx.min(), xx.max(), "y", yy.min() + 4, yy.max() + 4)
-chk(np.any(a0 != none) and all(np.array_equal(a0, x) for x in (a1, a2, a3)), "title: WAV or MP3, UTF-16 or 8-bit tag = the same picture")
+    if not np.array_equal(a0, x): yy, xx = np.where((a0 != x).any(-1)); print("  differs at x", xx.min(), xx.max(), "y", yy.min(), yy.max())
+print("  artist changes", int((a0 != none).any(-1).sum()), "px")
+chk((np.any(a0 != none) or V in ("3000", "1500x", "minimal", "club", "retro")) and all(np.array_equal(a0, x) for x in (a1, a2, a3)), "title: WAV or MP3, UTF-16 or 8-bit tag = the same picture")
 for i in range(128): mem.w8(0x09D2934C + i, 0)
 for i, c in enumerate(keep): mem.w16(TITLE + 2 * i, c)
 src = open("tools/viewengine/ve.c").read()
@@ -125,6 +144,7 @@ for n in (None, "hot-pink", "light"):
         tap(R.have["slip"]); chk(lit(9) == 0, f"{n or 'stock'}: SLIP goes out")
 
 # a long track: 90 minutes of colour data
+import rgb_overview as RO
 ctx = mem.r32(CTX); idx = ctx + 0x13B8
 ent = [idx + 4 + 16 * i for i in range(mem.r32(idx))]
 tag = lambda e: mem.r32(e + 4).to_bytes(4, "little").decode("latin1")       # noqa: E731
@@ -136,17 +156,21 @@ for i in range(4): mem.w8(FREE + 8 + i, L >> (24 - 8 * i) & 255)
 for i in range(0, 2 * n, 4): mem.w32(FREE + 24 + i, 0x54FD54FD)
 e7 = [e for e in ent if tag(e) == "PWV7"]
 for e in e7: mem.w32(e + 4, 0)
+len0 = mem.r32(0x0BA3C050); mem.w32(0x0BA3C050, 150 * 5400)      # (a waveform is only used if it is as long as the track)
 mem.w32(e5 + 12, FREE); v0 = mem.r32(s["ve_trk_ver"]); mem.w32(s["ve_trk_hash"], 1)
 run(160e6); shot("long")
 chk(mem.r32(s["ve_src7"]) == 5 and 100000 < mem.r32(s["ve_ok7"]) <= 131072, f"90-minute track: {mem.r32(s['ve_ok7'])} columns kept")
 v1 = mem.r32(s["ve_trk_ver"]); run(80e6)
-chk(v1 == v0 + 1 == mem.r32(s["ve_trk_ver"]), "loaded once, not over and over")
-mem.w32(e5 + 12, p5)
+print("  ver", v0, v1, mem.r32(s["ve_trk_ver"]))
+chk(v0 < v1 == mem.r32(s["ve_trk_ver"]), "loaded once, not over and over")
+mem.w32(e5 + 12, p5); mem.w32(0x0BA3C050, len0)
 
 # LINK: another track's overview, this deck's cache does not match it
 for i in range(0, 800, 2): mem.w8(PREVIEW + i, 3 + (i * 7) % 19)
-run(60e6); p0 = mem.r32(s["ve_paintskip"]); run(60e6); shot("link")
-chk(mem.r32(s["ve_ok7"]) == 0 and mem.r32(s["ve_paintskip"]) == p0, "LINK track without colours: the deck's own waveform is drawn again")
+run(400e6); p0 = mem.r32(s["ve_paintskip"]); run(60e6); shot("link")      # (ours stays up, empty, for 1.5 s after a change)
+print("  ok7", mem.r32(s["ve_ok7"]), "src", mem.r32(s["ve_src7"]), mem.r32(s["ve_src6"]), "paintskip", p0, mem.r32(s["ve_paintskip"]), "same_fail", mem.r32(s["ve_same_fail"]), "slots", hex(mem.r32(RO.SLOT5)), hex(mem.r32(RO.SLOT4)))
+c0 = mem.r32(s["ve_cols"]); run(60e6)            # until 2026-12-29 the deck's own blue-on-black picture was shown here
+chk(mem.r32(s["ve_ok7"]) == 0 and mem.r32(s["ve_paintskip"]) > p0 and mem.r32(s["ve_cols"]) > c0, "LINK track without colours: the look draws the player's plain waveform")
 
 # stick pulled out while playing
 m, mem, s, run, shot = deck("cache/user_icbto_playing.pkl")

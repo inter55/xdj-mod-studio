@@ -71,7 +71,10 @@ def runtime_words():
     out = set()
     for name, path in (("_pm_draws", "build/phasemeter/pm.syms"),
                        ("_ksh_flag", "build/keyshift/ksh.syms"),
-                       ("_ksh_status", "build/keyshift/ksh.syms")):
+                       ("_ksh_status", "build/keyshift/ksh.syms"),
+                       ("_ksh_flag", "build/fxe/ksh.syms"), ("_ksh_status", "build/fxe/ksh.syms"),
+                       ("_tfx_ver", "build/touchfx/tfx.syms"), ("_tfx_live", "build/touchfx/tfx.syms"),       # redraw counter, effects of the engine found
+                       ("_ve_on", "build/viewengine/ve.syms")):      # ut.c holds the look back until the settings are read; checked at the end
         try:
             for line in open(path):
                 x, _, nm = line.split()
@@ -79,6 +82,11 @@ def runtime_words():
                     out |= set(range(int(x, 16), int(x, 16) + 4))
         except OSError:
             pass
+    try:                                               # the set recorder records from its first moment: its ring and counters
+        _s = {q[2]: int(q[0], 16) for q in map(str.split, open("build/setrec/sr.syms"))}
+        out |= set(range(_s["_sr_touch_entry"] + os.path.getsize("build/setrec/sr.bin"), _s["_end"])) | set(range(_s["_sr_state"], _s["_sr_state"] + 4))
+    except OSError:
+        pass
     # the stems hook's own state words, changed by every stick read after the
     # replay (local statics, so not in sm.syms): read them from sm.elf
     import subprocess
@@ -231,6 +239,14 @@ def main():
         print(f"  track length word before: {tl:#x}")
         mem.w32(TRACK_LEN, 12345)
         send(0x138C, PL, DEV)
+        # the deck calls the setter a second time per mount, a little later: with the
+        # fake track already gone that call rightly loads the file (2026-12-29)
+        n1 = link()["lcalls"]
+        for _ in range(60):
+            c.run(limit=5_000_000)
+            if link()["lcalls"] != n1:
+                c.run(limit=20_000_000)
+                break
         mem.w32(TRACK_LEN, tl)
         L = link()
         chk(f"track loaded -> {LS[L['lstatus']]}, nothing written",
@@ -316,6 +332,11 @@ def main():
         chk(f"plays after the LINK apply: DSP state {st0}->{st1}, block counter "
             f"{c0}->{c1}, DAC nonzero {nz}, dsp err {d.error} "
             f"[{time.time()-t0:.0f}s]", st1 == 2 and c1 > c0 and nz > 1000 and not d.error)
+    try:
+        von = [int(l.split()[0], 16) for l in open("build/viewengine/ve.syms") if l.split()[2] == "_ve_on"][0]
+        if von in fin: chk(f"the look is on in the end ({mem.r32(von)})", mem.r32(von) == 1)
+    except (OSError, IndexError, NameError):
+        pass
     print("RESULT:", "PASS" if ok else "FAIL")
     return 0 if ok else 1
 

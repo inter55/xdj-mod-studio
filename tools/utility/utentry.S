@@ -9,7 +9,7 @@ _ut_head:
 #ifndef UT_LINK
 #define UT_LINK 0
 #endif
-        .long   17
+        .long   19
 #if UT_LINK
         .long   _ls_prev
 #else

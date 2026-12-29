@@ -26,10 +26,24 @@
  * Word (mailbox BD8, written only by tools/touchfx/tfx.c):
  *   31..30 = 10 tag   29 ON   28..26 effect   9..5 DEPTH   4..0 key (signed)
  *   25..18 X, 17..10 Y -- except ECHO: 25..14 delay / 16 frames, 13..10
- *   feedback 0..15; ROLL: 25..10 length in frames, 9..5 finger height.
- * No tag = bit-exact pass-through. */
+ *   feedback 0..15, DEPTH 0 = the track is cut, only the echo rings (ECHO OUT); ROLL: 25..10 length in frames, 9..5 finger height.
+ * 2026-12-28, FINE KEY: 31..30 = 11 = no effect held, 15..0 = the key in
+ * CENTS (signed). Bit 29 = "key only": the effect word before it stays valid
+ * (the panel sends this for a moment when the key moves under a held effect).
+ * An effect word only has room for semitones; the cents kept from the last 11
+ * word are used as long as they round to those semitones.
+ * No tag = bit-exact pass-through.
+ *
+ * 2026-12-28, MASTER TEMPO OFF: the deck then runs its resampler
+ * (0xC000FE88, called at 0xC0008AC0) instead of the stretcher. fxe_rs wraps
+ * that call and puts the effect on its OUTPUT, 16 frames at 0x1182E780 (left)
+ * / 0x1182E7C0 (right), written by the chip's own CPU a moment before. So all
+ * lengths and rates are then in heard time (tfx.c uses the BPM as played).
+ * PITCH has no stretcher there: two crossfaded readers of the echo line. No
+ * key shift with MASTER TEMPO off. */
 typedef unsigned int u32;
 typedef unsigned short u16;
+#define SMALL __attribute__((noinline, optimize("Os")))
 
 #define B14          0x11806900u
 #define SPEED        (*(volatile u32 *)(B14 + 316))
@@ -39,6 +53,10 @@ typedef unsigned short u16;
 #define STAGE_VALID  (*(volatile u32 *)0x1182AD5Cu)
 #define PULLER       ((int (*)(void))0xC001CBF4u)
 #define NFR 32
+#define RESAMP       ((int (*)(void))0xC000FE88u)
+#define OUTL         ((volatile float *)0x1182E780u)
+#define OUTR         ((volatile float *)0x1182E7C0u)
+#define NOUT 16
 #define L1DWIBAR (*(volatile u32 *)0x01844030u)
 #define L1DWIWC  (*(volatile u32 *)0x01844034u)
 
@@ -81,6 +99,8 @@ struct eng {
     struct hot h;
     u32   calls, tmax, tsum, tn; /* our own cost in chip cycles (diagnostic) */
     u32   carry, drop, idle, sp;
+    int   cents;                 /* fine key, from the last 11 word           */
+    u32   eword, rcalls;         /* last effect word; blocks with MASTER TEMPO off */
 };
 extern struct eng ENG;
 
@@ -91,6 +111,14 @@ static const short pktab[23] = { 8679, 9195, 9742, 10321, 10935,
     11585, 12274, 13004, 13777, 14596, 15464, 16384, 17358, 18390,
     19484, 20643, 21870, 23170, 24548, 26008, 27554, 29193, 30929 };
 #define PK(x) ((float)pktab[x] * (1.0f / 16384.0f))
+/* ratio of c cents, |c| <= 1100: table for the semitones, series for the rest */
+SMALL static float ratio(int c)
+{
+    int n = (c + 1150) / 100;                    /* nearest semitone + 11 */
+    float u = (float)(c - (n - 11) * 100) * 5.7762265e-4f;
+    if (n < 0 || n > 22) return 1.0f;
+    return PK(n) * (1.0f + u * (1.0f + u * (0.5f + u * (1.0f / 6.0f))));
+}
 
 static inline float soft(float v)          /* straight to 0.75, then rounds off at 1 */
 {
@@ -202,7 +230,7 @@ static fr rat(const struct hot *h, u32 q, u32 len, fr in)
     }
     return a;
 }
-static fr roll(struct hot *h, const struct par *p, fr in)
+SMALL static fr roll(struct hot *h, const struct par *p, fr in)
 {
     if (h->d1 != p->delay && !h->xf) {
         h->d1 = p->delay; h->xf = 256;
@@ -227,7 +255,7 @@ static fr roll(struct hot *h, const struct par *p, fr in)
     return a;
 }
 
-static fr flanger(struct hot *h, const struct par *p, float il, float ir)
+SMALL static fr flanger(struct hot *h, const struct par *p, float il, float ir)
 {
     float ph = h->flph + (0.05f + p->x * p->x * 3.95f) * (1.0f / 44100.0f);
     if (ph >= 1.0f) ph -= 1.0f;
@@ -240,6 +268,29 @@ static fr flanger(struct hot *h, const struct par *p, float il, float ir)
     a.l += (b.l - a.l) * t; a.r += (b.r - a.r) * t;
     ewrite(h, soft(il + 0.45f * a.l), soft(ir + 0.45f * a.r));
     return a;
+}
+
+/* PITCH with MASTER TEMPO off: two readers half a window (23 ms) apart walk
+ * through the last 46 ms at speed k; each is silent when it jumps back */
+#define PWIN 2048.0f
+SMALL static fr pitcher(struct hot *h, float k, float il, float ir)
+{
+    ewrite(h, il, ir);
+    float ph = h->flph + (1.0f - k) * (1.0f / PWIN);
+    if (ph >= 1.0f) ph -= 1.0f;
+    if (ph < 0.0f) ph += 1.0f;
+    h->flph = ph;
+    float g = ph < 0.5f ? 2.0f * ph : 2.0f - 2.0f * ph;
+    fr o = { 0.0f, 0.0f };
+    for (int i = 0; i < 2; i++) {
+        float df = 1.0f + ph * PWIN;
+        u32 d = (u32)(int)df;
+        float t = df - (float)(int)d;
+        fr a = eread(h, d), b = eread(h, d + 1u);
+        o.l += g * (a.l + (b.l - a.l) * t); o.r += g * (a.r + (b.r - a.r) * t);
+        ph += ph < 0.5f ? 0.5f : -0.5f; g = 1.0f - g;
+    }
+    return o;
 }
 
 static fr reverb(struct hot *h, const struct par *p, float il, float ir)
@@ -286,7 +337,7 @@ static fr reverb(struct hot *h, const struct par *p, float il, float ir)
     return was;
 }
 
-static void start(struct eng *s, struct hot *h, u32 eff)
+SMALL static void start(struct eng *s, struct hot *h, u32 eff)
 {
     /* leaving a sounding tail: what it was adding fades out instead of
      * stopping dead */
@@ -317,6 +368,123 @@ static void start(struct eng *s, struct hot *h, u32 eff)
     s->cur = eff;
 }
 
+/* how loud: the track, the effect, what goes into the effect. ECHO at depth 0 =
+ * ECHO OUT: no track, nothing new into the echo, only what rings */
+SMALL static void gains(u32 eff, u32 w, float wet, float *g)
+{
+    int out = eff == E_ECHO && !(w & 0x3E0u);
+    if (out) wet = 1.0f;
+    g[0] = 1.0f - (out ? 1.0f : eff == E_REVERB ? 0.6f : 0.4f) * wet;
+    g[1] = eff == E_ECHO ? 0.85f * wet : eff == E_FLANGER ? 0.6f * wet : wet;
+    g[2] = out ? 0.0f : 1.0f;
+}
+/* the effect (or the tail of the last one) over x[from..n) -> y */
+static __attribute__((noinline)) void fxrun(struct eng *s, u32 w, u32 eff, const fr *x, fr *y, u32 from, u32 n)
+{
+        struct hot h;                            /* on the (cached) stack */
+        u32 *hs = (u32 *)&s->h, *hd = (u32 *)&h;
+        const int xi = (int)((w >> 18) & 255u), yi = (int)((w >> 10) & 255u);
+        for (u32 i = 0; i < sizeof h / 4u; i++) hd[i] = hs[i];
+        if (eff != E_NONE && (eff != s->cur || h.rel)) start(s, &h, eff);      /* (a second roll starts afresh) */
+        if (eff == E_NONE && s->cur != E_NONE && s->cur != E_ECHO && s->cur != E_REVERB && s->cur != E_ROLL) {
+            if (s->cur == E_FLANGER || s->cur == E_PITCH) { h.res.l += h.last.l; h.res.r += h.last.r; }
+            h.last.l = h.last.r = 0.0f;
+            s->cur = E_NONE;                     /* no tail: simply off */
+        }
+        struct par p = { 0 };
+        p.eff = s->cur;
+        p.x = (float)xi * (1.0f / 255.0f);
+        p.y = (float)yi * (1.0f / 255.0f);
+        p.wet = (float)(int)((w >> 5) & 31u) * (1.0f / 31.0f);
+        /* echo + reverb keep their last settings for the tail */
+        static const float zero = 0.0f;
+        float tdry = 1.0f, twet = h.wet, tsend = zero;
+        float tg[3];
+        if (eff != E_NONE) {
+            h.tail = 0;
+            if (eff == E_ECHO) {
+                u32 d = ((w >> 14) & 0xFFFu) * 16u;
+                h.tail = (d < 64u ? 64u : d) | ((w >> 10) & 15u) << 16;
+                if (!h.d0) h.d0 = h.d1 = h.tail & 0xFFFFu;
+            } else if (eff == E_REVERB) h.tail = (u32)xi << 8 | (u32)yi;
+            else if (eff == E_ROLL) {
+                u32 d = (w >> 10) & 0xFFFFu;
+                h.tail = d < 256u ? 256u : d > RMAX ? RMAX : d;
+                if (!h.d0) h.d0 = h.d1 = h.tail;
+            }
+            gains(eff, w, p.wet, tg);
+            tdry = tg[0]; twet = tg[1]; tsend = tg[2];
+            if (eff == E_ROLL) { p.y = p.wet; twet = 1.0f; tdry = 0.0f; }
+            if (eff == E_PITCH) { p.decay = ratio(((xi * 23) >> 8) * 100 - 1100); tdry = 1.0f - p.wet; }
+        } else if (s->cur == E_ROLL) { p.y = 1.0f; twet = 0.0f; h.rel = 1; }      /* let go: 10 ms back to the track */
+        if (s->cur == E_ROLL) p.delay = h.tail;
+        if (s->cur == E_ECHO) {
+            p.delay = h.tail & 0xFFFFu;
+            p.fb = (float)(int)(h.tail >> 16) * 0.06f;               /* 0 .. 0.9 */
+        } else if (s->cur == E_REVERB) {
+            p.decay = 0.70f + (float)(int)(h.tail >> 8) * (0.265f / 255.0f);
+            p.damp = 0.18f + (float)(int)(h.tail & 255u) * (0.75f / 255.0f);
+        }
+
+        float peak = 0.0f;
+        for (u32 j = from; j < n; j++) {
+            fr in = x[j], o;
+            if (s->cur <= E_GATE) o = simple(&h, &p, in);
+            else if (s->cur == E_NONE) o = in;
+            else if (s->cur == E_ROLL) {
+                h.dry = toward(h.dry, tdry);
+                h.wet = toward(h.wet, twet);
+                fr v = roll(&h, &p, in);
+                o.l = in.l * h.dry + v.l * h.wet;
+                o.r = in.r * h.dry + v.r * h.wet;
+                if (h.wet > 0.0f) peak = 1.0f;
+            }
+            else {
+                h.dry = toward(h.dry, tdry);
+                h.wet = toward(h.wet, twet);
+                h.send = toward(h.send, tsend);
+                float il = in.l * h.send, ir = in.r * h.send;
+                fr v = s->cur == E_ECHO ? echo(&h, &p, il, ir)
+                     : s->cur == E_REVERB ? reverb(&h, &p, il, ir)
+                     : s->cur == E_PITCH ? pitcher(&h, p.decay, il, ir) : flanger(&h, &p, il, ir);
+                float a = v.l < 0.0f ? -v.l : v.l, b = v.r < 0.0f ? -v.r : v.r;
+                if (a > peak) peak = a;
+                if (b > peak) peak = b;
+                h.last.l = v.l * h.wet; h.last.r = v.r * h.wet;
+                o.l = soft(in.l * h.dry + h.last.l);
+                o.r = soft(in.r * h.dry + h.last.r);
+            }
+            o.l += h.res.l; o.r += h.res.r;
+            h.res.l *= 0.99f; h.res.r *= 0.99f;
+            y[j] = o;
+        }
+        if (h.res.l * h.res.l + h.res.r * h.res.r < 1e-9f) h.res.l = h.res.r = 0.0f;
+        if (eff == E_NONE && s->cur != E_NONE) {             /* tail: over yet? */
+            h.quiet = peak < 0.0004f ? h.quiet + (n - from) : 0u;
+            if (h.quiet > (s->cur == E_ROLL ? 0u : s->cur == E_ECHO ? h.d0 + 2048u : 4096u)) {
+                h.last.l = h.last.r = 0.0f;
+                s->cur = E_NONE;
+            }
+        } else h.quiet = 0;
+        for (u32 i = 0; i < sizeof h / 4u; i++) hs[i] = hd[i];
+}
+
+/* what is asked for: the effect word, and the key in cents */
+SMALL static u32 getword(struct eng *s)
+{
+    u32 w = MAILBOX_BD8, t = w >> 30;
+    s->word = w;
+    if (t == 3u) {
+        s->cents = (int)(short)(w & 0xFFFFu);
+        w = (w >> 29) & 1u ? s->eword : 0x80000000u;
+    } else if (t == 2u) {
+        int c = (((int)(w << 27)) >> 27) * 100, d = s->cents - c;
+        if (!((w >> 29) & 1u) || d < -50 || d > 50) s->cents = c;      /* no effect: what it says (a fine key comes as 11) */
+    } else s->cents = 0;
+    s->eword = w;
+    return w;
+}
+
 int fxe_pull(void)
 {
     struct eng *s = &ENG;
@@ -335,82 +503,37 @@ int fxe_pull(void)
 #ifdef BURN                                       /* tests: how much time is left */
     while (tsc() - t0 < BURN) ;
 #endif
-    u32 w = MAILBOX_BD8;
+    u32 w = getword(s);
     int tag = (w >> 30) == 2u, on = tag && ((w >> 29) & 1u);
     u32 eff = on ? (w >> 26) & 7u : E_NONE;
-    int xi = (int)((w >> 18) & 255u), yi = (int)((w >> 10) & 255u);
-    s->word = w;
 
     /* key: fixed per 512-sample chunk, only if staging can feed it */
-    int si = 11;
+    int ce = 0;
     if (tag) {
-        si += ((int)(w << 27)) >> 27;
-        if (eff == E_PITCH) si += ((xi * 23) >> 8) - 11;
-        if (si < 0) si = 0;
-        if (si > 22) si = 22;
+        ce = s->cents;
+        if (eff == E_PITCH) ce += (int)((((w >> 18) & 255u) * 23u) >> 8) * 100 - 1100;
+        if (ce < -1100) ce = -1100;
+        if (ce > 1100) ce = 1100;
     }
     if (eff == E_PITCH) eff = E_NONE;
     u32 valid = STAGE_VALID;
     if (valid > NFR) valid = NFR;
     if (BLOCKNO == 0) {
-        float k = PK(si);
+        float k = ratio(ce);
         s->pk = 0.0f;
-        if (si != 11 && (float)(int)(SPEED >> 16) + 2.0f * k < 28.0f) {
-            s->pk = k; s->pkinv = PK(22 - si);
+        if (ce && (float)(int)(SPEED >> 16) + 2.0f * k < 28.0f) {
+            s->pk = k; s->pkinv = ratio(-ce);
         }
     }
 
     /* which effect runs: the held one, or the tail of the last one */
-    struct hot h;
     fr y[NFR];                                   /* on the (cached) stack */
-    u32 *hs = (u32 *)&s->h, *hd = (u32 *)&h;
     int work = eff != E_NONE || s->cur != E_NONE || s->h.res.l != 0.0f || s->h.res.r != 0.0f;
     if (!tag && s->cur != E_NONE) {              /* MODS OFF / panel gone: stop now */
         s->cur = E_NONE; s->have = 0; work = 0;
         s->h.res.l = s->h.res.r = 0.0f;
     }
     if (work && valid) {
-        for (u32 i = 0; i < sizeof h / 4u; i++) hd[i] = hs[i];
-        if (eff != E_NONE && (eff != s->cur || h.rel)) start(s, &h, eff);      /* (a second roll starts afresh) */
-        if (eff == E_NONE && s->cur != E_NONE && s->cur != E_ECHO && s->cur != E_REVERB && s->cur != E_ROLL) {
-            if (s->cur == E_FLANGER) { h.res.l += h.last.l; h.res.r += h.last.r; }
-            h.last.l = h.last.r = 0.0f;
-            s->cur = E_NONE;                     /* no tail: simply off */
-        }
-        struct par p = { 0 };
-        p.eff = s->cur;
-        p.x = (float)xi * (1.0f / 255.0f);
-        p.y = (float)yi * (1.0f / 255.0f);
-        p.wet = (float)(int)((w >> 5) & 31u) * (1.0f / 31.0f);
-        /* echo + reverb keep their last settings for the tail */
-        static const float zero = 0.0f;
-        float tdry = 1.0f, twet = h.wet, tsend = zero;
-        if (eff != E_NONE) {
-            h.tail = 0;
-            if (eff == E_ECHO) {
-                u32 d = ((w >> 14) & 0xFFFu) * 16u;
-                h.tail = (d < 64u ? 64u : d) | ((w >> 10) & 15u) << 16;
-                if (!h.d0) h.d0 = h.d1 = h.tail & 0xFFFFu;
-            } else if (eff == E_REVERB) h.tail = (u32)xi << 8 | (u32)yi;
-            else if (eff == E_ROLL) {
-                u32 d = (w >> 10) & 0xFFFFu;
-                h.tail = d < 256u ? 256u : d > RMAX ? RMAX : d;
-                if (!h.d0) h.d0 = h.d1 = h.tail;
-            }
-            tsend = 1.0f;
-            twet = eff == E_ECHO ? 0.85f * p.wet : eff == E_FLANGER ? 0.6f * p.wet : p.wet;
-            tdry = 1.0f - (eff == E_REVERB ? 0.6f : 0.4f) * p.wet;
-            if (eff == E_ROLL) { p.y = p.wet; twet = 1.0f; tdry = 0.0f; }
-        } else if (s->cur == E_ROLL) { p.y = 1.0f; twet = 0.0f; h.rel = 1; }      /* let go: 10 ms back to the track */
-        if (s->cur == E_ROLL) p.delay = h.tail;
-        if (s->cur == E_ECHO) {
-            p.delay = h.tail & 0xFFFFu;
-            p.fb = (float)(int)(h.tail >> 16) * 0.06f;               /* 0 .. 0.9 */
-        } else if (s->cur == E_REVERB) {
-            p.decay = 0.70f + (float)(int)(h.tail >> 8) * (0.265f / 255.0f);
-            p.damp = 0.18f + (float)(int)(h.tail & 255u) * (0.75f / 255.0f);
-        }
-
         /* frames kept from the last block, if staging really moved on by
          * what the puller used (a jump or a new track replaces it) */
         u32 have = s->have;
@@ -419,46 +542,7 @@ int fxe_pull(void)
                      x[have - 1].l != s->c1.l || x[have - 1].r != s->c1.r)) { have = 0; s->drop++; }
         s->carry += have;
         for (u32 j = 0; j < have; j++) y[j] = s->keep[j];
-        float peak = 0.0f;
-        for (u32 j = have; j < valid; j++) {
-            fr in = x[j], o;
-            if (s->cur <= E_GATE) o = simple(&h, &p, in);
-            else if (s->cur == E_NONE) o = in;
-            else if (s->cur == E_ROLL) {
-                h.dry = toward(h.dry, tdry);
-                h.wet = toward(h.wet, twet);
-                fr v = roll(&h, &p, in);
-                o.l = in.l * h.dry + v.l * h.wet;
-                o.r = in.r * h.dry + v.r * h.wet;
-                if (h.wet > 0.0f) peak = 1.0f;
-            }
-            else {
-                h.dry = toward(h.dry, tdry);
-                h.wet = toward(h.wet, twet);
-                h.send = toward(h.send, tsend);
-                float il = in.l * h.send, ir = in.r * h.send;
-                fr v = s->cur == E_ECHO ? echo(&h, &p, il, ir)
-                     : s->cur == E_REVERB ? reverb(&h, &p, il, ir) : flanger(&h, &p, il, ir);
-                float a = v.l < 0.0f ? -v.l : v.l, b = v.r < 0.0f ? -v.r : v.r;
-                if (a > peak) peak = a;
-                if (b > peak) peak = b;
-                h.last.l = v.l * h.wet; h.last.r = v.r * h.wet;
-                o.l = soft(in.l * h.dry + h.last.l);
-                o.r = soft(in.r * h.dry + h.last.r);
-            }
-            o.l += h.res.l; o.r += h.res.r;
-            h.res.l *= 0.99f; h.res.r *= 0.99f;
-            y[j] = o;
-        }
-        if (h.res.l * h.res.l + h.res.r * h.res.r < 1e-9f) h.res.l = h.res.r = 0.0f;
-        if (eff == E_NONE && s->cur != E_NONE) {             /* tail: over yet? */
-            h.quiet = peak < 0.0004f ? h.quiet + (valid - have) : 0u;
-            if (h.quiet > (s->cur == E_ROLL ? 0u : s->cur == E_ECHO ? h.d0 + 2048u : 4096u)) {
-                h.last.l = h.last.r = 0.0f;
-                s->cur = E_NONE;
-            }
-        } else h.quiet = 0;
-        for (u32 i = 0; i < sizeof h / 4u; i++) hs[i] = hd[i];
+        fxrun(s, w, eff, x, y, have, valid);
     } else {
         work = 0;
         for (u32 j = 0; j < NFR; j++) y[j] = x[j];           /* bit-exact */
@@ -513,5 +597,25 @@ int fxe_pull(void)
         s->c0 = x[n]; s->c1 = x[valid - 1];
         s->have = m;
     } else s->have = 0;
+    return used;
+}
+
+/* MASTER TEMPO off: after the deck's own resampler */
+int fxe_rs(void)
+{
+    int used = RESAMP();
+    struct eng *s = &ENG;
+    u32 w = getword(s), eff = (w >> 29) == 5u ? (w >> 26) & 7u : E_NONE;
+    s->have = 0;                                 /* nothing carried to the stretcher path */
+    if (s->rcalls++ == 0 && s->calls == 0) { s->cur = E_NONE; s->h.dry = 1.0f; }
+    if ((w >> 30) != 2u) {                       /* MODS OFF: stop now */
+        s->cur = E_NONE; s->h.res.l = s->h.res.r = 0.0f;
+        return used;
+    }
+    if (eff == E_NONE && s->cur == E_NONE && s->h.res.l == 0.0f && s->h.res.r == 0.0f) return used;
+    fr x[NOUT], y[NOUT];
+    for (int j = 0; j < NOUT; j++) { x[j].l = OUTL[j]; x[j].r = OUTR[j]; }
+    fxrun(s, w, eff, x, y, 0, NOUT);
+    for (int j = 0; j < NOUT; j++) { OUTL[j] = y[j].l; OUTR[j] = y[j].r; }
     return used;
 }

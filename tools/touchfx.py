@@ -24,6 +24,7 @@ OUT = os.path.join(ROOT, "build", "touchfx")
 BIN = os.path.join(OUT, "tfx.bin")
 SYMS = os.path.join(OUT, "tfx.syms")
 TFX_BASE = 0x09844000
+BU_BASE, BU_LIMIT = 0x0995E000, 0x09960000        # BUILD UP (tools/touchfx/bu.c)
 TFX_LIMIT = 0x09850000
 HOOK_BLIT, HOOK_TOUCH = 0x08C92E20, 0x08D5278C
 KEYWORD, NOPSITE, MTW = 0x09D24DD8, 0x08D36B3A, 0x0B6C4308
@@ -33,13 +34,15 @@ EFFECTS = ("filter", "crush", "gate")
 # screen geometry (must match tfx.c)
 TAB = (16 + 46, 292 + 7)
 # panel geometry = tools/touchfx/tfx.c (2026-12-07 stock-grid layout)
-PAD = (116, 70, 616, 296)
+PAD = (116, 70, 616, 248)                # with the preset row (ps.c) under it; 296 without
 RX, RW, GB_W, GB_H, GB_DX, GB_DY, GB_Y0 = 642, 140, 68, 30, 72, 34, 88
 BTN_Y, BTN_H, BTN_W = 232, 63, 68
-DF_X, DF_W, DF_Y0, DF_Y1 = 42, 32, 90, 206          # vertical DEPTH fader
+DF_X, DF_W, DF_Y0, DF_Y1 = 42, 32, 90, 196          # vertical DEPTH fader
 
 
 def build():
+    if os.environ.get("NOBUILD"):                     # tests side by side
+        return
     # The shipping panel now offers PITCH; build it with the same flag as
     # tools/build_studio.sh so a test cannot silently use the old 3-effect
     # panel.
@@ -88,6 +91,14 @@ def install(mem, engine=True):
         mem.w8(TFX_BASE + i, x)
     for a in range(TFX_BASE + len(b), end):
         mem.w8(a, 0)
+    bu = os.path.join(OUT, "bu.bin")        # BUILD UP, its own piece of code
+    if os.path.exists(bu) and not os.environ.get("NO_BUILDUP"):
+        for i, x in enumerate(open(bu, "rb").read()):
+            mem.w8(BU_BASE + i, x)
+    ps = os.path.join(OUT, "ps.bin")        # SAVE, presets, ECHO OUT: one more piece
+    if os.path.exists(ps) and not os.environ.get("NO_PRESETS"):
+        for i, x in enumerate(open(ps, "rb").read()):
+            mem.w8(s["ps_head"] + i, x)
     import perform_pads as PP
     lit = PP.pbo_lit()                  # behind the pads (draws after them)
     mem.w32(s["tfx_prev_flush"], mem.r32(lit))
@@ -224,7 +235,7 @@ def emu():
 
     # 2. drag on the pad (FILTER): word follows the finger
     x0, y0, x1, y1 = PAD
-    press((150, 280))
+    press((150, 240))
     st1 = (v("tfx_x"), v("tfx_y"), mem.r32(KEYWORD))
     state("drag a")
     press((450, 120))
@@ -309,7 +320,20 @@ def emu():
     run(5_000_000, keys=["MasterTempo"])
     run(30_000_000)
     state("mt off")
-    chk("MT off -> off", mem.r8(MTW) != 1 and v("tfx_active") == 0 and mem.r32(KEYWORD) == IDLE)
+    if IDLE == WORD_OFF:
+        chk("MT off -> off (small engine)", mem.r8(MTW) != 1 and v("tfx_active") == 0 and mem.r32(KEYWORD) == IDLE)
+    else:                                                 # 2026-12-28: the big engine works either way
+        chk("MT off -> still on (hold)", mem.r8(MTW) != 1 and v("tfx_active") == 1 and
+            mem.r32(KEYWORD) == word(2, v("tfx_x"), v("tfx_y"), v("tfx_depth")))
+        # lengths follow the BPM as played: +10 % on the fader = echo 1/1.1
+        tap(grid(3)); mem.w16(0x09D24692, 12800)
+        x = (PAD[0] + 5 * (PAD[2] - PAD[0]) // 12, 180)
+        t0_ = mem.r16(0x0B6C4088)
+        press(x); a_ = (mem.r32(KEYWORD) >> 14) & 0xFFF; lift()
+        tp = t0_ - 65536 if t0_ > 32767 else t0_
+        want = 44100 * 60 * 100 / (12800 * (1 + tp / 10000)) / 2 / 16
+        chk(f"echo at tempo {tp / 100:+.2f} %: {a_} x 16 frames, want {want:.0f}", abs(a_ - want) <= 2)
+        mem.w16(0x09D24692, 0xFFFF); tap(grid(2))
     buf = fb_png(m, "screenshots/touchfx/4_mt_off.png")
     run(5_000_000, keys=["MasterTempo"])
     run(30_000_000)
@@ -370,6 +394,45 @@ def emu():
         mem.w8(PP.MSOFF, 1); run(6_000_000)
         chk("MODS OFF -> pass-through", mem.r32(KEYWORD) == WORD_OFF)
         mem.w8(PP.MSOFF, 0); tap(km, tag="key reset2"); run(6_000_000)
+        # 11d. fine key (big engine): tab again = step 0.10, again = 0.01
+        if IDLE != WORD_OFF:
+            KT = (16 + 46, PP.TAB_Y[2] + 7)
+            fine = lambda: v("tfx_fine") - (1 << 32 if v("tfx_fine") >> 31 else 0)       # noqa: E731
+            sc = lambda n: (run(8_000_000), fb_png(m, f"screenshots/touchfx/9_{n}.png"))  # noqa: E731
+            chk("11d: step 1 first", v("tfx_step") == 100)
+            sc("key_step1")
+            tap(kr); run(4_000_000)
+            chk(f"11d: whole step still the pads' ({mem.r8(PP.RTKEY)})", mem.r8(PP.RTKEY) == 1 and fine() == 0)
+            tap(KT); chk("11d: step 0.10", v("tfx_step") == 10)
+            tap(KT); chk("11d: step 0.01", v("tfx_step") == 1)
+            tap(kr); tap(kr); run(4_000_000)
+            chk(f"11d: +1.02 ({mem.r8(PP.RTKEY)}, {fine()}), word {mem.r32(KEYWORD):#x}",
+                mem.r8(PP.RTKEY) == 1 and fine() == 2 and mem.r32(KEYWORD) == 0xC0000000 | 102)
+            sc("key_102")
+            c0 = fine(); press(kr, 4)
+            for _ in range(12):
+                run(4_000_000, panl.build_frame(touch=kr))
+            lift(); run(2_000_000)
+            chk(f"11d: held = repeats ({c0} -> {fine()})", fine() > c0 + 3)
+            tap(TAB); run(6_000_000)                  # with an effect held: semitones in the word, cents sent before
+            ce = mem.r8(PP.RTKEY) * 100 + fine(); w = mem.r32(KEYWORD)
+            chk(f"11d: effect word {w:#x} carries the nearest semitone of {ce}", w >> 29 == 5 and w & 31 == mem.r8(PP.RTKEY))
+            tap(TAB); tap(KT); tap(KT); chk("11d: round to step 1 or on", v("tfx_step") in (1, 10, 100))
+            while v("tfx_step") != 10:
+                tap(KT)
+            for _ in range(3):
+                tap(kl)
+            run(4_000_000)
+            chk(f"11d: 0.10 down x3 from {ce}: {(mem.r8(PP.RTKEY) ^ 128) - 128} {fine()}", ((mem.r8(PP.RTKEY) ^ 128) - 128) * 100 + fine() == ce - 30)
+            tap(km); run(4_000_000)
+            chk("11d: middle = reset", mem.r8(PP.RTKEY) == 0 and fine() == 0 and mem.r32(KEYWORD) == IDLE)
+            tap(kr); run(4_000_000)
+            chk("11d: +0.10", mem.r32(KEYWORD) == 0xC0000000 | 10)
+            sc("key_010")
+            run(5_000_000, keys=["MasterTempo"]); run(30_000_000)
+            chk("11d: MT off clears the cents", mem.r8(MTW) != 1 and fine() == 0 and mem.r32(KEYWORD) == IDLE)
+            run(5_000_000, keys=["MasterTempo"]); run(30_000_000)
+            tap(KT); tap(KT); chk("11d: back to step 1", v("tfx_step") == 100)
         # 11c. MT off + a tap on [>]: MT switches itself on, the key stays 0
         #      (pads ignore keys with MT off: 2026-10-21 freeze); the next
         #      tap steps the key; MT off by hand afterwards is left alone

@@ -166,6 +166,25 @@ def main():
             if fastload.arm_later():
                 print("code complete - run again to arm (fresh short session)")
                 return 0
+        # BUILD UP (tools/touchfx/bu.c): its own piece of code behind the instant
+        # doubles; the panel offers the tab only while its head word is there.
+        # Only with the big engine: the small one has no ROLL / ECHO / WASH.
+        # The presets and ECHO OUT (ps.c) the same way.
+        for part, head, keep in (("bu", "bu_head", ("bu_sel", "bu_len")), ("ps", "ps_head", ("ps_slot",))):
+            if part == "ps" and "--no-fxrow" in sys.argv:
+                continue
+            bu = open(f"{OUT}/{part}.bin", "rb").read() if engine_ok and os.path.exists(f"{OUT}/{part}.bin") else b""
+            if not bu:
+                continue
+            import fastload
+            bu += bytes(-len(bu) % 4)
+            live = [s[a] + i for a in keep for i in range(16 if a == "ps_slot" else 4)]      # what the DJ picked
+            if fastload.install_region(h, s[head], bu, fastload.SESSION_BUDGET, allow_live=live):
+                print(f"RESULT: PARTIAL ({part}) - run again")
+                return 0
+            if fastload.LAST_WROTE and fastload.arm_later():
+                print("code complete - run again to arm (fresh short session)")
+                return 0
         scratch = s["tfx_draws"]                      # our own counter word
         for val in (0x12345678, 0):
             lw(h, scratch, val)

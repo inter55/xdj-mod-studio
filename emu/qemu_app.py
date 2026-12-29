@@ -526,7 +526,9 @@ class QemuApp(EmuApp):
             import permanent_build as PB
             mode = self.wave_mode if self.wave_mode in ("rgb", "3band", "blue") else "rgb"
             other = "keyshift" if self.audio_fx == "touchfx" else "touchfx"
-            ext = tuple(e for e in PB.EXTRAS if e != other)
+            # themes come in below (with the start theme); the big effects engine goes into
+            # a real audio chip only, 25 s after power-on
+            ext = tuple(e for e in PB.EXTRAS if e not in (other, "themes", "fxbig"))
             if os.environ.get("XDJ_QEMU_EXTRAS") is not None:      # tests
                 ext = tuple(e for e in os.environ["XDJ_QEMU_EXTRAS"].split(",") if e)
             names, start = self._theme_names()

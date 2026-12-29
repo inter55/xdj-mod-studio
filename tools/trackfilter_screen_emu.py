@@ -33,6 +33,8 @@ s = TF.install(mem)
 if LOOK:
     sys.path.insert(0, os.path.join(HERE, "viewengine"))
     os.chdir(ROOT)
+    import subprocess
+    subprocess.run(["sh", "tools/viewengine/build.sh"], check=True, stdout=subprocess.DEVNULL)      # this build's addresses (TF_CFLAGS)
     import emuinst
     emuinst.install(mem, LOOK)
 v = lambda n: mem.r32(s[n])

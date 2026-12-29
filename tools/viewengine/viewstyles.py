@@ -70,7 +70,8 @@ class DotFont:
 class SegFont:
     """7-segment digits; size = digit height"""
     SEG = {"0": "abcdef", "1": "bc", "2": "abged", "3": "abgcd", "4": "fgbc", "5": "afgcd", "6": "afgedc",
-           "7": "abc", "8": "abcdefg", "9": "abcdfg", "-": "g", "W": "bcdef", "I": "bc", "D": "bcdeg", "E": "adefg"}
+           "7": "abc", "8": "abcdefg", "9": "abcdfg", "-": "g", "W": "bcdef", "I": "bc", "D": "bcdeg", "E": "adefg",
+           "R": "eg", "O": "cdeg", "P": "abefg"}
 
     def __init__(self, size):
         self.size = size
@@ -386,6 +387,7 @@ class Club(Style):
     TABON, TABINK, TABOFF = (190, 255, 40), (0, 0, 0), (34, 34, 42)
     FXON, FXEDGE = (235, 20, 120), (80, 80, 94)
     DIMC, MENU, RAD = (40, 40, 48), (24, 24, 30), 6
+    METER = [(190, 255, 40), (190, 255, 40), (255, 140, 20), (235, 20, 120), (34, 34, 42), (255, 255, 255)]
     WSIZE = 0.98
 
     def main(self):
@@ -427,6 +429,11 @@ class Minimal(Style):
     FXON, FXEDGE = (90, 98, 112), (44, 48, 56)
     OFFINK = (84, 90, 100)
     DIMC, MENU, RAD = (34, 37, 43), (22, 24, 28), 4
+    METER = [(92, 98, 110), (140, 146, 158), (196, 201, 210), (255, 255, 255), (26, 28, 33), (255, 255, 255)]
+    MSTYLE = 3
+
+    def display(self, dd, q, edge=None):
+        dd.rectangle(q, fill=self.BG)
 
     def main(self):
         self.start()
@@ -471,10 +478,25 @@ class Retro(Style):
     PADHI = (124, 128, 138)
     TABON, TABOFF, TABINK = (255, 150, 40), (60, 62, 69), (20, 14, 6)
     FXON, FXEDGE = (255, 150, 40), (86, 168, 186)
+    SHORTFX = True
     GHOST = (9, 30, 38)
     OFFINK = (140, 144, 152)
     DIMC, MENU, RAD = (12, 40, 50), (60, 62, 69), 3
     W = 1                                                 # live pad texts: dots
+    METER = [(120, 235, 255), (120, 235, 255), (255, 150, 40), (255, 70, 50), (9, 30, 38), (200, 250, 255)]
+    MSTYLE = 1                                            # LCD segments
+
+    def display(self, dd, q, edge=None):
+        """a piece of the glass, let into the plastic"""
+        dd.rectangle(q, fill=(22, 23, 27))
+        dd.line((q[0], q[3], q[2], q[3]), fill=(92, 95, 104))
+        dd.rectangle((q[0] + 3, q[1] + 3, q[2] - 3, q[3] - 4), fill=self.GL)
+
+    def shown(self):
+        return Retro.WHITE, Retro.LAB
+
+    def bignum(self, h):
+        return max(34, min(62, int(h * .42))), 7           # LCD digits
     PLASTIC = (230, 232, 236)
 
     def F(self, size, weight=500):
@@ -693,6 +715,8 @@ class SpecStyle(Style):
         self.CHIP, self.CHIPINK = c["accent"], self.INK
         self.FXON, self.DIMC = c["accent"], S._mix(c["bg"], c["text"], 0.16)
         self.OFFINK = S._mix(c["panel"], c["text"], 0.45)
+        self.METER = [c["low"], c["low"], c["mid"], c["high"], S._mix(c["bg"], c["text"], 0.13), c["text"]]
+        self.MSTYLE = 2 if self.RAD >= 4 else 0
         w = next((b for b in spec.get("blocks", spec.get("items", [])) if b["type"] == "waveform"), None)
         if w:
             self.PLAYHEAD, self.WSTYLE = min(max(w["playhead"], 0.3), 0.7), w["style"]

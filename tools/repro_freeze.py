@@ -140,6 +140,18 @@ def install(m, parts):
                                 (0x08D5278C, "tk_prev_touch", "tk_touch_entry")):
             mem.w32(ts[prev], mem.r32(pool))
             mem.w32(pool, ts[ent])
+    if "doubles" in parts:                 # instant doubles (deck 5p)
+        import doubles_test as DT
+        DT.install(mem)
+    if "assist" in parts:                  # set helpers (deck 5s)
+        import assist_test as AT
+        AT.install(mem)
+    if "setrec" in parts:                  # set recorder (deck 5o)
+        import setrec_test as SRT
+        SRT.install(mem)
+    if "listinfo" in parts:                # BPM + key in the lists (deck 5q)
+        import listinfo as LI
+        LI.install(mem)
     if "themes" in parts:
         (cb, code), (db, data) = TS.plan(TS.default_names())
         for a in range(cb, db, 4):
@@ -154,7 +166,7 @@ def install(m, parts):
 
 def main():
     parts = set(" ".join(sys.argv[sys.argv.index("--only") + 1:]).split()) if "--only" in sys.argv \
-        else {"core", "pads", "hc", "themes", "stems", "flac", "touchfx", "titlekey"}
+        else {"core", "pads", "hc", "themes", "stems", "flac", "touchfx", "titlekey", "doubles", "assist", "setrec", "listinfo"}
     m = Machine.load(os.environ.get("CKPT", "cache/emu_track_loaded.pkl"))
     install(m, parts)
     dev = m.mem.dev

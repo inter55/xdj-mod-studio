@@ -44,6 +44,9 @@ class Box:
         subprocess.run([sh + "objcopy", "-O", "binary", "-j", ".entry", "-j", ".text", "-j", ".rodata",
                         "-j", ".data", elf, b], check=True)
         self.m.put(at, open(b, "rb").read())
+        if ".c2" in subprocess.check_output([sh + "objdump", "-h", elf], text=True):      # the looks' second code piece
+            subprocess.run([sh + "objcopy", "-O", "binary", "-j", ".c2", elf, b], check=True)
+            self.m.put(0x099F8000, open(b, "rb").read())
         os.remove(b)
         self.sy = {x.split()[2].lstrip("_"): int(x.split()[0], 16) for x in
                    subprocess.check_output([sh + "nm", elf], text=True).splitlines() if len(x.split()) == 3}
@@ -310,7 +313,7 @@ def utility():
     recs = [b.sy["ut_tab"] + U.REC * i for i in range(U.STOCK_N, n)]
     text = lambda a: "".join(iter(lambda i=iter(range(99)): chr(m.r16(a + 2 * next(i))), "\0"))
     names = [text(m.r32(r)) for r in recs]
-    chk(f"UTILITY has the row ({len(names)} mod rows)", names.count("VINYL MIXING MODE") == 1 and len(names) == 18)
+    chk(f"UTILITY has the row ({len(names)} mod rows)", names.count("VINYL MIXING MODE") == 1 and len(names) == U.NOURS)
     chk(" all rows in the order utility.py says", tuple(names) == U.ROWS)
     kinds = [b.call("kind_of", r)[0] for r in recs]
     chk(" each row is its own", kinds == list(range(len(names))))

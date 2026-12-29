@@ -173,17 +173,22 @@ FX_PITCH=1 sh tools/touchfx/build.sh >/dev/null
 HCPAGE=$HCPAGE PMODE=$PMODE MSOFF=$MSOFF sh tools/hotcue8/build.sh >/dev/null   # again: reads touchfx symbols
 sh tools/hcpad/build.sh >/dev/null          # needs hotcue8 + touchfx symbols
 sh tools/usbloader/build.sh >/dev/null
+sh tools/setrec/build.sh >/dev/null          # set recorder
+sh tools/assist/build.sh >/dev/null          # 2.3: set helpers; the screens read their message
+sh tools/doubles/build.sh >/dev/null         # 2.3: instant doubles (hold SYNC); the screens read its message
+sh tools/trackfilter/build.sh >/dev/null     # before the screens: they read its symbols (SMART, MY SET)
 sh tools/viewengine/build.sh >/dev/null      # 2.0: the new screens
 sh tools/lookfont/build.sh >/dev/null        # 2.0: their letters in the lists
 sh tools/titlekey/build.sh >/dev/null        # 1.4: title-bar key + double-tap MT
+sh tools/listinfo/build.sh >/dev/null        # 2.3: BPM + key in the track lists (reads trackfilter symbols)
 sh tools/bjqueue/build.sh >/dev/null         # 2.1: beat-jump retry (GitHub #20)
-for f in lighttext/lt.bin lighttext/lt.syms touchfx/tfx.bin touchfx/tfx.syms \
+for f in lighttext/lt.bin lighttext/lt.syms touchfx/tfx.bin touchfx/bu.bin touchfx/ps.bin touchfx/tfx.syms \
          hcpad/hp.bin hcpad/hp.syms hotcue8/hc.bin hotcue8/hc.syms \
          fx/ksh.bin fx/ksh.syms fx/fx.bin fx/fx.syms fx/ring.txt \
-         fxe/ksh.bin fxe/ksh.syms fxe/fxe.bin fxe/fxe.syms fxe/stub.bin \
+         fxe/ksh.bin fxe/ksh.syms fxe/kshb.bin fxe/kshb.syms fxe/fxe.bin fxe/fxe.syms fxe/stub.bin \
          usbloader/ld.bin usbloader/ld.syms titlekey/tk.bin titlekey/tk.syms \
-         bjqueue/bj.bin bjqueue/bj.syms \
-         viewengine/ve.bin viewengine/ve.syms \
+         bjqueue/bj.bin bjqueue/bj.syms listinfo/li.bin listinfo/li.syms doubles/db.bin doubles/db.syms assist/as.bin assist/as.syms setrec/sr.bin setrec/sr.syms \
+         viewengine/ve.bin viewengine/ve2.bin viewengine/ve.syms \
          lookfont/lf.bin lookfont/lf.syms; do
   [ -f "build/$f" ] || { echo "ERROR: build/$f missing"; exit 1; }
   mkdir -p "$REPO/build/$(dirname "$f")"
@@ -227,6 +232,10 @@ stale build/lighttext/lt.bin           tools/lighttext      || _stale=1
 stale build/touchfx/tfx.bin            tools/touchfx        || _stale=1
 stale build/hcpad/hp.bin              tools/hcpad          || _stale=1
 stale build/titlekey/tk.bin           tools/titlekey       || _stale=1
+stale build/doubles/db.bin            tools/doubles        || _stale=1
+stale build/assist/as.bin             tools/assist         || _stale=1
+stale build/setrec/sr.bin             tools/setrec         || _stale=1
+stale build/listinfo/li.bin           tools/listinfo       || _stale=1
 stale build/bjqueue/bj.bin            tools/bjqueue        || _stale=1
 stale build/viewengine/ve.bin         tools/viewengine     || _stale=1
 stale build/lookfont/lf.bin           tools/lookfont       || _stale=1
@@ -235,6 +244,7 @@ stale build/lookfont/lf.bin           tools/lookfont       || _stale=1
 stale build/fx/fx.bin                  tools/fx_dsp         || _stale=1
 stale build/fxe/fxe.bin                tools/fx_big         || _stale=1
 stale build/fxe/ksh.bin                tools/fx_big tools/keyshift_dsp/ksh.c tools/keyshift_dsp/kshhook.S || _stale=1
+stale build/fxe/kshb.bin               tools/fx_big tools/keyshift_dsp/ksh.c tools/keyshift_dsp/kshhook.S || _stale=1
 stale build/usbloader/ld.bin           tools/usbloader      || _stale=1
 if [ "$_stale" != 0 ]; then
   echo "REFUSING to package: a deck module above does not match its sources."

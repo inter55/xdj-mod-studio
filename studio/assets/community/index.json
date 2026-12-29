@@ -43,6 +43,41 @@
    "name": "neon-night",
    "sha256": "0e2598df3181ec7ca66b4f3338baec468ea64b46faa72fc5cc9b5f91b9227d1c",
    "added": "2026-12-15"
+  },
+  {
+   "file": "shares/blueprint.xdjshare",
+   "kind": "screen",
+   "name": "blueprint",
+   "sha256": "bd3e9db11820d67eaa3677c92c484e9416c7f4df6d8b0e281862ce3469d95388",
+   "added": "2026-12-29"
+  },
+  {
+   "file": "shares/paper.xdjshare",
+   "kind": "screen",
+   "name": "paper",
+   "sha256": "eb238c7cbeef14e396625001b441fa4bed812f68d65042eb7bb7971f16bef483",
+   "added": "2026-12-29"
+  },
+  {
+   "file": "shares/acid.xdjshare",
+   "kind": "screen",
+   "name": "acid",
+   "sha256": "c6e107e97628a524f7d5a00a9ca592d31037e48267c7e829c181791f4329922c",
+   "added": "2026-12-29"
+  },
+  {
+   "file": "shares/night-drive.xdjshare",
+   "kind": "screen",
+   "name": "night-drive",
+   "sha256": "2575aacb7af21ceb8f9edd9b9ac3ba46ef4e626db218323f5a983b4f0258acf4",
+   "added": "2026-12-29"
+  },
+  {
+   "file": "shares/terminal.xdjshare",
+   "kind": "screen",
+   "name": "terminal",
+   "sha256": "3e591326d1f76d032bb3c0c688cf51073cd611fe2705c2e1d3bc9731a4a7a220",
+   "added": "2026-12-29"
   }
  ]
 }

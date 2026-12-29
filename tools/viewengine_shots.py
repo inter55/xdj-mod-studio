@@ -17,7 +17,7 @@ import rgb_overview as RO                                # noqa: E402
 import view_mockup as V                                  # noqa: E402
 import viewstyles as VS                                  # noqa: E402
 
-OUT = "studio/assets/looks"
+OUT = os.environ.get("SHOTS_OUT", "studio/assets/looks")
 os.makedirs(OUT, exist_ok=True)
 # the shape of a real, analysed track looks like music (2026-12-13: the made-up
 # one did not); its name is replaced
@@ -37,8 +37,35 @@ def poke(mem, at, rows, n):
             mem.w8(at + hl + 3 * i + k, int(r[k]))
 
 
+def demo_cover(n=448):
+    """a made-up cover for the made-up track (nobody's artwork)"""
+    from PIL import ImageDraw, ImageFont
+    im = Image.new("RGB", (n, n)); d = ImageDraw.Draw(im); u = n / 112
+    for y in range(n):
+        k = y / n; d.line((0, y, n, y), fill=(int(28 + 215 * k), int(12 + 70 * k * k), int(70 + 60 * k)))
+    d.ellipse((26 * u, 22 * u, 86 * u, 82 * u), fill=(255, 196, 92))
+    for i in range(5): d.rectangle((0, (52 + 6 * i) * u, n, (53 + 6 * i + i * .5) * u), fill=(120 + 20 * i, 30, 100))
+    d.polygon([(56 * u, 66 * u), (10 * u, n), (102 * u, n)], fill=(22, 14, 40)); d.polygon([(56 * u, 70 * u), (54 * u, n), (58 * u, n)], fill=(255, 220, 160))
+    f = ImageFont.truetype("tools/fonts/Outfit-VF.ttf", int(11 * u)); f.set_variation_by_axes([800]); d.text((6 * u, 4 * u), "MIDNIGHT\nDRIVE", font=f, fill=(255, 255, 255), spacing=0)
+    return im
+
+
+def cover(mem):
+    im = demo_cover()
+    for at, n in ((nm.get("art_big", 0x09BD2000), 112), (0x09BC2000, 56)):
+        for i, (r, g, b) in enumerate(im.resize((n, n), Image.LANCZOS).getdata()):
+            mem.w16(at + 2 * i, (r >> 3) << 11 | (g >> 2) << 5 | b >> 3)
+    mem.w32(nm["art_have"], 1); mem.w32(nm["art_ver"], mem.r32(nm["art_ver"]) + 1)
+
+
 def one(view):
-    name = view.replace("+day", "_day")
+    day = isinstance(view, str) and view.endswith("+day")
+    if isinstance(view, str) and view.replace("+day", "").endswith(".json"):       # a design of the Theme Builder
+        import json
+        view = json.load(open(view.replace("+day", ""))); name = view["name"] + ("_day" if day else "")
+        if day: view["day"] = True
+    else:
+        name = view.replace("+day", "_day")
     m = Machine.load(os.environ.get("SNAP", "cache/user_icbto_playing.pkl"))
     mem = m.mem
     RF.install(m, {"core", "pads", "hc", "stems", "touchfx"})
@@ -82,9 +109,11 @@ def one(view):
     for k in range(8):
         if nm.get("ov_ver"):
             mem.w32(nm["ov_ver"] + 4 * k, 0)
+    if not isinstance(view, str): cover(mem)
     run(60e6)
     fb_png(m, f"{OUT}/{name}_main.png")
-    L = VS.layout(view.replace("+day", ""))
+    if os.environ.get("MAINONLY"): return
+    L = VS.layout(view.replace("+day", "") if isinstance(view, str) else {k: v for k, v in view.items() if k != "day"})
     r = L.have["perform"]
     mem.dev.panel_frame = panl.build_frame(touch=((r[0] + r[2]) // 2, (r[1] + r[3]) // 2)); run(14e6)
     mem.dev.panel_frame = panl.build_frame(); run(150e6)

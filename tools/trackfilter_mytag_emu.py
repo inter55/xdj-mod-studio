@@ -29,6 +29,7 @@ from emu import panl
 from ghosttap_emu import fb_png
 
 OUT = os.path.join(ROOT, "screenshots", "trackfilter")
+os.makedirs(OUT, exist_ok=True)
 ok = True
 
 

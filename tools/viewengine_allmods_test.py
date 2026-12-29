@@ -36,6 +36,7 @@ import emuinst                               # noqa: E402
 base = s["ve_head"]; code = open("build/viewengine/ve.bin", "rb").read()
 busy = [hex(a) for a in range(base, base + 0x2C000, 4) if mem.r32(a)]
 busy += [hex(a) for a in range(0x09A40000, 0x09BC4000, 4) if mem.r32(a)]
+busy += [hex(a) for a in range(0x099F8000, 0x09A00000, 4) if mem.r32(a)]      # its second code piece
 print("memory for the screen empty:", not busy, busy[:4]); ok &= not busy
 emuinst.install(mem, DES.replace("cdj-", ""))
 ok &= rate("all mods + " + DES)

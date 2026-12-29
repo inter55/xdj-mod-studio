@@ -40,6 +40,9 @@ deck will accept. Keep both to hand.
 
 **Everything below has been tested on a real XDJ-700.**
 
+**New in 2.3** (what has and has not been on a real deck is in the [release notes](RELEASE_NOTES.md)): a set recorder that turns your set into a DAW
+project, BUILD UP, SMART (what mixes with the playing track), BPM and key in the lists, instant doubles, effect presets and echo out, set helpers.
+
 | Mod | Notes |
 | --- | --- |
 | New screens | CDJ-1500X, CDJ-3000, Club, 2000s Retro, Minimal, Studio, Big Wave and your own design, on every page (player, PERFORM, BROWSE, UTILITY, track filter, messages). Change the look on the deck: UTILITY › SCREEN LOOK |

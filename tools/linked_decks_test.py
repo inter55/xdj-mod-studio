@@ -111,6 +111,7 @@ def main():
     m = Machine.load(sys.argv[1]); mem = m.mem
     run = lambda n: (setattr(mem.dev, "panel_frame", panl.build_frame()), m.cpu.run(limit=int(n) * 4))
     # the snapshot's screen task may be inside the module (a theme being applied): let it out before the swap
+    tick0 = mem.r32(U.TICK)
     mem.w32(U.TICK, U.TICK_STOCK); run(40e6)
     until(run, lambda: mem.r32(TS.TS_DATA) != 0x57535458 or not mem.r8(TS.TS_DATA + 34), 400e6); run(20e6)
     stock = bytes(mem.r8(U.STOCK_TAB + i) for i in range(U.STOCK_N * U.REC))      # today's UTILITY module, freshly started
@@ -119,14 +120,26 @@ def main():
     for i, b in enumerate(img): mem.w8(base + i, b)
     for q in U.POOLS: mem.w32(q, s["ut_tab"])
     mem.w32(U.COUNT, U.STOCK_N + U.NOURS); mem.w32(U.TICK, s["ut_tick"])
+    rs = {q[2].lstrip("_"): int(q[0], 16) for q in map(str.split, open("build/setrec/sr.syms"))} if os.path.exists("build/setrec/sr.syms") else {}
+    if rs and rs["sr_touch_entry"] <= tick0 < rs["end"]:      # the set recorder sits in front of UTILITY, as on a deck
+        mem.w32(U.TICK, tick0)
+        if os.environ.get("REC"): mem.w32(rs["sr_on"], 1)      # (off is how it starts)
+        print("set recorder in front of UTILITY, on:", mem.r32(rs["sr_on"]), "chains to ut_tick:", mem.r32(rs["sr_prev_tick"]) == s["ut_tick"] if "sr_prev_tick" in rs else "?")
     rec = lambda p, o: REC + p * 0x11C + o
-    mine = lambda: (mem.r32(rec(2, 0x114)), mem.r32(rec(2, 0x118)) & 0x3FFFFFF)
+
+    def mine():                              # half of every second the recorder's position is in these bytes
+        until(run, lambda: mem.r32(rec(2, 0x114)) >> 24 not in (0x53, 0), 400e6, 5e6)
+        return mem.r32(rec(2, 0x114)), mem.r32(rec(2, 0x118)) & 0x3FFFFFF
 
     def peer(seq, v, name=b"XDJ-700", p=1):
         for i, c in enumerate(name + b"\0"): mem.w8(rec(p, 0x0B) + i, c)
         mem.w32(rec(p, 0x118), v | check(v) << 26); mem.w32(rec(p, 0x114), 0x584D0000 | seq)
     until(run, lambda: mem.r32(s["ut_lsup"]) > 70, 600e6); mem.w32(OWN, 2); run(60e6)      # past "just loaded"
-    chk(mem.r32(rec(2, 0x114)) == 0, "alone: nothing goes out")
+    def quiet(t):                            # looked at all through 2.5 s: both halves of the second
+        t0, got = mem.r32(0x0B704A80), set()
+        while mem.r32(0x0B704A80) - t0 < 2500: run(2e6); got |= {mem.r32(rec(q, o)) for q in (0, 2) for o in (0x114, 0x118)}
+        chk(got == {0}, f"{t} {[hex(x) for x in got - {0}][:3] or ''}")
+    quiet("alone: nothing goes out")
     if sys.argv[-1] == "night":
         night_leg(m, s, run)
         print("RESULT:", "FAIL " + "; ".join(bad) if bad else "PASS"); return bool(bad)
@@ -166,7 +179,7 @@ def main():
         if leg != "looks":
             looks_leg(m, s, run, peer, mine, n, here)
     # other gear on the network
-    peer(0, 0, b"CDJ-3000", 3); run(60e6); chk(mem.r32(rec(2, 0x114)) == 0, "other gear linked: says nothing")
+    peer(0, 0, b"CDJ-3000", 3); run(400e6); quiet("other gear linked: says nothing")
     print("RESULT:", "FAIL " + "; ".join(bad) if bad else "PASS")
     return bool(bad)
 

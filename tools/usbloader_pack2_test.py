@@ -69,6 +69,11 @@ def runtime_words():
                     out |= set(range(int(x, 16), int(x, 16) + (96 if name == "_ve_lz" else 4)))
         except OSError:
             pass
+    try:                                               # the set recorder records from its first moment: its ring and counters
+        _s = {q[2]: int(q[0], 16) for q in map(str.split, open("build/setrec/sr.syms"))}
+        out |= set(range(_s["_sr_touch_entry"] + os.path.getsize("build/setrec/sr.bin"), _s["_end"])) | set(range(_s["_sr_state"], _s["_sr_state"] + 4))
+    except OSError:
+        pass
     return out
 
 
@@ -208,6 +213,7 @@ def run(case):
                   sorted({names.get(near(a), "?") for a in wrong})[:12])
             # runtime counters, different in any two runs
             wrong = [a for a in wrong if names.get(near(a)) not in ("_pm_draws",)]
+        wrong = [a for a in wrong if a not in runtime_words()]
         if wrong and os.environ.get("WRONGMAP"):
             reg = {}
             for a in wrong:

@@ -29,6 +29,7 @@ typedef unsigned int u32;
 #define UNCACHED(p) (((u32)(p) & 0x1FFFFFFFu) | 0xA0000000u)
 
 #include "tfs_glyphs.h"
+#include "myset.h"
 
 #define MODEW  0x0BA371D4u     /* 2 = browse */
 #define KEYB   0x0B6C7A28u     /* key bitmap (parser) */
@@ -47,6 +48,9 @@ int tf_setk(int tick, u32 e);
 int tf_setr(int tick, u32 stars);
 int tf_setc(int tick, u32 mask);
 int tf_count(void);
+extern u32 tf_energy, tf_sen, tf_smart, tf_sid, tf_sbpm, tf_skey;
+extern int tf_ssemi;
+int tf_keydist(u32 a, u32 b);
 /* My Tag (tf.c) */
 #define MT_MAX 32
 #define MT_NAME 24
@@ -71,7 +75,7 @@ extern struct mcond tf_mcond[4];
  * page colours {bg line head cur curink ink pop}, address of its letters. */
 #define SKIN 0x09A3D000u
 static struct { u16 bg, wh, title, btn0, btn1, btnt, btnb, tabs, tabn, stripe, panel, pedge, sel, selink, dim, grey; } sk;
-static u32 sk_lf, sk_seen;
+static u32 sk_lf, sk_seen, sk_seen_look;
 #define C_BLACK  sk.bg
 #define C_SINK   sk.selink
 #define C_WH     sk.wh
@@ -105,7 +109,7 @@ static const u16 COLS[8] = {
 #define HDR_Y1    103
 
 u32 tfs_mode;            /* 1 = screen open */
-u32 tfs_tab;             /* 0 BPM KEY, 1 MY TAG */
+u32 tfs_tab;             /* 0 BPM KEY, 1 MY TAG, 2 = MY SET (its own screen) */
 u32 tfs_edit;            /* 0 none, 1 BPM keypad, 2 % keypad, 3 key picker */
 u32 tfs_minor;           /* key picker: 1 = minor row */
 u32 tfs_col;             /* MY TAG: column tab shown */
@@ -155,7 +159,7 @@ static void skin(void)
     if (key == sk_seen) return;
     sk_seen = key;
     tfs_ver++;                                          /* another look: all new */
-    sk_lf = lf;
+    sk_lf = lf; sk_seen_look = p;
     if (p) {
         u16 bg = R16(p), wh = R16(p + 10);
         sk.bg = bg; sk.wh = wh; sk.title = R16(p + 4);
@@ -211,7 +215,7 @@ static int gidx(const font *f, char c)
  * 16-px capitals from row 3) for the three larger sizes; 0 = ours */
 static u32 lg(const font *f, char c)
 {
-    if (!sk_lf || f->cap < 13) return 0;
+    if (!sk_lf) return 0;
     u32 i = R16(sk_lf + 4u + 2u * (u8)c);
     return i == 0xFFFFu ? 0 : sk_lf + 4u * i;
 }
@@ -226,10 +230,29 @@ static void lblit(u32 r, int x, int y, u16 fg)
             *d = v == 3 ? fg : mix(fg, *d, v * 5);
         }
 }
+/* the same letter at 5/8 (the 10-px labels): each pixel = the 8/5 square under it */
+static void sblit(u32 r, int x, int y, u16 fg)
+{
+    int y0 = (int)R8(r + 1) - 3, h = R8(r + 2), rb = R8(r + 3), w = rb * 4, i, j, a, b;
+    for (j = y0 * 5 / 8 - 1; j <= (y0 + h) * 5 / 8; j++)
+        for (i = 0; i <= w * 5 / 8; i++) {
+            u32 s = 0;
+            for (b = 0; b < 4; b++)                      /* 4 x 4 samples */
+                for (a = 0; a < 4; a++) {
+                    int sx = (i * 32 + a * 8 + 4) / 20, sy = ((j + 10) * 32 + b * 8 + 4) / 20 - 16 - y0;     /* (+10 rows = +16: no negative division) */
+                    if (sx < w && sy >= 0 && sy < h) s += R8(r + 4u + (u32)(sy * rb + sx / 4)) >> (6 - 2 * (sx & 3)) & 3u;
+                }
+            int px = x + i, py = y + j;
+            if (s < 4 || (unsigned)px >= (unsigned)clipx || (unsigned)py >= 480u) continue;
+            u16 *d = &L[py * S + px];
+            s = s * 5 / 12;                              /* 0..48 -> 0..15, a little stronger */
+            *d = s > 14 ? fg : mix(fg, *d, (int)s);
+        }
+}
 static int cw(const font *f, char c)
 {
     u32 r = lg(f, c);
-    if (r) return R8(r);
+    if (r) return f->cap < 13 ? ((int)R8(r) * 5 + 7) / 8 : (int)R8(r);
     int g = gidx(f, c);
     if (c == ' ') return f->cap / 2 + 1;
     if (c == '[' || c == ']') return 7;
@@ -246,7 +269,7 @@ static void text(const font *f, int x, int y, const char *s, u16 fg)
 {
     for (; *s; s++) {
         u32 r = lg(f, *s);
-        if (r) { lblit(r, x, y + (f->cap - 16) / 2, fg); x += R8(r); continue; }
+        if (r) { if (f->cap < 13) sblit(r, x, y + (f->cap - 10) / 2, fg); else lblit(r, x, y + (f->cap - 16) / 2, fg); x += cw(f, *s); continue; }
         if (*s == '[' || *s == ']') {        /* square brackets: drawn */
             int h = f->cap + f->cap / 3, t = y - f->cap / 6, bx = *s == '[' ? x : x + 2;
             fill(bx, t, 2, h, fg);
@@ -565,9 +588,148 @@ static void picker(void)
     ctext(&FS, 677, 418, 104, 44, "CLOSE", C_WH);
 }
 
+/* a letter with an accent -> the plain one (names from the library) */
+char fold(u32 c)
+{
+    static const char LAT[] =
+        "AAAAAAACEEEEIIIIDNOOOOOxOUUUUYTsaaaaaaaceeeeiiiidnooooo/ouuuuyty"
+        "AaAaAaCcCcCcCcDdDdEeEeEeEeEeGgGgGgGgHhHhIiIiIiIiIiIiJjKkkLlLlLlLlLl"
+        "NnNnNnnNnOoOoOoOoRrRrRrSsSsSsSsTtTtTtUuUuUuUuUuUuWwYyYZzZzZzs";
+    if (c >= 0xC0u && c < 0xC0u + sizeof LAT - 1) return LAT[c - 0xC0u];
+    if (c == 0x2018u || c == 0x2019u) return '\'';
+    if (c == 0x2013u || c == 0x2014u) return '-';
+    return c == 0xA0u ? ' ' : '?';
+}
+
+/* ------------------------------------------------ MY SET (2026-12-29) ---- *
+ * Every track that ran for a minute since the deck was switched on, on this
+ * deck or on a linked one from this deck's stick, in order. */
+/* MY SET and SMART: the app's blue and teal in Classic, a look's own accent
+ * (its list cursor) in the looks; AINK = lettering on it */
+#define C_SET  (sk_seen_look ? C_STRIPE : RGB(61, 139, 255))
+#define C_FIT  (sk_seen_look ? C_STRIPE : RGB(25, 211, 197))
+#define AINK(c) (sk_seen_look ? C_SINK : (c))
+#define SROWS 7
+#define SROW_Y 109
+#define LKST(p) (0x0A8D0150u + (u32)(p) * 0x11Cu + 0xA0000000u)
+#ifndef SET_AFTER
+#define SET_AFTER 60000u                         /* ms, like the deck's own history */
+#endif
+u32 set_seen;                                    /* tracks noted (tests) */
+static void set_tick(void)                       /* touch hook, every few ms */
+{
+    static u32 last, id[5], acc[5];
+    u32 now = R32(MSCLK), dt = now - last, me = R32(0xAA8BE5E8u), p, i;
+    if (dt < 100u) return;
+    last = now;
+    if (dt > 2000u) return;
+    for (p = 0; p < 5; p++) {
+        u32 r = LKST(p), t = 0;
+        if (p && p == me) continue;
+        if (!p) { if ((R32(0x09D246CCu) & 0xFFFF00FFu) == 0x00010000u && R32(0x0BA3C050u)) t = R32(0x09D246D0u); }
+        else if (R8(r + 0x28u) == me && R8(r + 0x2Au) == 1) t = R32(r + 0x2Cu);
+        if (t != id[p]) { id[p] = t; acc[p] = 0; }
+        if (!t || !(R8(r + 0x89u) & 0x40u) || acc[p] == 0xFFFFFFFFu) continue;
+        acc[p] += dt;
+        if (acc[p] < SET_AFTER) continue;
+        acc[p] = 0xFFFFFFFFu;                    /* once per load */
+        for (i = set_n > 3 ? set_n - 3 : 0; i < set_n; i++) if (SET[i].id == t) break;
+        if (i < set_n || set_n >= SET_MAX || !(R32(0x0A8BE89Cu))) continue;
+        {
+            struct setrow *e = &SET[set_n];
+            e->id = t; e->t = now - SET_AFTER; e->st = 0; e->bpm = 0; e->key = 0;
+            e->pl = (u8)(p ? p : me); e->title[0] = e->artist[0] = 0;
+        }
+        set_n++; set_seen++; tfs_ver++;
+        tfs_scroll = 0;
+    }
+}
+static u16 key_col(u32 e)                        /* as in the list (tools/listinfo/mkglyphs.py) */
+{
+    static const u16 KC[24] = {0x5f54, 0x8ff8, 0x5f5d, 0x8fff, 0x5d1d, 0x8e3f, 0x5add, 0x8c7f, 0xa2dd, 0xc47f, 0xeadd, 0xfc7f, 0xead4, 0xfc78, 0xeacb, 0xfc71, 0xed0b, 0xfe31, 0xef4b, 0xfff1, 0xa74b, 0xc7f1, 0x5f4b, 0x8ff1};
+    return KC[(e - 1u) % 24u];
+}
+static void stat(int k, const char *lab, const char *v)
+{
+    int x = 18 + 193 * k;
+    fill(x, 50, 185, 50, C_PANEL);
+    fill(x, 50, 3, 50, C_SET);
+    text(&FS, x + 14, 56, lab, C_GREY);
+    text(&FV, x + 14, 73, v, C_WH);
+}
+static void cutname(const char *t, int x, int y, int x1, u16 c)
+{
+    int o = clipx;
+    clipx = x1; text(&FN, x, y, t, c); clipx = o;
+}
+static char *two(char *p, u32 v) { *p++ = (char)('0' + v / 10 % 10); *p++ = (char)('0' + v % 10); *p = 0; return p; }
+static char *endof(char *p) { while (*p) p++; return p; }
+static void myset(void)
+{
+    char b[24], *q;
+    u32 i, lo = 0, hi = 0, good = 0, pairs = 0, n = set_n;
+    fill(0, 0, 800, 42, C_SET);
+    text(&FN, 30, 14, "MY SET", AINK(0xFFFF));
+    text(&FS, 30 + text_w(&FN, "MY SET") + 14, 18, "SINCE THE DECK WAS SWITCHED ON", mix(AINK(0xFFFF), C_SET, 11));
+    fill(682, 8, 100, 27, AINK(0xFFFF));
+    ctext(&FS, 682, 8, 100, 27, "CLOSE", sk_seen_look ? C_SET : RGB(20, 60, 130));
+    for (i = 0; i < n; i++) {
+        u32 v = SET[i].bpm;
+        if (v) { v = (v + 50) / 100; if (!lo || v < lo) lo = v; if (v > hi) hi = v; }
+        if (i && SET[i].key && SET[i - 1].key) { pairs++; good += tf_keydist(SET[i].key, SET[i - 1].key) < 2; }
+    }
+    unum(b, n); stat(0, "TRACKS", b);
+    i = n ? (R32(MSCLK) - SET[0].t) / 60000u : 0;
+    unum(b, i / 60); q = endof(b); *q++ = 'h'; *q++ = ' '; two(q, i % 60); q = endof(b); *q++ = 'm'; *q = 0;
+    stat(1, "TIME", b);
+    b[0] = '-'; b[1] = 0;
+    if (lo) { unum(b, lo); if (hi != lo) { q = endof(b); *q++ = '-'; unum(q, hi); } }
+    stat(2, "BPM", b);
+    b[0] = '-'; b[1] = 0;
+    if (pairs) { unum(b, 100 * good / pairs); q = endof(b); *q++ = '%'; *q = 0; }
+    stat(3, "MIXED IN KEY", b);
+    if (!n) {
+        ctext(&FN, 0, 170, 800, 24, "Nothing played yet", C_WH);
+        ctext(&FN, 0, 200, 800, 24, "A track counts after one minute", C_GREY);
+        return;
+    }
+    {   /* newest at the bottom; tfs_scroll = rows scrolled back */
+        u32 maxs = n > SROWS ? n - SROWS : 0, first;
+        if (tfs_scroll > maxs) tfs_scroll = maxs;
+        first = maxs - tfs_scroll;
+        for (i = 0; i < SROWS && first + i < n; i++) {
+            struct setrow *e = &SET[first + i];
+            int y = SROW_Y + 30 * (int)i, x;
+            if (i & 1) fill(18, y, 764, 30, C_PANEL);
+            unum(b, first + i + 1);
+            text(&FS, 46 - text_w(&FS, b), y + 10, b, C_GREY);
+            if (e->st == 1) {
+                cutname(e->title, 62, y + 7, 620, C_WH);
+                x = 62 + text_w(&FN, e->title) + 14;
+                if (e->artist[0] && x < 560) cutname(e->artist, x, y + 7, 620, C_GREY);
+            } else text(&FN, 62, y + 7, e->st ? "Not in this library" : "...", C_GREY);
+            if (e->bpm) { unum(b, (e->bpm + 50) / 100u); text(&FN, 690 - text_w(&FN, b), y + 7, b, C_WH); }
+            if (e->key) {
+                fill(716, y + 4, 60, 22, key_col(e->key));
+                ctext(&FK, 716, y + 4, 60, 22, kname(e->key), 0);
+            }
+            /* the join to the track before: a bar beside the keys, teal = in key */
+            if (first + i && e->key && e[-1].key)
+                fill(706, y - 11, 4, 22, tf_keydist(e->key, e[-1].key) < 2 ? C_FIT : C_DIM);
+        }
+        if (n > SROWS) {                         /* where we are in the list */
+            int h = SROWS * 30, bh = h * SROWS / (int)n;
+            if (bh < 16) bh = 16;
+            fill(788, SROW_Y, 4, h, C_PANEL);
+            fill(788, SROW_Y + (h - bh) * (int)first / (int)maxs, 4, bh, C_SET);
+        }
+    }
+}
+
 static void draw_screen(void)
 {
     fill(0, 0, 800, 320, C_BLACK);
+    if (tfs_tab == 2) { myset(); return; }
     title();
     tabs();
     if (tfs_tab == 0) conditions(); else mytag();
@@ -588,23 +750,80 @@ static int left_tracks(void)
         return 0;
     n = R16(l + 2); rows = R32(l + 0x4C);
     if (!n)                                   /* an empty filtered list */
-        return tf_tracks && tf_cfg.on;
+        return tf_tracks && (tf_cfg.on || tf_smart);
     if (rows < 0x08000000u || rows >= 0x10000000u || n > 50000)
         return 0;
     return is_trk(rows);
 }
 
-/* the funnel + [count] in the browse header while the screen is closed;
- * a dim funnel marks the control when the filter is off */
+/* the title bar of a track list: [MY SET] [SMART] funnel [count]. With SMART on
+ * the whole bar is teal and says what the list is (2026-12-29: a filtered list
+ * that looked like any other was confusing). */
+#define PILL_Y (HDR_Y0 + 3)
+#define PILL_H 21
+#define SET_X 462
+#define SMA_X 552
+#define PILL_W 82
+#define ENE_X 570
+#define ENE_W 114
+static int ref_look(u32 *id, u32 *bpm, int *semi);
+u32 tfs_msg;                                     /* ms clock when SMART found nothing playing */
+static void pill(int x, const char *t, u16 c)
+{
+    frame(x, PILL_Y, PILL_W, PILL_H, c);
+    fill(x + 1, PILL_Y + 1, PILL_W - 2, PILL_H - 2, mix(c, C_TITLE, 5));
+    ctext(&FS, x, PILL_Y, PILL_W, PILL_H, t, C_WH);
+}
 static void header(void)
 {
     char b[12];
+    int j;
     if (!left_tracks()) return;
+    if (tf_smart) {
+        u16 on = AINK(0), ink = sk_seen_look ? mix(on, C_FIT, 12) : RGB(0, 40, 40);
+        int x = 110;
+        fill(98, HDR_Y0, 690, HDR_Y1 - HDR_Y0, C_FIT);
+        text(&FN, x, HDR_Y0 + 6, "SMART", on); x += text_w(&FN, "SMART") + 14;
+        unum(b, R16(tf_left + 2));
+        text(&FN, x, HDR_Y0 + 6, b, on); x += text_w(&FN, b) + 8;
+        text(&FN, x, HDR_Y0 + 6, "tracks that mix with", ink); x += text_w(&FN, "tracks that mix with") + 10;
+        unum(b, (tf_sbpm + 50) / 100);
+        text(&FN, x, HDR_Y0 + 6, b, on); x += text_w(&FN, b) + 10;
+        if (tf_skey) {
+            fill(x, HDR_Y0 + 3, 50, 21, 0);
+            ctext(&FK, x, HDR_Y0 + 3, 50, 21, kname(tf_skey), key_col(tf_skey));
+        }
+        if (tf_sen) {                                /* ENERGY: any -> more -> less than what is playing */
+            static const char *const E[3] = {"ANY ENERGY", "MORE ENERGY", "LESS ENERGY"};
+            u16 c = tf_energy ? on : mix(on, C_FIT, 4);
+            fill(ENE_X, PILL_Y, ENE_W, PILL_H, c);
+            ctext(&FS, ENE_X + 14, PILL_Y, ENE_W - 14, PILL_H, E[tf_energy], tf_energy ? C_FIT : on);
+            for (j = 0; j < 5; j++) {                /* the arrow(s) */
+                u16 a = tf_energy ? C_FIT : on;
+                if (tf_energy != 2) fill(ENE_X + 11 - j, PILL_Y + (tf_energy ? 8 : 4) + j, 2 * j + 1, 1, a);
+                if (tf_energy != 1) fill(ENE_X + 7 + j, PILL_Y + (tf_energy ? 8 : 12) + j, 9 - 2 * j, 1, a);
+            }
+        }
+        fill(690, PILL_Y, 92, PILL_H, on);
+        ctext(&FS, 690, PILL_Y, 92, PILL_H, "ALL TRACKS", C_FIT);
+        if (!R16(tf_left + 2) && !tfs_relist) {      /* it only looks through the list that is open: say so */
+            ctext(&FN, 98, 170, 690, 24, tf_energy ? "Nothing here with that energy" : "Nothing in this list mixes with it", C_WH);
+            ctext(&FN, 98, 198, 690, 24, "For the whole stick: open TRACK, then SMART", C_GREY);
+        }
+        return;
+    }
     {   /* the bar's own gradient, measured on the 700 */
-        int j;
-        if (skinned()) fill(640, HDR_Y0, 145, HDR_Y1 - HDR_Y0, C_TITLE);
+        int x0 = SET_X - 10;
+        if (skinned()) fill(x0, HDR_Y0, 785 - x0, HDR_Y1 - HDR_Y0, C_TITLE);
         else for (j = HDR_Y0; j < HDR_Y1; j++)
-            fill(640, j, 145, 1, mix(RGB(25, 57, 100), RGB(16, 42, 78), (j - HDR_Y0) * 15 / (HDR_Y1 - HDR_Y0)));
+            fill(x0, j, 785 - x0, 1, mix(RGB(25, 57, 100), RGB(16, 42, 78), (j - HDR_Y0) * 15 / (HDR_Y1 - HDR_Y0)));
+    }
+    if (tfs_msg && R32(MSCLK) - tfs_msg < 2500u)
+        ctext(&FS, SET_X, PILL_Y, 172, PILL_H, "PLAY A TRACK FIRST", C_WH);
+    else {
+        tfs_msg = 0;
+        pill(SET_X, "MY SET", C_SET);
+        pill(SMA_X, "SMART", C_FIT);
     }
     blit(IC_funnel, IC_FUNNEL_W, IC_FUNNEL_H, 648, HDR_Y0 + 5, tf_cfg.on ? C_WH : C_DIM, 1);
     if (!tf_cfg.on) return;
@@ -766,6 +985,9 @@ void tfs_flush(u32 dev, u32 req)
         if (d && tfs_tab == 1 && !tfs_info) {
             int t = (int)tfs_scroll + (d > 0 ? 1 : -1);
             if (t >= 0) { tfs_scroll = (u32)t; tfs_ver++; }
+        } else if (d && tfs_tab == 2) {     /* MY SET: turning left = back in time */
+            int t = (int)tfs_scroll - d;
+            tfs_scroll = t > 0 ? (u32)t : 0; tfs_ver++;
         }
     }
     {   /* the live count follows new lists */
@@ -823,7 +1045,9 @@ u32 tfs_mkey;
 static u32 master_bpm(void)
 {
     u32 u = R16(TRKBPM);
-    int p = (short)R16(PITCHW);
+    u32 a = 0x0B6C4088u;                     /* the fader; with SYNC on the deck's own tempo words (its display rule) */
+    if (R32(0xAB6C4010u)) a = R32(0xA9D2470Cu) == 1 ? 0x0B6C400Eu : PITCHW;
+    int p = (short)R16(a | 0xA0000000u);
     if (!R32(MODEW_DECK) || u < 2000 || u > 99900) return 0;
     return (u * (u32)(10000 + p) / 10000 + 50) / 100;
 }
@@ -869,6 +1093,7 @@ static int inr(int x, int y, int x0, int y0, int w, int h)
 }
 static void close_screen(void)
 {
+    if (tfs_tab == 2) { tfs_mode = 0; tfs_tab = 0; tfs_ver++; return; }
     if (ebuf && tfs_edit == 1 && ebuf != tf_bpm()) queue(5, ebuf, 0);
     tfs_mode = 0; tfs_edit = 0; tfs_ver++;
     if (left_tracks()) { tfs_relist = 1; rl_n = 0; }
@@ -927,21 +1152,79 @@ static void keys(void)
     lastkeys = kb;
 }
 
+/* what is playing: this deck's track, else the linked deck's (its number only if
+ * the track is on our stick). 0 = nothing. */
+extern void tf_forget(void);
+u32 tfs_mixes;
+static int ref_look(u32 *id, u32 *bpm, int *semi)
+{
+    u32 b = 0, me = R32(0xAA8BE5E8u), r = 0, p;
+    *id = 0; *semi = 0;
+    for (p = 1; p <= 4 && !(R8(LKST(0) + 0x89u) & 0x40u); p++)
+        if (p != me && (R8(LKST(p) + 0x89u) & 0x40u) && (!r || (R8(LKST(p) + 0x89u) & 0x20u))) r = LKST(p);
+    if (r) {
+        if (R8(r + 0x28u) == me && R8(r + 0x2Au) == 1) *id = R32(r + 0x2Cu);
+        if (R16(r + 0x92u) == 0x8000u) b = R16(r + 0x90u) * ((R32(r + 0x8Cu) & 0xFFFFFFu) >> 8) / 4096u;
+    } else if (R32(0x0BA3C050u)) {
+        if ((R32(0x09D246CCu) & 0xFFFF00FFu) == 0x00010000u) *id = R32(0x09D246D0u);
+        b = 100u * master_bpm();
+        if (R16(0x08D36B3Au) == 9u && R8(0xAB6C4308u) == 1) *semi = (signed char)R8(RTKEY);
+        if (*semi < -11 || *semi > 11) *semi = 0;
+    }
+    *bpm = b;
+    return b >= 4000u && b <= 30000u;
+}
+static void relist(int l) { if (l) { tfs_relist = 1; rl_n = 0; } }
+static void redo(void) { relist(left_tracks()); }
+static void smart(int on)
+{
+    u32 id, b;
+    int semi;
+    if (on) {
+        if (!ref_look(&id, &b, &semi)) { tfs_msg = R32(MSCLK) | 1u; return; }
+        tf_sid = id; tf_sbpm = b; tf_ssemi = semi; tfs_mixes++;
+    }
+    int l = left_tracks();                   /* asked BEFORE: an empty list only counts as ours while something filters it */
+    tf_smart = (u32)on;
+    if (!on) tf_energy = 0;
+    relist(l);
+}
+static void open_set(void)
+{
+    u32 i;
+    tfs_mode = 1; tfs_tab = 2; tfs_edit = 0; tfs_scroll = 0; tfs_ver++;
+    lastrot = R16(ROTC); rotacc = 0;
+    for (i = 0; i < set_n; i++) if (!SET[i].st) { redo(); break; }       /* fetch the missing names */
+}
+
 /* 1 = consumed */
 int tfs_touch(int down, int x, int y)
 {
     if (!tf_sane()) return 0;
     keys();
+    tf_forget();
+    set_tick();
     if (R32(MODEW) != 2u || R8(MSOFF)) { tdown = 0; return 0; }
     u32 now = R32(MSCLK);
+    if (tf_smart && !tfs_relist && !tfs_mode) {      /* another track plays for a second: a new list */
+        static u32 nid, nt;
+        u32 id, b;
+        int semi;
+        if (!ref_look(&id, &b, &semi) || id == tf_sid) nid = 0;
+        else if (id != nid) { nid = id; nt = now; }
+        else if (now - nt > 1000u && left_tracks()) { nid = 0; smart(1); }
+    }
     if (!down) {
         int was = tdown;
         tdown = 0;
         if (!was) return 0;
         if (tzone == 1 && !tfired) {                     /* header tap: on / off */
-            tf_cfg.on = !tf_cfg.on;
-            tfs_taps++;
-            if (left_tracks()) { tfs_relist = 1; rl_n = 0; }
+            if (tf_smart && tf_sen && tx0 >= ENE_X - 4 && tx0 < ENE_X + ENE_W + 3) {
+                int l = left_tracks(); tf_energy = (tf_energy + 1) % 3; relist(l);
+            } else if (tf_smart) smart(0);
+            else if (tx0 >= SET_X - 6 && tx0 < SET_X + PILL_W + 4) open_set();
+            else if (tx0 >= SMA_X - 4 && tx0 < SMA_X + PILL_W + 4) smart(1);
+            else if (tx0 >= HDR_X0) { int l = left_tracks(); tf_cfg.on = !tf_cfg.on; tfs_taps++; relist(l); }
         }
         return tzone != 0;
     }
@@ -950,13 +1233,23 @@ int tfs_touch(int down, int x, int y)
         tdown = 1; tx0 = (u32)x; ty0 = (u32)y; tfired = 0; tzone = 0;
         tdown = now ? now : 1;
         if (!tfs_mode) {
-            if (left_tracks() && inr(x, y, HDR_X0, HDR_Y0, 782 - HDR_X0, HDR_Y1 - HDR_Y0)) {
+            if (left_tracks() && inr(x, y, tf_smart ? 98 : SET_X - 6, HDR_Y0, 788 - (tf_smart ? 98 : SET_X - 6), HDR_Y1 - HDR_Y0 + 2)) {
                 tzone = 1;
                 return 1;
             }
             return 0;
         }
         tzone = 2;
+        if (tfs_tab == 2) {                              /* MY SET: CLOSE; the list: upper half back, lower half on */
+            if (y >= 320) { tzone = 0; return 0; }
+            if (y < 46) { if (x > 640) { tfs_mode = 0; tfs_tab = 0; tfs_ver++; } return 1; }
+            if (y >= SROW_Y) {
+                if (y < SROW_Y + 15 * SROWS) tfs_scroll += SROWS - 1;
+                else tfs_scroll = tfs_scroll > SROWS - 1 ? tfs_scroll - (SROWS - 1) : 0;
+                tfs_ver++;
+            }
+            return 1;
+        }
         /* the screen: one action per press */
         if (tfs_edit == 1 || tfs_edit == 2) {
             int i;
@@ -1073,7 +1366,7 @@ int tfs_touch(int down, int x, int y)
     }
     /* still held */
     if (!tfired && now - tdown >= 1000u) {
-        if (tzone == 1) {                                 /* header hold: the screen */
+        if (tzone == 1 && !tf_smart && tx0 >= 640) {      /* funnel hold: the screen */
             tfired = 1; tfs_holds++;
             tf_cfg.on = 1;                                /* like the 1000MK2 */
             tfs_mode = 1; tfs_tab = 0; tfs_edit = 0; tfs_ver++;

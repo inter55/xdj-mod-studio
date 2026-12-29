@@ -40,11 +40,12 @@ def known_heads():
     import perform_pads as PP
     (tp, tstock, tpads), (fp, fstock, fpads) = PP.hooks()
     flush, touch = {fstock, fpads}, {tstock, tpads}
-    names_f = ("hc_entry", "pm_entry", "lt_flush", "tfx_flush_entry", "tfs_flush_entry")
-    names_t = ("hc_tentry", "hp_touch_entry", "tfx_touch_entry", "tfs_touch_entry")
+    names_f = ("hc_entry", "pm_entry", "lt_flush", "tfx_flush_entry", "tfs_flush_entry", "db_entry", "as_entry")
+    names_t = ("hc_tentry", "hp_touch_entry", "tfx_touch_entry", "tfs_touch_entry", "db_touch_entry", "as_touch_entry", "sr_touch_entry")
     for f in ("build/hotcue8/hc.syms", "build/phasemeter/pm.syms",
               "build/lighttext/lt.syms", "build/touchfx/tfx.syms",
-              "build/hcpad/hp.syms", "build/trackfilter/tf.syms"):
+              "build/hcpad/hp.syms", "build/trackfilter/tf.syms", "build/doubles/db.syms",
+              "build/assist/as.syms", "build/setrec/sr.syms"):
         try:
             s = syms(f)
         except OSError:

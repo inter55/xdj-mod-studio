@@ -749,6 +749,18 @@ NAV = ("browse", "tag list", "info", "menu", "perform")
 def controls_of(spec):
     """{control name: (x0, y0, x1, y1)} -- where this design puts each one"""
     spec = to_items(spec)
+    out = _placed(spec)
+    for it in spec["items"]:
+        if it["type"] == "burger":             # the rest is in its list; what only shows something may stay away
+            r = (it["x"], it["y"], it["x"] + it["w"], it["y"] + it["h"])
+            for k, a in menu_rows(spec, r)[0]:
+                out[k] = a
+            for k in INDICATORS:
+                out.setdefault(k, r)
+    return out
+
+
+def _placed(spec):
     out = {}
     for it in spec["items"]:
         r = (it["x"], it["y"], it["x"] + it["w"], it["y"] + it["h"])
@@ -793,7 +805,7 @@ def add_missing(spec):
     out["items"] = clean_items(items[:MAX_ITEMS])
     return out
 ROLES = ("panel", "accent", "text", "dim", "warn", "low", "mid", "high")
-ONCE = ("waveform", "overview")         # the deck has one of each
+ONCE = ("waveform", "overview", "burger")         # the deck has one of each
 
 
 def _w_panel(p, r, it, t):
@@ -834,6 +846,8 @@ def _w_artist(p, r, it, t):
 
 def _w_cover(p, r, it, t):
     sq = min(r[2] - r[0], r[3] - r[1])
+    if p.rec is not None:                      # the deck draws the loaded track's own cover here
+        p.rec.append({"kind": "cover", "box": (r[0], r[1], r[0] + sq, r[1] + sq)})
     art = V.art_square(sq)
     m = Image.new("L", (sq, sq), 0)
     ImageDraw.Draw(m).rounded_rectangle((0, 0, sq - 1, sq - 1), radius=min(p.r, sq // 2), fill=255)
@@ -1100,6 +1114,64 @@ def _w_track(p, r, it, t):
            [("trackno", "01", p.F(max(10, int(h * 0.55)), 300), p.c["text"], None)], "ls")
 
 
+def menu_rows(spec, r):
+    """what a menu icon at r holds: [(control, rect)] for every touch button the
+    design leaves out, and the list's rect. Drops down (or up) from the icon."""
+    have = _placed(spec)
+    names = [k for k in CONTROLS if k not in have and k != "needle"]
+    if not names:
+        return [], None
+    down = r[1] < H // 2
+    room = (H - 14 - r[3]) if down else r[1] - 4
+    n = len(names)
+    cols = next((c for c in (1, 2, 3) if -(-n // c) * 30 <= room), 3)
+    rows = -(-n // cols)
+    rh = min(36, room // rows)
+    w = 176
+    x0 = min(max(2, r[2] - w * cols if r[0] + r[2] > W else r[0]), W - 3 - w * cols)
+    y0 = r[3] + 2 if down else r[1] - 3 - rows * rh
+    out = [(k, (x0 + 1 + (i // rows) * w, y0 + 1 + (i % rows) * rh, x0 + (i // rows + 1) * w, y0 + (i % rows + 1) * rh))
+           for i, k in enumerate(names)]
+    return out, (x0, y0, x0 + w * cols + 1, y0 + rows * rh + 1)
+
+
+def _w_burger(p, r, it, t):
+    """the menu icon; its list = every touch button that is not on the screen"""
+    cx, cy, u = (r[0] + r[2]) / 2, (r[1] + r[3]) / 2, max(3, min(9, (r[3] - r[1]) // 5))
+    for k in (-1, 0, 1):
+        p.d.line((cx - 1.6 * u, cy + k * u, cx + 1.6 * u, cy + k * u), fill=p.c["text"], width=2)
+    if p.rec is None:
+        return
+    items, box = menu_rows(p.s, r)
+    if not items:
+        return
+    bx0, by0, bx1, by1 = box
+    img = Image.new("RGB", (bx1 - bx0 + 1, by1 - by0 + 1), p.c["panel"])
+    q = Painter(p.s, img)
+    q.d.rectangle((0, 0, bx1 - bx0, by1 - by0), outline=p.c["line"])
+
+    def row(dd, a, k, on):
+        z = Painter(p.s, img if dd is None else dd)
+        col = p.c[LIT_COL.get(k, "accent")] if on else p.c["text"]
+        z.d.rectangle(a, fill=p.c["panel"])
+        z.d.line((a[0] + 8, a[3], a[2] - 8, a[3]), fill=p.c["line"])
+        y = (a[1] + a[3]) / 2
+        s = {"call <": "call / 1/2x", "call >": "call / 2x", "time": "time / auto cue"}.get(k, k)
+        z.T((a[0] + 14, y), s.upper() if p.s["caps"] else s.capitalize(), z.F(13, 600), fill=col, anchor="lm")
+        if k in ("call <", "call >"):
+            m, e = a[2] - 24, -1 if k == "call <" else 1
+            z.d.polygon([(m + 7 * e, y), (m - 6 * e, y - 7), (m - 6 * e, y + 7)], fill=col)
+        elif on:
+            z.d.ellipse((a[2] - 24, y - 4, a[2] - 16, y + 4), fill=col)
+    for k, a in items:
+        row(None, (a[0] - bx0, a[1] - by0, a[2] - bx0, a[3] - by0), k, False)
+        sub = Image.new("RGB", (a[2] - a[0] + 1, a[3] - a[1] + 1), p.c["panel"])
+        row(sub, (0, 0, a[2] - a[0], a[3] - a[1]), k, True)
+        p.rec.append({"kind": "button", "which": k, "box": a, "lit": sub})
+    p.rec.append({"kind": "menu", "burger": (r[0] - 6, max(0, r[1] - 6), r[2] + 6, r[3] + 6), "panel": box, "img": img,
+                  "items": [k for k, _ in items]})
+
+
 # type -> (label, drawer, min w, min h, default w, default h, options)
 #   options: name -> ("bool"|"color"|"num lo hi"|"choice a b c"|"text n", default)
 WIDGETS = {
@@ -1116,6 +1188,7 @@ WIDGETS = {
     "player": ("Player number", _w_player, 40, 36, 82, 66, {}),
     "track": ("Track number", _w_track, 40, 30, 72, 62, {}),
     "nav": ("Menu buttons", _w_nav, 200, 18, 370, 28, {}),
+    "burger": ("Menu icon (holds the buttons you leave out)", _w_burger, 28, 24, 44, 40, {}),
     "beat": ("Bar and beat", _w_beat, 60, 12, 140, 20, {}),
     "waveform": ("Waveform", _w_waveform, 120, 40, 800, 220,
                  {"playhead": ("num 0.15 0.85", 0.33), "zoom": ("num 1 4", 2),

@@ -1,0 +1,240 @@
+{
+ "format": "xdj-share",
+ "version": 1,
+ "kind": "screen",
+ "name": "blueprint",
+ "title": "Blueprint",
+ "author": "XDJ Mod Studio",
+ "description": "White lines on drawing-board blue.",
+ "screen": {
+  "name": "blueprint",
+  "font": "redhat",
+  "radius": 2,
+  "caps": true,
+  "colors": {
+   "bg": "#0a2a5e",
+   "panel": "#0d3470",
+   "text": "#eaf4ff",
+   "dim": "#8fb4e8",
+   "accent": "#ffffff",
+   "warn": "#ffb347",
+   "low": "#5aa0ff",
+   "mid": "#a9d0ff",
+   "high": "#ffffff"
+  },
+  "items": [
+   {
+    "type": "line",
+    "x": 8,
+    "y": 8,
+    "w": 784,
+    "h": 1,
+    "color": "dim"
+   },
+   {
+    "type": "line",
+    "x": 8,
+    "y": 466,
+    "w": 784,
+    "h": 1,
+    "color": "dim"
+   },
+   {
+    "type": "line",
+    "x": 8,
+    "y": 8,
+    "w": 1,
+    "h": 459,
+    "color": "dim"
+   },
+   {
+    "type": "line",
+    "x": 791,
+    "y": 8,
+    "w": 1,
+    "h": 459,
+    "color": "dim"
+   },
+   {
+    "type": "player",
+    "x": 18,
+    "y": 16,
+    "w": 64,
+    "h": 48
+   },
+   {
+    "type": "title",
+    "x": 94,
+    "y": 16,
+    "w": 560,
+    "h": 26,
+    "color": "text"
+   },
+   {
+    "type": "artist",
+    "x": 94,
+    "y": 44,
+    "w": 560,
+    "h": 18,
+    "color": "dim"
+   },
+   {
+    "type": "burger",
+    "x": 742,
+    "y": 16,
+    "w": 42,
+    "h": 40
+   },
+   {
+    "type": "line",
+    "x": 8,
+    "y": 72,
+    "w": 784,
+    "h": 1,
+    "color": "dim"
+   },
+   {
+    "type": "waveform",
+    "x": 10,
+    "y": 76,
+    "w": 780,
+    "h": 196,
+    "playhead": 0.33,
+    "zoom": 2,
+    "style": "stack",
+    "played": 0.42
+   },
+   {
+    "type": "line",
+    "x": 8,
+    "y": 276,
+    "w": 784,
+    "h": 1,
+    "color": "dim"
+   },
+   {
+    "type": "time",
+    "x": 20,
+    "y": 284,
+    "w": 250,
+    "h": 86,
+    "tile": false,
+    "accent": false,
+    "label": true
+   },
+   {
+    "type": "line",
+    "x": 276,
+    "y": 284,
+    "w": 1,
+    "h": 86,
+    "color": "dim"
+   },
+   {
+    "type": "bpm",
+    "x": 288,
+    "y": 284,
+    "w": 190,
+    "h": 86,
+    "tile": false,
+    "accent": false,
+    "label": true
+   },
+   {
+    "type": "line",
+    "x": 484,
+    "y": 284,
+    "w": 1,
+    "h": 86,
+    "color": "dim"
+   },
+   {
+    "type": "key",
+    "x": 496,
+    "y": 284,
+    "w": 130,
+    "h": 86,
+    "tile": false,
+    "accent": false,
+    "label": true
+   },
+   {
+    "type": "line",
+    "x": 632,
+    "y": 284,
+    "w": 1,
+    "h": 86,
+    "color": "dim"
+   },
+   {
+    "type": "tempo",
+    "x": 644,
+    "y": 284,
+    "w": 140,
+    "h": 86,
+    "tile": false,
+    "accent": false,
+    "label": true
+   },
+   {
+    "type": "line",
+    "x": 8,
+    "y": 376,
+    "w": 784,
+    "h": 1,
+    "color": "dim"
+   },
+   {
+    "type": "beat",
+    "x": 20,
+    "y": 382,
+    "w": 140,
+    "h": 16
+   },
+   {
+    "type": "button",
+    "x": 400,
+    "y": 380,
+    "w": 90,
+    "h": 22,
+    "which": "sync",
+    "lit": false
+   },
+   {
+    "type": "button",
+    "x": 498,
+    "y": 380,
+    "w": 90,
+    "h": 22,
+    "which": "master",
+    "lit": false
+   },
+   {
+    "type": "button",
+    "x": 596,
+    "y": 380,
+    "w": 90,
+    "h": 22,
+    "which": "quantize",
+    "lit": false
+   },
+   {
+    "type": "button",
+    "x": 694,
+    "y": 380,
+    "w": 90,
+    "h": 22,
+    "which": "slip",
+    "lit": false
+   },
+   {
+    "type": "overview",
+    "x": 20,
+    "y": 408,
+    "w": 760,
+    "h": 54,
+    "tile": false
+   }
+  ]
+ }
+}

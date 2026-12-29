@@ -9,14 +9,14 @@ BASE=${KSH_BASE:-0x09800000}
 mkdir -p "$OUT/inst"; cd "$ROOT/tools/fx_big"
 CF="-march=c674x -mlittle-endian"
 "$C6/tic6x-elf-gcc" -O2 $CF -msdata=none -ffreestanding -fno-builtin -nostdlib -Wall ${BURN:+-DBURN=${BURN}u} \
-  -ffunction-sections -fno-strict-aliasing -fno-tree-loop-distribute-patterns -c fxe.c -o "$OUT/fxe.o"
+  -ffunction-sections -fno-strict-aliasing -fno-tree-loop-distribute-patterns -fno-thread-jumps -c fxe.c -o "$OUT/fxe.o"
 "$C6/tic6x-elf-gcc" $CF -c ../fx_dsp/rts.S -o "$OUT/rts.o"
 "$C6/tic6x-elf-ld" -T fxe.ld "$OUT/fxe.o" "$OUT/rts.o" -o "$OUT/fxe.elf"
 "$C6/tic6x-elf-objcopy" -O binary "$OUT/fxe.elf" "$OUT/fxe.bin"
 "$C6/tic6x-elf-nm" "$OUT/fxe.elf" > "$OUT/fxe.syms"
 U=$("$C6/tic6x-elf-nm" -u "$OUT/fxe.elf"); [ -z "$U" ] || { echo "UNDEFINED: $U"; exit 1; }
-T=$(awk '$3=="fxe_pull"{print "0x"$1}' "$OUT/fxe.syms")
-"$C6/tic6x-elf-gcc" $CF -DTARGET=$T -c stub.S -o "$OUT/stub.o"
+T=$(awk '$3=="fxe_pull"{print "0x"$1}' "$OUT/fxe.syms"); T2=$(awk '$3=="fxe_rs"{print "0x"$1}' "$OUT/fxe.syms")
+"$C6/tic6x-elf-gcc" $CF -DTARGET=$T -DTARGET2=$T2 -c stub.S -o "$OUT/stub.o"
 "$C6/tic6x-elf-ld" -Ttext=0xC005F4C0 -e stub "$OUT/stub.o" -o "$OUT/stub.elf"
 "$C6/tic6x-elf-objcopy" -O binary "$OUT/stub.elf" "$OUT/stub.bin"
 N=$(wc -c < "$OUT/fxe.bin" | tr -d ' ')
@@ -30,6 +30,14 @@ cd "$OUT/inst"
   -Wa,-I,"$OUT/inst" -o "$OUT/ksh.elf" "$ROOT/tools/keyshift_dsp/kshhook.S" "$ROOT/tools/keyshift_dsp/ksh.c" -lgcc
 "$SH/sh-elf-objcopy" -O binary -j .entry -j .text -j .rodata -j .data "$OUT/ksh.elf" "$OUT/ksh.bin"
 "$SH/sh-elf-nm" "$OUT/ksh.elf" | grep -E " _(ksh|ks_)" > "$OUT/ksh.syms"
+# the same one-shot for flashed updates: it waits after power-on (ksh.c KSHBOOT)
+"$SH/sh-elf-gcc" -DKSHBOOT=25000u -DPBUF=0xC1F44000 -DZSTATE=0x40 -DTOP=0xC1F40000 -DTOPSTATE=0xC1F44000 -DTOPZ=0x800 \
+  -m4-nofpu -mdiv=call-div1 -ml -O2 -Wall -ffreestanding -fno-builtin \
+  -ffunction-sections -fdata-sections -nostdlib -Wl,--gc-sections -Wl,-e,_ksh_entry \
+  -Wl,--section-start=.entry=$BASE -Wl,-Ttext=$(printf '0x%X' $((BASE + 0x40))) \
+  -Wa,-I,"$OUT/inst" -o "$OUT/kshb.elf" "$ROOT/tools/keyshift_dsp/kshhook.S" "$ROOT/tools/keyshift_dsp/ksh.c" -lgcc
+"$SH/sh-elf-objcopy" -O binary -j .entry -j .text -j .rodata -j .data "$OUT/kshb.elf" "$OUT/kshb.bin"
+"$SH/sh-elf-nm" "$OUT/kshb.elf" | grep -E " _(ksh|ks_)" > "$OUT/kshb.syms"
 F=$("$SH/sh-elf-objdump" -d "$OUT/ksh.elf" | awk -F'\t' 'NF>=3{print $3}' | grep -cE '^(f[a-z.]+|frchg|fschg)\s|fpscr|fpul' || true)
 [ "$F" = 0 ] || { echo "FPU instructions in the installer"; exit 1; }
 "$ROOT/.venv/bin/python" - "$OUT" <<'P'

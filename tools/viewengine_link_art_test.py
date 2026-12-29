@@ -21,7 +21,9 @@ run = lambda n: m.cpu.run(limit=int(n))      # noqa: E731
 s = VT.syms(); R = viewstyles.layout(DES.replace("cdj-", ""))
 blob, _ = viewstyles.compile_view(DES.replace("cdj-", ""))
 base, data = s["ve_head"], s["ve_head"] + 0xD000
-for i, x in enumerate(open("build/viewengine/ve.bin", "rb").read()): mem.w8(base + i, x)
+import emuinst                               # noqa: E402
+for a_, b_ in emuinst.code():
+    for i, x in enumerate(b_): mem.w8(a_ + i, x)
 for i, x in enumerate(blob): mem.w8(data + i, x)
 mem.w32(s["ve_blob"], data)
 mem.w32(s["ve_prev"], mem.r32(VT.FLUSH)); mem.w32(s["ve_tprev"], mem.r32(VT.TPOOLS[0]))

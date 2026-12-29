@@ -20,7 +20,7 @@ import aafont as AF
 
 UP = "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
 SETS = [
-    ("GV", 0, 18, "0123456789ABCDEFG#bm"),
+    ("GV", 0, 18, "0123456789ABCDEFG#bmh-%"),
     ("GL", 0, 12, UP + "%+-"),
     ("GS", 4, 10, UP + "0123456789#bm-"),
 ]
@@ -56,7 +56,7 @@ def render_desc(ch, idx, cap, desc):
 
 def pack(a):
     """alpha 0..1 (H x W) -> 4-bit nibbles, row-major, W padded to even"""
-    q = np.clip(np.round(a * 15), 0, 15).astype(np.uint8)
+    q = (np.clip(np.round(a * 3), 0, 3) * 5).astype(np.uint8)      # 4 levels: looks the same, half the flash
     if q.shape[1] & 1:
         q = np.hstack([q, np.zeros((q.shape[0], 1), np.uint8)])
     return (q[:, 0::2] | (q[:, 1::2] << 4)).ravel()

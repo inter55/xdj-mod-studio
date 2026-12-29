@@ -41,7 +41,8 @@ SRC = {"title": 1, "artist": 2, "beat": 3, "time": 4, "time2": 5, "tempo": 6, "l
        "key": 8, "camelot": 9, "bpm": 10, "bpm2": 11, "mt": 12, "len": 13, "ms3": 14,
        "clock": 15, "cuebars": 16, "cuetime": 24, "range": 17, "player": 18, "trackno": 19, "peer": 20, "peerbpm": 21, "loop": 22, "keyfrom": 23, "fxname": 48, "fxx": 49, "fxy": 50, "fxst": 51, "fxdepth": 52,
        **{f"cl{i}": 30 + i for i in range(3)}, **{f"ct{i}": 33 + i for i in range(3)}, "cpage": 36,
-       **{f"js{i}": 37 + i for i in range(6)}, "kl": 43, "km": 44, "kr": 45, "koff": 46, "khint": 47}
+       **{f"js{i}": 37 + i for i in range(6)}, "kl": 43, "km": 44, "kr": 45, "koff": 46, "khint": 47,
+       "bunum": 53, "bulab": 54, "buname": 55, "budesc": 56, **{f"fxp{i}": 57 + i for i in range(4)}, **{f"fxs{i}": 61 + i for i in range(4)}}
 NUMERIC = {"beat", "time", "time2", "tempo", "bpm", "bpm2", "len", "ms3", "clock", "cuebars", "cuetime",
            "player", "trackno", "peerbpm"}
 CHARSET = {
@@ -50,16 +51,17 @@ CHARSET = {
     "beat": "0123456789.",
     "time": "0123456789:-", "time2": "0123456789.",
     "tempo": "0123456789+-.", "lit%": "%",
-    "key": "ABCDEFGm#b-0123456789d", "keyfrom": " (+-from)ABCDEFG#b0123456789d", "camelot": "0123456789AB-",
+    "key": "ABCDEFGm#b-0123456789d", "keyfrom": " (+-from).ABCDEFG#b0123456789d", "camelot": "0123456789AB-",
     "bpm": "0123456789-", "bpm2": "0123456789.", "mt": "MT",
     "len": "0123456789:-", "ms3": "0123456789.",
     "clock": "0123456789:", "cuebars": "0123456789.-", "cuetime": "0123456789:",
     "range": "0123456789~WIDE", "player": "0123456789", "trackno": "0123456789", "peer": "01234-", "peerbpm": "0123456789.-",
     **{f"cl{i}": "ABCDEFGH" for i in range(3)}, **{f"ct{i}": "0123456789:.EMPTY" for i in range(3)},
     "cpage": "A-CDFGH", "loop": "LOP", **{f"js{i}": "0123456789" for i in range(6)},
-    "kl": "ABCDEFGm#b-0123456789d", "km": "ABCDEFGm#b-0123456789d", "kr": "ABCDEFGm#b-0123456789d", "koff": "0123456789+-",
-    "khint": "TAP TO RESETURNMONOTINSTALLED ",
-    **{k: "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789/-%. " for k in ("fxname", "fxx", "fxy", "fxst", "fxdepth")},
+    "kl": "ABCDEFGm#b-+.0123456789d", "km": "ABCDEFGm#b-0123456789d", "kr": "ABCDEFGm#b-+.0123456789d", "koff": "0123456789+-.",
+    "khint": "TAP TO RESETURNMONOTINSTALLED .01",
+    **{k: "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789/-%. " for k in ("fxname", "fxx", "fxy", "fxst", "fxdepth", "buname", "budesc", "fxp0", "fxp1", "fxp2", "fxp3", "fxs0", "fxs1", "fxs2", "fxs3")},
+    "bunum": "0123456789DROP", "bulab": "BEATS RLFO",
 }
 # PERFORM: stock buttons whose lit look we follow (never touch zones of their
 # own: zone 99). Order fixed: REC must stay 0 (ve.c REC_CTL).
@@ -111,7 +113,7 @@ def day_img(img):
         return (c[w:, w:] - c[:-w, w:] - c[w:, :-w] + c[:-w, :-w]) / (w * w)
     # lettering ON a coloured button (white on red, black on lime): the whole
     # letter with its soft edge as it was, not half of it (2026-12-22)
-    def beside(m, ax, n=12):                            # a coloured pixel within n on both sides
+    def beside(m, ax, n=22):                            # a coloured pixel within n on both sides
         lo = hi = np.zeros_like(m)
         for k in range(1, n + 1):
             lo = lo | np.roll(m, k, ax)
@@ -411,8 +413,10 @@ def panel_block(p, base):
     its = [r for r in p.rec if r["kind"] == "item"]
     if not its:
         return b""
+    assert len(its) <= 80, "too many pads for the engine (ve.c MAXIT)"
     area, top = next((r["box"], r["top"]) for r in p.rec if r["kind"] == "padrow")
-    head = 4 + 32 * len(its) + 12
+    head = 4 + 32 * len(its) + 28
+    meter = next((r["meter"] for r in p.rec if r.get("meter")), ([(0, 0, 0)] * 6, 0))      # BUILD UP: 4 colours, unlit, drop + style
     b, pics, seen = struct.pack("<I", len(its)), b"", {}
     for r in its:
         x0, y0, x1, y1 = r["box"]
@@ -427,7 +431,7 @@ def panel_block(p, base):
                 pics += q
             off.append(seen[q])
         b += struct.pack("<4B8h3I", r["tab"], r["k"], r["idx"], 0, x0, y0, x1 - x0, y1 - y0, *r["stock"], *off)
-    return b + struct.pack("<6h", *area, top, 0) + pics
+    return b + struct.pack("<6h", *area, top, 0) + struct.pack("<8H", *(c565(c) for c in meter[0]), meter[1], 0) + pics
 
 
 def misc_block(have, p, base=0):
@@ -482,6 +486,39 @@ def split_lines(recs):
             over = A[3] - B[1]
             if min(A[2], B[2]) > max(A[0], B[0]) and A[1] < B[1] and 0 < over <= (B[3] - B[1]) * .4 and A[3] < B[3]:
                 b["box"] = (B[0], A[3], B[2], B[3])
+
+
+INK = None                                         # tools/viewengine_textbox_test.py listens here
+
+
+def ink_rows(gl):
+    """(first, last + 1) row with ink of all these glyphs, from the baseline"""
+    rows = [(g[4] + int(n[0]), g[4] + int(n[-1]) + 1) for g in gl if g[1] and g[2]
+            for n in [np.nonzero(np.asarray(g[6]).reshape(g[2], g[1]).max(1))[0]] if len(n)]
+    return (min(a for a, _ in rows), max(b for _, b in rows)) if rows else (0, 0)
+
+
+def fit_boxes(texts):
+    """texts: [rec, baseline y, ink top, ink end]. A line's box is what gets wiped
+    before a new text: every letter must be inside, or specks of the last track's
+    artist stay (studio, big-wave: 2026-12-29). Where the line above really comes
+    that low, this one moves down by those 1-2 pixels. -> the new baselines"""
+    t = sorted((q for q in texts if not q[0].get("item")), key=lambda q: q[2])
+    for i, q in enumerate(t):
+        x0, y0, x1, y1 = q[0]["box"]
+        for a in t[:i]:
+            A = a[0]["box"]
+            if min(A[2], x1) > max(A[0], x0) and A[1] < y0 and 0 < a[3] - q[2] <= 2:
+                d = a[3] - q[2]
+                q[1] += d; q[2] += d; q[3] += d
+        if 0 < y0 - q[2] <= 3:
+            for a in t[:i]:                       # the upper box gives those rows away (no ink of its own there)
+                A = a[0]["box"]
+                if min(A[2], x1) > max(A[0], x0) and A[1] < y0 and q[2] < A[3] <= y0:
+                    a[0]["box"] = (A[0], A[1], A[2], max(a[3], q[2]))
+            y0 = q[2]
+        q[0]["box"] = (x0, y0, x1, max(y1, q[3]) if q[3] - y1 <= 3 else y1)
+    return {id(q[0]): q[1] for q in texts}
 
 
 def build(img, p, have, bgrgb, accent=(240, 120, 30), page=None):
@@ -541,21 +578,41 @@ def build(img, p, have, bgrgb, accent=(240, 120, 30), page=None):
     assert len(fields) <= 64, "too many live parts for the engine (ve.c lay_last)"
     # atlas bytes
     abin = []
-    metrics = []
+    metrics, inks = [], []
     for size, weight, tab, chars in atlases:
         asc, desc, tabadv, gl = glyphs(p, size, weight, chars, tab)
         metrics.append((asc, desc))
+        inks.append(ink_rows(gl))
         abin.append(pack_atlas(asc, desc, tabadv, gl))
     fbin = b""
+    tx = []
     for f in fields:
         if f[0] == "text":
             rec, segs = f[1], f[2]
-            x, y = rec["xy"]
-            ax, ay = rec["anchor"][0], rec["anchor"][1]
-            if ay == "m":                          # middle -> baseline
+            y = rec["xy"][1]
+            if rec["anchor"][1] == "m":            # middle -> baseline
                 asc, desc = metrics[segs[0][1]]
                 y = y + (asc - desc) / 2
+            y = int(round(y))
+            tx.append([rec, y, y + min(inks[g[1]][0] for g in segs), y + max(inks[g[1]][1] for g in segs)])
+    base = fit_boxes(tx)
+    # a thin progress line right under a number: the number's box must not wipe it
+    # (studio: gone until the line next grew, 2026-12-29)
+    for f in fields:
+        if f[0] != "bar":
+            continue
+        for rec, _y, top, end in tx:
+            x0, y0, x1, y1 = rec["box"]
+            if min(x1, f[1]["x1"]) > max(x0, f[1]["x0"]) and y0 < f[1]["y0"] < y1 and end <= f[1]["y0"]:
+                rec["box"] = (x0, y0, x1, f[1]["y0"])
+    for f in fields:
+        if f[0] == "text":
+            rec, segs = f[1], f[2]
+            x, y = rec["xy"][0], base[id(rec)]
+            ax = rec["anchor"][0]
             bx = rec["box"]
+            if INK is not None:
+                INK.append((segs[0][0], bx, y + min(inks[g[1]][0] for g in segs), y + max(inks[g[1]][1] for g in segs)))
             s3 = (segs + [(0, 0, 0, 0)] * 3)[:3]
             fbin += struct.pack("<BBBBhhhhhh", 1, ord(ax), len(segs), rec.get("item", 0), int(round(x)), int(round(y)),
                                 *[int(v) for v in bx])

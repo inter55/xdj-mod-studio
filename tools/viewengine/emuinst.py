@@ -9,6 +9,17 @@ PAINT, ARTS = 0x08DC4A6C, (0x08B801A0, 0x08B8F1C4, 0x08B8F370)
 DATA, DATA7, DATA8 = 0xD000, 0x09AE0000, 0x09B40000   # player (engine + DATA), PERFORM, menu pages
 
 
+CODE2 = 0x099F8000                                     # ve2.bin: the engine's rarely used functions
+
+
+def code(d="build/viewengine"):
+    """[(address, bytes)] of the engine; builds before 2026-12-28 have one piece"""
+    r = [(syms(d)["ve_head"], open(d + "/ve.bin", "rb").read())]
+    if os.path.exists(d + "/ve2.bin"):
+        r.append((CODE2, open(d + "/ve2.bin", "rb").read()))
+    return r
+
+
 def syms(d="build/viewengine"):
     return {x.split()[2].lstrip("_"): int(x.split()[0], 16) for x in open(d + "/ve.syms")}
 
@@ -20,7 +31,7 @@ def install(mem, view, perform=True, d="build/viewengine", clock=True):
     for a, b in ((lookfont.BASE, open(os.path.join(d, "..", "lookfont", "lf.bin"), "rb").read()), (lookfont.DATA, lookfont.build(view))):
         for i, x in enumerate(b):
             mem.w8(a + i, x)
-    for a, b in ((base, open(d + "/ve.bin", "rb").read()), (base + DATA, viewstyles.compile_view(view)[0]),
+    for a, b in (*code(d), (base + DATA, viewstyles.compile_view(view)[0]),
                  (DATA7, viewstyles.compile_view(view, True)[0] if perform else b""),
                  (DATA8, listview.compile_list(view)[0] if perform else b"")):
         for i, x in enumerate(b):

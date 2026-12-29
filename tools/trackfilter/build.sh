@@ -12,19 +12,19 @@ ROOT=$(cd "$(dirname "$0")/../.." && pwd)
 SH=$ROOT/work/sh-tools/bin
 OUT=${TF_OUT:-$ROOT/build/trackfilter}
 BASE=${TF_BASE:-0x09940000}
-LIMIT=${TF_LIMIT:-0x09960000}
+LIMIT=${TF_LIMIT:-0x0995C000}      # tools/doubles starts there (2026-12-29: the list module moved to 0x09960000)
 mkdir -p "$OUT"
 cd "$ROOT/tools/trackfilter"
 "$ROOT/.venv/bin/python" mkglyphs.py >/dev/null
 MSOFF=$("$ROOT/.venv/bin/python" -c "
 import sys; sys.path[:0] = ['$ROOT/tools', '$ROOT']
 import mysettings as M; print(hex(M.MSOFF))")
-"$SH/sh-elf-gcc" $TF_CFLAGS -DMSOFF=${MSOFF}u -m4-nofpu -mdiv=call-div1 -ml -O2 -Wall -ffreestanding -fno-builtin \
+"$SH/sh-elf-gcc" $TF_CFLAGS -DMSOFF=${MSOFF}u -DRTKEY=$(cd "$ROOT" && .venv/bin/python -c "import sys;sys.path[:0]=['tools','.'];import perform_pads as P;print(hex(P.RTKEY))")u -m4-nofpu -mdiv=call-div1 -ml -O2 -Wall -ffreestanding -fno-builtin \
   -ffunction-sections -fdata-sections -nostdlib -Wl,--gc-sections -Wl,-e,_tf_head \
   -Wl,--section-start=.entry=$BASE -Wl,-Ttext=$(printf '0x%X' $((BASE + 0xA0))) \
   -o "$OUT/tf.elf" tfentry.S tf.c tfs.c -lgcc
 "$SH/sh-elf-objcopy" -O binary -j .entry -j .text -j .rodata -j .data "$OUT/tf.elf" "$OUT/tf.bin"
-"$SH/sh-elf-nm" "$OUT/tf.elf" | grep -E " (_tfs?_|_end$)" > "$OUT/tf.syms"
+"$SH/sh-elf-nm" "$OUT/tf.elf" | grep -E " (_tfs?_|_set_|_end$)" > "$OUT/tf.syms"
 "$SH/sh-elf-size" "$OUT/tf.elf"
 N=$("$SH/sh-elf-objdump" -d "$OUT/tf.elf" | awk -F'\t' 'NF>=3{print $3}' | grep -cE '^(f[a-z.]+|frchg|fschg)\s|fpscr|fpul' || true)
 echo "FPU instructions: $N (must be 0)"; [ "$N" = 0 ]

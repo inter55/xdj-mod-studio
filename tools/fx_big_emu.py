@@ -21,7 +21,8 @@ SNAP = os.environ.get("SNAP", "cache/emu_dsp_playing7.pkl")
 SECS = float(os.environ.get("SECS", "2.5"))
 OUT = os.environ.get("FXE_OUT", "build/fxe")
 TOP, STATE, STUB = 0xC1F40000, 0xC1F44000, 0xC005F4C0
-CTL = f"build/fxe/ctl_{os.path.basename(SNAP)}_{SECS}.npz"
+MT = os.environ.get("MT", "1") == "1"            # MT=0: MASTER TEMPO off (fxe_rs, behind the resampler)
+CTL = f"build/fxe/ctl_{os.path.basename(SNAP)}_{SECS}{'' if MT else '_mtoff'}.npz"
 OFF = 0x00100000
 OFFS = {}
 
@@ -32,6 +33,10 @@ def word(eff, x=0, y=0, depth=31, key=0, on=1):
 
 def eword(frames, fb, depth=31, key=0):
     return 1 << 31 | 1 << 29 | 3 << 26 | (frames // 16) << 14 | fb << 10 | depth << 5 | (key & 31)
+
+
+def kword(cents, keep=0):
+    return 3 << 30 | keep << 29 | (cents & 0xFFFF)
 
 
 def rword(frames, up=31, key=0):
@@ -54,6 +59,8 @@ def install(d):
                    (0xC001CE34, 0x01D6B828), (0xC001CE48, 0x0188C168)):
         c = STATE >> 16 if a in (0xC001CD98, 0xC001CE48) else STATE & 0xFFFF
         d._store(a, old & ~(0xFFFF << 7) | c << 7)
+    assert d.bus.read(0xC0008AC0, 4) == 0x000E7910
+    d._store(0xC0008AC0, F.branch_word(0x000E7910, 0xC0008AC0, STUB + 32))
     d._store(F.CALL, F.branch_word(d.bus.read(F.CALL, 4), F.CALL_FP, STUB))
 
 
@@ -61,7 +68,7 @@ def run(plan):
     """plan = [(seconds, word)]; None = engine not installed. -> audio Nx2, info"""
     m = Machine.load(SNAP)
     d, mem = m.mem.dev.dspemu, m.mem
-    F.mt_on(m)
+    if MT: F.mt_on(m)
     if plan:
         install(d)
         mem.w16(F.SH_STORE, 0x0009)
@@ -171,9 +178,16 @@ def judge(case, a, i, c, ci):
         q = np.fft.rfftfreq(65536, 128 / P.FS)
         hz = q[(q > 5)][np.argmax(s[q > 5])]
         ok, msg = dm > 0.7 and abs(hz - 10.42) < 0.4, f"depth {dm:.2f} at {hz:.2f} Hz (want 10.42)"
+    elif case == "keyreset":
+        r = float(np.array([i["pk"]], "<u4").view("<f4")[0])
+        ok, msg = r == 0 and np.abs(a[-6000:] - c[-6000:]).max() < 20000, f"ratio left after RESET {r:.5f} (want 0 = none), cents {i['cents']}"
     elif case.startswith(("key", "pitch")):
-        n2 = {"key+2": 2, "key-3": -3, "pitch+6": 6}[case]
+        n2 = {"key+2": 2, "key-3": -3, "pitch+6": 6, "keyfine": 1.02, "keykeep": 1.5}[case]
         ok, msg = pitch(g, f, n2)
+        if "pk" in i and MT and case != "pitch+6":
+            r = float(np.array([i["pk"]], "<u4").view("<f4")[0])
+            ok &= abs(r / 2 ** (n2 / 12) - 1) < 1e-4
+            msg += f", ratio {r:.5f} (want {2 ** (n2 / 12):.5f})"
     print(f"[{case}] {msg}; level {lvl[0]:.2f}/{lvl[1]:.2f}, peak {loud:.0f}, position {i['pos']}/{ci['pos']}, err {i['err']}"
           f"\n   own cost: avg {i.get('tsum', 0) / max(1, i.get('tn', 1)):.0f}, worst {i.get('tmax')} chip cycles per block"
           f" (no memory waits in the emulator), kept frames {i.get('carry')}, dropped {i.get('drop')}, blocks {i.get('calls')}, chip busy {i.get('busy', 0) * 100:.1f} %, stack {i.get('sp', 0):#x}", flush=True)
@@ -184,7 +198,7 @@ def pitch(g, f, want):
     """the proven log-spectrum pitch meter (tools/dsp_pitch_probe.py)"""
     r = P.pitch_shift(f, g)
     st = float(r[0] if isinstance(r, (tuple, list)) else r)
-    return abs(st - want) < 0.26, f"pitch {st:+.2f} semitones (want {want:+d})"
+    return abs(st - want) < 0.26, f"pitch {st:+.2f} semitones (want {want:+})"
 
 
 CASES = {
@@ -205,6 +219,11 @@ CASES = {
     "reverbmax": [(SECS, word(7, 255, 255))],
     "filter": [(SECS, word(0, 40, 200))], "crush": [(SECS, word(1, 60, 50))],
     "gate": [(SECS, word(2, 120, 220))],
+    "keyfine": [(SECS, kword(102))],
+    # +0.30, then RESET (an effect word without an effect, key 0): nothing may stay behind
+    "keyreset": [(0.5, kword(30)), (SECS - 0.5, 1 << 31)],
+    # a held (soft) filter keeps running while the key moves under it by the short "key only" word
+    "keykeep": [(0.1, word(0, 200, 128, 8, key=0)), (0.08, kword(150, 1)), (SECS - 0.18, word(0, 200, 128, 8, key=2))],
     "key+2": [(SECS, word(0, key=2, on=0))], "pitch+6": [(SECS, word(5, 190))], "key-3": [(SECS, word(0, key=-3, on=0))],
 }
 
@@ -218,6 +237,8 @@ def main():
     hot = 4 * (8 + 2 + 3 + 2 + 6 + 12 + 4 + 2 + 3 + 2 + 4) + 2 * 8 + 8
     base += hot
     for k in ("calls", "tmax", "tsum", "tn", "carry", "drop", "idle", "sp"):
+        L[k] = base; base += 4
+    for k in ("cents", "eword", "rcalls"):
         L[k] = base; base += 4
     OFFS.update(L)
     bad = 0

@@ -42,7 +42,7 @@ def main():
     # addresses of other modules are baked in: a mix of old and new builds would
     # read the wrong words on the deck (2026-12-23: the panel moved, hp.bin did not)
     for n, f, img2 in [("tfx_mode", fx, img), ("hc_recarm", hc, img), ("tfx_mode", fx, open("build/hotcue8/hc.bin", "rb").read()),
-                       ("tfx_eff", fx, open("build/viewengine/ve.bin", "rb").read() if os.path.exists("build/viewengine/ve.bin") else None)]:
+                       ("tfx_eff", fx, b"".join(open(f"build/viewengine/{x}.bin", "rb").read() for x in ("ve", "ve2")) if os.path.exists("build/viewengine/ve2.bin") else None)]:
         if n in f and img2 is not None and struct.pack("<I", f[n]) not in img2:
             sys.exit(f"REFUSED: modules from different builds ({n}); build touchfx, hotcue8, hcpad, viewengine again in this order")
     ok_file = os.path.expanduser(f"~/.xdj700_hcpad_survey_ok.{base:08x}.{end:08x}")

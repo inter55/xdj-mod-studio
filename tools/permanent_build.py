@@ -172,7 +172,7 @@ class SplitMem(ImgMem):
 # compressed) are each bigger than all the room left in the flash slot
 # (~27 KB after the in-image mods): those stay USB-only.
 EXTRAS = ("centre", "phasemeter", "hotcue8", "stems", "keyshift", "touchfx",
-          "utility", "bjqueue")
+          "utility", "trackfilter", "titlekey", "bjqueue", "listinfo", "doubles", "assist", "setrec", "themes", "fxbig")
 # bjqueue goes in with the pads by itself (build()); keyshift and touchfx share the DSP hook + home: one or the other
 DSP_EXCLUSIVE = ("keyshift", "touchfx")
 FLUSH_POOL = 0x08C92E20                 # display flush (pads / pm / hc chain)
@@ -254,6 +254,13 @@ def bake_hotcue8(mem, log):
     mem.w32(s["hc_armed"], 1)
     mem.w32(FLUSH_POOL, s["hc_entry"])
     mem.w32(PP.HOOK_TOUCH, s["hc_tentry"])
+    # swipe between the pages + REC on D-H (tools/hcpad; until 2.3 only the cable
+    # and stick installs had it)
+    h = _syms("build/hcpad/hp.syms")
+    mem.region(h["hp_touch_entry"], (h["end"] + 3) & ~3, "hot cue swipe + REC")
+    mem.write(h["hp_touch_entry"], _blob("build/hcpad/hp.bin"))
+    mem.w32(h["hp_prev_touch"], s["hc_tentry"])
+    mem.w32(PP.HOOK_TOUCH, h["hp_touch_entry"])
     log(f"8 hot cues ({base:#x}, flush chains {live:#x}, touch chains {live_t:#x})")
 
 
@@ -360,7 +367,8 @@ def bake_touchfx(mem, log):
     import perform_pads as PP
     if mem.r32(PP.PC0) == 0:
         raise SystemExit("REFUSED: TOUCH FX needs the PERFORM pads")
-    bake_keyshift(mem, log, engine="touchfx")
+    if not getattr(mem, "fxbig", False):
+        bake_keyshift(mem, log, engine="touchfx")
     s = _syms("build/touchfx/tfx.syms")
     img = _blob("build/touchfx/tfx.bin")
     base = s["tfx_flush_entry"]
@@ -371,10 +379,80 @@ def bake_touchfx(mem, log):
     assert lf == PP.ORIG_BLIT, hex(lf)
     mem.w32(s["tfx_prev_flush"], lf)
     mem.w32(s["tfx_prev_touch"], lt)
-    mem.w32(s["tfx_engine"], 1)
+    if getattr(mem, "fxbig", False):      # the engine comes later; BUILD UP needs it
+        for part, name in (("bu", "BUILD UP"), ("ps", "effect presets + ECHO OUT")):
+            if part == "ps" and getattr(mem, "no_presets", False):
+                continue
+            bu = _blob(f"build/touchfx/{part}.bin")
+            mem.region(s[part + "_head"], (s[part + "_head"] + len(bu) + 3) & ~3, name)
+            mem.write(s[part + "_head"], bu)
+    else:
+        mem.w32(s["tfx_engine"], 1)
     mem.w32(TFX_TOUCH, s["tfx_touch_entry"])
     mem.w32(lit, base)
     log(f"TOUCH FX panel ({base:#x}, chains {lf:#x} / {lt:#x})")
+
+
+def bake_fxbig(mem, log):
+    """the big effects engine (ECHO FLANGER REVERB, ROLL over the track, BUILD UP).
+    It lives in the audio chip's top memory, which the chip's own boot loader
+    cannot reach: the cable install's one-shot is carried along and runs by itself
+    25 s after power-on (tools/keyshift_dsp/ksh.c KSHBOOT). LAST: it must be first
+    on the display hook, and takes itself off again."""
+    s, t = _syms("build/fxe/kshb.syms"), _syms("build/touchfx/tfx.syms")
+    img, base = _blob("build/fxe/kshb.bin"), s["ksh_entry"]
+    assert mem.r16(KS_NOP_SITE) == 0x1C15
+    mem.region(base, (base + len(img) + 3) & ~3, "big effects engine")
+    mem.write(base, img)
+    mem.w32(s["ksh_prev"], mem.r32(FLUSH_POOL))
+    mem.w32(s["ksh_eng"], t["tfx_engine"])
+    mem.w32(s["ksh_flag"], 0x4B534831)
+    mem.w32(FLUSH_POOL, base)
+    mem.w16(KS_NOP_SITE, 0x0009)
+    log(f"big effects engine ({base:#x}: goes in by itself 25 s after power-on)")
+
+
+def bake_trackfilter(mem, log):
+    """SMART, MY SET and the track filter (= install step 5t)"""
+    import trackfilter as TF
+    s = _syms("build/trackfilter/tf.syms")
+    mem.region(s["tf_head"], (s["end"] + 3) & ~3, "SMART / MY SET / track filter")
+    mem.region(0x09966000, 0x0996B5F0, "MY SET's rows (zero)")
+    TF.install(mem)
+    log(f"SMART, MY SET and the track filter ({s['tf_head']:#x})")
+
+
+def bake_titlekey(mem, log):
+    """the shifted key in the title bar, MASTER TEMPO twice = KEY SHIFT (= step 5y)"""
+    s = _syms("build/titlekey/tk.syms")
+    mem.region(s["tk_entry"], (s["end"] + 3) & ~3, "title-bar key")
+    mem.write(s["tk_entry"], _blob("build/titlekey/tk.bin"))
+    for pool, prev, ent in ((FLUSH_POOL, "tk_prev", "tk_entry"), (TFX_TOUCH, "tk_prev_touch", "tk_touch_entry")):
+        mem.w32(s[prev], mem.r32(pool))
+        mem.w32(pool, s[ent])
+    log(f"title-bar key ({s['tk_entry']:#x})")
+
+
+# The firmware has every message in 18 languages (352 each: pointer tables from
+# 0x091B7488, their starts at 0x08E608A0). English only = all 18 starts point at the
+# English table and the other texts are blank: 77 KB more room in the flash slot.
+LANG_PTR, LANG_N, LANG_EACH, LANG_END = 0x08E608A0, 18, 352, 0x091BD784
+
+
+def trim_languages(mem, log):
+    t = [mem.r32(LANG_PTR + 4 * i) for i in range(LANG_N)]
+    assert t[0] == 0x091B7488 and all(b - a == 4 * LANG_EACH for a, b in zip(t, t[1:])), "language tables moved"
+    eng = {mem.r32(t[0] + 4 * k) for k in range(LANG_EACH)}
+    rest = {mem.r32(a) for a in range(t[1], LANG_END, 4)} - {0} - eng
+    lo, hi = min(rest), max(rest)
+    while mem.r16(hi):
+        hi += 2
+    assert max(eng) < lo and hi < t[0], "English texts are not on their own"
+    for i in range(1, LANG_N):
+        mem.w32(LANG_PTR + 4 * i, t[0])
+    for a, b in ((lo, hi), (t[1], LANG_END)):
+        mem.b[a - BASE:b - BASE] = bytes(b - a)
+    log(f"messages in English only ({(hi - lo + LANG_END - t[1]) // 1024} KB of other languages left out)")
 
 
 def bake_themes(mem, log, names=None, start=None):
@@ -382,7 +460,7 @@ def bake_themes(mem, log, names=None, start=None):
     their RAM home (UTILITY > THEME). `start` = a theme name: its colours
     are pre-applied to the image's artwork and the switcher is told so, so
     the deck boots in that theme and THEME > OFF restores stock exactly.
-    Too big for a flashed update (76 KB): emulator images only."""
+    A flashed update takes a few colour themes (flash_themes), not all."""
     import numpy as np
     import theme_switch as TS
     import mysettings as MS
@@ -408,6 +486,15 @@ def bake_themes(mem, log, names=None, start=None):
     for i, b in enumerate(nm.ljust(16, b"\0")):
         mem.w8(MS.MSTNAME + i, b)
     log(f"theme switching ({len(names)} themes, {TS.TS_BASE:#x})")
+
+
+def flash_themes():
+    """three colour themes fit beside a normal set of mods (22 KB + 4 KB each more);
+    LIGHT needs an add-on and 60 KB more: cable and stick only"""
+    import theme_switch as TS
+    first = os.environ.get("XDJ_THEME_FIRST") or ""
+    n = [x for x in TS.default_names() if x != "light"]
+    return ([first] if first in n else []) + [x for x in n if x != first][:3 - (first in n)]
 
 
 # UTILITY rows (tools/utility, CLAUDE.md sec. 127): the stock UTILITY table
@@ -510,7 +597,61 @@ def bake_bjqueue(mem, log):
     log(f"beat-jump retry ({base:#x}, touch chains {live:#x})")
 
 
-BAKERS = {"bjqueue": bake_bjqueue, "centre": bake_centre, "phasemeter": bake_phasemeter,
+def bake_listinfo(mem, log):
+    """BPM + key next to every track in the lists (= install step 5q)"""
+    import listinfo as LI
+    s = _syms("build/listinfo/li.syms")
+    mem.region(LI.BASE, (s["end"] + 3) & ~3, "BPM + key in the lists")
+    mem.write(LI.BASE, _blob("build/listinfo/li.bin"))
+    assert mem.r32(LI.COL) == LI.COL0, "row call is not stock"
+    live = mem.r32(LI.FLUSH)
+    mem.w32(s["li_prev"], live)
+    mem.w32(LI.COL, s["li_col"])
+    mem.w32(LI.FLUSH, LI.BASE)
+    log(f"BPM + key in the track lists ({LI.BASE:#x}, display hook chains {live:#x})")
+
+
+def bake_doubles(mem, log):
+    """instant doubles (= install step 5p)"""
+    import perform_pads as PP
+    s = _syms("build/doubles/db.syms")
+    base = s["db_entry"]
+    mem.region(base, (s["end"] + 3) & ~3, "instant doubles")
+    mem.write(base, _blob("build/doubles/db.bin"))
+    for pool, prev, ent in ((FLUSH_POOL, "db_prev", "db_entry"), (PP.HOOK_TOUCH, "db_prev_touch", "db_touch_entry")):
+        mem.w32(s[prev], mem.r32(pool))
+        mem.w32(pool, s[ent])
+    log(f"instant doubles ({base:#x}: hold SYNC)")
+
+
+def bake_assist(mem, log):
+    """set helpers (= install step 5s); which ones: mem.assist"""
+    import perform_pads as PP
+    s = _syms("build/assist/as.syms")
+    base = s["as_entry"]
+    mem.region(base, (s["end"] + 3) & ~3, "set helpers")
+    mem.write(base, _blob("build/assist/as.bin"))
+    mem.w32(s["as_opts"], getattr(mem, "assist", None) or 31)
+    for pool, prev, ent in ((FLUSH_POOL, "as_prev", "as_entry"), (PP.HOOK_TOUCH, "as_prev_touch", "as_touch_entry")):
+        mem.w32(s[prev], mem.r32(pool))
+        mem.w32(pool, s[ent])
+    log(f"set helpers ({base:#x})")
+
+
+def bake_setrec(mem, log):
+    """set recorder (= install step 5o)"""
+    import perform_pads as PP
+    s = _syms("build/setrec/sr.syms")
+    base = s["sr_touch_entry"]
+    mem.region(base, (s["end"] + 3) & ~3, "set recorder")
+    mem.write(base, _blob("build/setrec/sr.bin"))
+    for pool, prev, ent in ((PP.HOOK_TOUCH, "sr_prev_touch", "sr_touch_entry"), (0x08D79160, "sr_prev_tick", "sr_tick_entry")):
+        mem.w32(s[prev], mem.r32(pool))
+        mem.w32(pool, s[ent])
+    log(f"set recorder ({base:#x}: XDJMODS/SET.LOG on the stick)")
+
+
+BAKERS = {"setrec": bake_setrec, "assist": bake_assist, "themes": lambda mem, log: bake_themes(mem, log, getattr(mem, "theme_names", None) or flash_themes()), "fxbig": bake_fxbig, "trackfilter": bake_trackfilter, "titlekey": bake_titlekey, "doubles": bake_doubles, "listinfo": bake_listinfo, "bjqueue": bake_bjqueue, "centre": bake_centre, "phasemeter": bake_phasemeter,
           "hotcue8": bake_hotcue8, "stems": bake_stems,
           "keyshift": bake_keyshift, "touchfx": bake_touchfx,
           "utility": bake_utility}
@@ -694,6 +835,9 @@ def apply_mods(mem, mode="rgb", versions=True, pads=True, log=print,
         raise SystemExit("REFUSED: tick TOUCH FX only: since 1.4 its engine carries key shift too")
     if not pads and set(extras) & {"hotcue8", "stems", "touchfx"}:
         raise SystemExit("REFUSED: 8 hot cues / live stems need the PERFORM pads")
+    if "fxbig" in extras and "touchfx" not in extras:
+        raise SystemExit("REFUSED: the big effects engine needs TOUCH FX")
+    mem.fxbig = "fxbig" in extras
     for e in EXTRAS:                    # fixed order: pm chains pads, hc chains pm
         if e in extras:
             BAKERS[e](mem, log)
@@ -708,6 +852,7 @@ def bake_look(mem, look, log):
     sys.path.insert(0, _path("tools/viewengine"))
     import emuinst
     import viewengine_apply as VA
+    mem.region(VA.CODE2, VA.AREA[0], "new look: engine, part 2")
     mem.region(VA.AREA[0], VA.PACKED, "new look: engine + player screen")
     mem.region(VA.DATA7, VA.DATA7 + VA.ROOM7, "new look: PERFORM screen")
     mem.region(VA.DATA8, VA.DATA8 + VA.ROOM8, "new look: menu pages")
@@ -719,7 +864,7 @@ def bake_look(mem, look, log):
 
 
 def mods_image(dec, mode="rgb", versions=False, pads=True,
-               extras=tuple(e for e in EXTRAS if e != "touchfx"), log=print,
+               extras=tuple(e for e in EXTRAS if e not in ("touchfx", "fxbig", "trackfilter", "titlekey", "themes", "assist", "setrec")), log=print,
                themes=False, theme_start=None, theme_names=None,
                boot_logo=None, look=None):
     """The decoded firmware image (block 1, as the deck runs it) with the
@@ -745,14 +890,23 @@ def mods_image(dec, mode="rgb", versions=False, pads=True,
 
 def build(stock, out, mode="rgb", banner="1.16", versions=True,
           pads=True, log=print, extras=(), stick_loader=False,
-          stock_only=False, boot_logo=None, main_only=False):
+          stock_only=False, boot_logo=None, main_only=False, english=False, theme_names=None, assist=0):
     """the PERFORM pads always bring their beat-jump retry along (until 2.2 only
     the cable and stick installs had it) -- unless a full file has no room left
     for its ~1 KB"""
     a = (stock, out, mode, banner, versions, pads, log)
-    k = dict(stick_loader=stick_loader, stock_only=stock_only, boot_logo=boot_logo, main_only=main_only)
+    k = dict(stick_loader=stick_loader, stock_only=stock_only, boot_logo=boot_logo, main_only=main_only, english=english, theme_names=theme_names, assist=assist)
     extras = tuple(extras)
     if pads and not stick_loader and not stock_only and "bjqueue" not in extras:
+        try:
+            return _build(*a, extras + ("bjqueue",), **k)
+        except SystemExit as e:
+            if "does not fit" not in str(e):
+                raise
+            if "fxbig" in extras:
+                log("NOTE: no room left for TOUCH FX's presets and ECHO OUT; building without them. "
+                    "Leave out one mod to get them.")
+                k["no_presets"] = True
         try:
             return _build(*a, extras + ("bjqueue",), **k)
         except SystemExit as e:
@@ -764,7 +918,7 @@ def build(stock, out, mode="rgb", banner="1.16", versions=True,
 
 
 def _build(stock, out, mode, banner, versions, pads, log, extras,
-           stick_loader, stock_only, boot_logo, main_only):
+           stick_loader, stock_only, boot_logo, main_only, english=False, theme_names=None, assist=0, no_presets=False):
     h = hashlib.sha256(open(stock, "rb").read()).hexdigest()
     if h != OFFICIAL:
         raise SystemExit("REFUSED: not the official XDJ-700 v1.15 update file")
@@ -776,6 +930,7 @@ def _build(stock, out, mode, banner, versions, pads, log, extras,
     dec = bytearray(L.decode(bytes(main.img[hdr + 4:hdr + 4 + ln])))
     stock_dec = bytes(dec)
     mem = SplitMem(dec)
+    mem.theme_names, mem.assist, mem.no_presets = theme_names, assist, no_presets
     if stock_only:
         # A genuinely stock file: nothing of ours at all, not even the UTILITY
         # rows. "Nothing ticked" was not enough -- it still baked the utility
@@ -793,6 +948,8 @@ def _build(stock, out, mode, banner, versions, pads, log, extras,
         bake_stickloader(mem, log)
     else:
         apply_mods(mem, mode, versions, pads, log, extras)
+        if english:
+            trim_languages(mem, log)
     if boot_logo:
         bake_boot_logo(mem, boot_logo, log)
     if mem.regions:
@@ -821,7 +978,7 @@ def _build(stock, out, mode, banner, versions, pads, log, extras,
         f"{room - len(st):,} B of flash slot left")
     if len(st) > room:
         raise SystemExit(f"REFUSED: does not fit the flash slot ({len(st) - room:,} B "
-                         f"over) -- leave out some extras")
+                         f"over) -- leave out some extras" + ("" if english else ", or keep only English (77 KB more room)"))
     main.write_block(hdr, ln, st)          # refuses if it does not fit
     old = main.pre
     main.pre = re.sub(r"(MAINVer)[0-9.]+", lambda m: m.group(1) + banner, main.pre, count=1)
@@ -868,12 +1025,18 @@ def _build(stock, out, mode, banner, versions, pads, log, extras,
 EXTRA_HOMES = {"centre": 0x098A0000, "hotcue8": 0x09790000,
                "phasemeter": 0x09798000, "stems": 0x09836000,
                "keyshift": KS_COPY, "touchfx": 0x09844000, "utility": 0x09794000,
-               "bjqueue": 0x09792700}
+               "bjqueue": 0x09792700, "listinfo": 0x09960000, "doubles": 0x0995C000,
+               "trackfilter": 0x09940000, "titlekey": 0x0976F000, "fxbig": 0x09800000,
+               "themes": 0x09770000, "hcpad": 0x09793000, "assist": 0x098A4000, "setrec": 0x098A6000}
 EXTRA_SYMS = {"centre": "build/centre/cw.syms", "hotcue8": "build/hotcue8/hc.syms",
               "phasemeter": "build/phasemeter/pm.syms",
               "stems": "build/stems/sm.syms", "keyshift": "build/keyshift/ks.syms",
               "touchfx": "build/touchfx/tfx.syms",
-              "utility": "build/utility/ut.syms", "bjqueue": "build/bjqueue/bj.syms"}
+              "utility": "build/utility/ut.syms", "bjqueue": "build/bjqueue/bj.syms",
+              "listinfo": "build/listinfo/li.syms",
+              "doubles": "build/doubles/db.syms", "trackfilter": "build/trackfilter/tf.syms",
+              "titlekey": "build/titlekey/tk.syms", "fxbig": "build/fxe/kshb.syms",
+              "themes": "build/themesw/ts.syms", "hcpad": "build/hcpad/hp.syms", "assist": "build/assist/as.syms", "setrec": "build/setrec/sr.syms"}
 
 
 def baked_jobs(dec):
@@ -913,28 +1076,44 @@ def extras_checks(m, dec, jobs, extras, log):
     bad = []
     ut = extras.get("utility", {})
     used = (ut["ut_stn"], ut["ut_start"] + 4) if "ut_start" in ut else (0, 0)
+    alive = set()                              # words the deck itself changes from power-on
+    kb = _syms("build/fxe/kshb.syms") if "fxbig" in extras else {}
+    if kb:
+        t = extras["touchfx"]
+        for a, n in ((kb["ksh_flag"], 4), (kb["ksh_status"], 4), (kb["ksh_tries"], 4), (kb["ksh_dbg"], 64),
+                     (t["tfx_engine"], 4), (t["tfx_live"], 4), (t["tfx_ver"], 4)):
+            alive.update(range(a, a + n))
+    if "setrec" in extras:
+        alive.update(range(extras["setrec"]["sr_state"], extras["setrec"]["sr_state"] + 4))
+    if "assist" in extras:
+        alive.update(range(extras["assist"]["as_msg"], extras["assist"]["as_msg"] + 4))
     for d, s, n in jobs:
         if not s:
             continue
         got = bytes(ram(d, 4 * n))
         diff = [i for i in range(4 * n) if got[i] != want[d + i]
-                and not used[0] <= d + i < used[1]]     # (starting settings: counted and cleared once taken)
+                and not used[0] <= d + i < used[1] and d + i not in alive]     # (starting settings: counted and cleared once taken)
         if diff:
             bad.append(f"{d:#x}+{diff[0]:#x} ({len(diff)} B)")
     out.append((f"boot copier: {len(jobs)} jobs, every copied byte intact"
                 + (f" -- CHANGED: {', '.join(bad[:6])}" if bad else ""), not bad))
-    chain = [m.mem.r32(FLUSH_POOL)]
-    hops = {extras.get("hotcue8", {}).get("hc_entry"): extras.get("hotcue8", {}).get("hc_prev"),
-            extras.get("phasemeter", {}).get("pm_entry"): extras.get("phasemeter", {}).get("pm_prev")}
-    while chain[-1] in hops and chain[-1] is not None and len(chain) < 5:
-        chain.append(m.mem.r32(hops[chain[-1]]))
-    log("  flush chain: " + " -> ".join(f"{x:#x}" for x in chain))
+    def walk(first, links):
+        """(what the hook points at, then what each of ours passes on to)"""
+        hops = {extras[k][e]: extras[k][q] for k, e, q in links if k in extras}
+        c = [first]
+        while c[-1] in hops and len(c) < 12:
+            c.append(m.mem.r32(hops[c[-1]]))
+        return c, [extras[k][e] for k, e, q in links if k in extras]
+
     pads_baked = struct.unpack_from("<I", dec, PP.PC0 - BASE)[0] != 0
-    want_chain = ([extras["hotcue8"]["hc_entry"]] if "hotcue8" in extras else []) + \
-                 ([extras["phasemeter"]["pm_entry"]] if "phasemeter" in extras else []) + \
-                 ([PP.hooks()[1][2]] if pads_baked else [PP.ORIG_BLIT])
-    out.append(("flush hook chain (8 hot cues / phase meter / PERFORM pads)",
-                chain == want_chain))
+    # the last baked is first; the big engine's one-shot has taken itself off again
+    chain, want_chain = walk(m.mem.r32(FLUSH_POOL), (
+        ("assist", "as_entry", "as_prev"), ("doubles", "db_entry", "db_prev"), ("listinfo", "li_entry", "li_prev"),
+        ("titlekey", "tk_entry", "tk_prev"), ("trackfilter", "tfs_flush_entry", "tfs_prev_flush"),
+        ("hotcue8", "hc_entry", "hc_prev"), ("phasemeter", "pm_entry", "pm_prev")))
+    log("  flush chain: " + " -> ".join(f"{x:#x}" for x in chain))
+    out.append(("flush hook chain (every mod that draws, in order)",
+                chain == want_chain + [PP.hooks()[1][2] if pads_baked else PP.ORIG_BLIT]))
     if "utility" in extras:
         import utility as U
         t = extras["utility"]["ut_tab"]
@@ -947,17 +1126,34 @@ def extras_checks(m, dec, jobs, extras, log):
             out.append(("stems fast-mute poll hook",
                         m.mem.r32(STEMS_POLL) == extras["stems"]["sm_poll_entry"]))
     eng = "keyshift" if "keyshift" in extras else "touchfx" if "touchfx" in extras else None
-    touch = m.mem.r32(TFX_TOUCH)
+    touch, want_touch = walk(m.mem.r32(TFX_TOUCH), (
+        ("setrec", "sr_touch_entry", "sr_prev_touch"), ("assist", "as_touch_entry", "as_prev_touch"), ("doubles", "db_touch_entry", "db_prev_touch"), ("bjqueue", "bj_entry", "bj_prev"),
+        ("titlekey", "tk_touch_entry", "tk_prev_touch"), ("trackfilter", "tfs_touch_entry", "tfs_prev_touch"),
+        ("touchfx", "tfx_touch_entry", "tfx_prev_touch"), ("hcpad", "hp_touch_entry", "hp_prev_touch"), ("hotcue8", "hc_tentry", "hc_tprev")))
+    log("  touch chain: " + " -> ".join(f"{x:#x}" for x in touch))
+    if want_touch:
+        out.append(("touch hook chain (every mod that is tapped, in order)", touch[:-1] == want_touch
+                    and touch[-1] == (PP.hooks()[0][2] if pads_baked else 0x08DD0128)))
     if "bjqueue" in extras:
         import bjqueue_apply as BA
-        b = extras["bjqueue"]
-        out.append(("beat-jump retry: touch hook + the deck's two range checks",
-                    touch == b["bj_entry"] and all(m.mem.r32(p) == b[n] for p, _, n in BA.POOLS)))
-        touch = m.mem.r32(b["bj_prev"])
+        out.append(("beat-jump retry: the deck's two range checks",
+                    all(m.mem.r32(p) == extras["bjqueue"][n] for p, _, n in BA.POOLS)))
     if "touchfx" in extras:
-        out.append(("TOUCH FX touch hook + behind the pads",
-                    touch == extras["touchfx"]["tfx_touch_entry"] and
+        out.append(("TOUCH FX draws behind the pads",
                     m.mem.r32(PP.pbo_lit()) == extras["touchfx"]["tfx_flush_entry"]))
+    if kb:
+        eng, d = None, getattr(m.mem.dev, "dspemu", None)
+        st = m.mem.r32(kb["ksh_status"])
+        out.append((f"big effects engine: one-shot ran and took itself off (status {st})",
+                    m.mem.r32(FLUSH_POOL) != kb["ksh_entry"] and m.mem.r32(kb["ksh_flag"]) == 0))
+        if d is not None:
+            top, stub = _blob("build/fxe/fxe.bin"), _blob("build/fxe/stub.bin")
+            got = lambda a, n: b"".join(d.bus.read(a + i, 4).to_bytes(4, "little") for i in range(0, n, 4))   # noqa: E731
+            out.append(("big effects engine: in the audio chip, switched on, TOUCH FX knows",
+                        st == 1 and got(0xC1F40000, len(top) & ~3) == top[:len(top) & ~3]
+                        and got(0xC005F4C0, len(stub) & ~3) == stub[:len(stub) & ~3]
+                        and d.bus.read(0xC0000000 + KS_CALL_OFF, 4) == ks_newcall()
+                        and m.mem.r32(extras["touchfx"]["tfx_engine"]) == 2 and not d.error))
     if eng:
         out.append((f"{eng}: DSP boot reads the patched copy",
                     m.mem.r32(KS_POOL_SRC) == KS_COPY | 0xA0000000 and
@@ -1192,6 +1388,11 @@ def main():
                     help="comma list of mods copied to RAM at boot: "
                          + ",".join(EXTRAS) + " (or 'all')")
     ap.add_argument("--emu", action="store_true", help="boot-test a built file")
+    ap.add_argument("--english", action="store_true",
+                    help="keep only the English messages (the deck has them in 18 "
+                         "languages): 77 KB more room for mods")
+    ap.add_argument("--assist", type=int, default=0, help="which set helpers the `assist` extra switches on (1 + 2 + 4 + 8 + 16)")
+    ap.add_argument("--themes", default="", help="names for the `themes` extra, comma separated (default: three)")
     ap.add_argument("--stick-loader", action="store_true",
                     help="stock firmware + the USB-stick mods loader only "
                          "(mods then come from XDJMODS/PACK.BIN on the stick)")
@@ -1230,7 +1431,8 @@ def main():
     build(a.files[0], a.files[1], a.mode, a.banner,
           not a.no_versions, not a.no_pads, extras=extras,
           stick_loader=a.stick_loader, stock_only=a.stock,
-          boot_logo=a.boot_logo, main_only=a.main_only)
+          boot_logo=a.boot_logo, main_only=a.main_only, english=a.english,
+          theme_names=[x for x in a.themes.split(",") if x] or None, assist=a.assist)
     print("RESULT: built. Boot-test it: permanent_build.py --emu", a.files[1],
           "(builds of this family have been flashed on real decks)")
     return 0

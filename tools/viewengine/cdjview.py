@@ -114,9 +114,10 @@ class _Rec:
 
 
 # ----------------------------------------------------- PERFORM tabs + pads --
-TABS = ("HOT CUE", "BEAT LOOP", "BEAT JUMP", "KEY SHIFT", "STEMS", "TOUCH FX")
+TABS = ("HOT CUE", "BEAT LOOP", "BEAT JUMP", "KEY SHIFT", "STEMS", "TOUCH FX", "BUILD UP")
 K_TAB, K_CUE, K_CUEPG, K_STOCK, K_JUMP, K_JUMPPG, K_KEY, K_STEM, \
-    K_FXPAD, K_FX, K_FXON, K_FXHOLD, K_FXDEPTH = range(1, 14)
+    K_FXPAD, K_FX, K_FXON, K_FXHOLD, K_FXDEPTH, K_BU, K_BULEN, K_BUGO, K_BUNUM, K_BURAMP, \
+    K_FXSAVE, K_FXPRE, K_FXOUT = range(1, 22)
 
 
 class Skin:
@@ -138,6 +139,26 @@ class Skin:
         return V.ui_font(z, 500)
 
     W = 500                              # weight of live pad texts
+    # BUILD UP's meter: colours from low to full (4 steps), then unlit and the drop's flash;
+    # style 0 plain blocks, 1 LCD segments, 2 rounded blocks, 3 thin bars
+    METER = [(30, 110, 235), (30, 110, 235), (255, 128, 24), (240, 44, 36), (34, 37, 44), (255, 255, 255)]
+    MSTYLE = 2
+    SHORTFX = False                      # the preset pads' names in four letters (wide lettering)
+
+    def display(self, dd, q, edge=None):
+        """the black box live things are drawn in (TOUCH FX pad, BUILD UP)"""
+        self.box(dd, q, (0, 0, 0), edge or self.EDGE, self.RAD)
+
+    def shown(self):
+        """colours of text and labels inside display()"""
+        return self.WHITE, self.LAB
+
+    def bignum(self, h):
+        """BUILD UP's count: (size, weight) for a box this high"""
+        z = max(34, min(76, int(h * .52)))
+        while self.B(z).getlength("DROP") > 168:            # must hold the word too
+            z -= 1
+        return z, self.W
 
     def text(self, dd, xy, s, f, fill, anchor="mm"):
         V.text(dd, xy, s, f, fill=fill, anchor=anchor)
@@ -164,6 +185,7 @@ class Skin:
 class Skin3000(Skin):
     TABON, TABOFF, TABINK = (150, 153, 160), (41, 40, 49), (0, 0, 0)
     PADHI, RAD, TOP, BAR = (74, 77, 84), 0, 61, True
+    MSTYLE = 0
     FXON, FXEDGE = (226, 110, 40), (30, 110, 235)
 
 
@@ -206,8 +228,8 @@ def _panel(R, sk, ty0, ty1, py0, py1):
 
     # tabs
     gap, x0, x1 = 5, 6, 794
-    tw = (x1 - x0 - 5 * gap) / 6
-    tabs_y = (P.TAB_Y[0], 0, P.TAB_Y[1], P.TAB_Y[2], P.TAB_Y[3], 292)
+    tw = (x1 - x0 - (len(TABS) - 1) * gap) / len(TABS)
+    tabs_y = (P.TAB_Y[0], 0, P.TAB_Y[1], P.TAB_Y[2], P.TAB_Y[3], 292, 217)
     for i, name in enumerate(TABS):
         a = int(round(x0 + i * (tw + gap)))
 
@@ -325,13 +347,14 @@ def _panel(R, sk, ty0, ty1, py0, py1):
     r = (6, top + 5, 616, ty0 - 7)
 
     def xy(dd, q, st):
-        sk.box(dd, q, (0, 0, 0), sk.FXEDGE, sk.RAD)
+        sk.display(dd, q, sk.FXEDGE)
+    SW, SL = sk.shown()
     it = item(6, K_FXPAD, 0, r, (116, 70, 500, 226), xy)
     mx = (r[0] + r[2]) // 2
-    txt(it, (r[0] + 8, r[1] + 5, r[0] + 150, r[1] + 28), (r[0] + 12, r[1] + 16), [("fxname", 18, Wt, WHITE, None)], "lm")
-    txt(it, (r[2] - 150, r[1] + 7, r[2] - 8, r[1] + 26), (r[2] - 12, r[1] + 16), [("fxy", 13, Wt, LAB, None)], "rm")
-    txt(it, (r[2] - 150, r[3] - 22, r[2] - 8, r[3] - 4), (r[2] - 12, r[3] - 13), [("fxx", 13, Wt, LAB, None)], "rm")
-    txt(it, (mx - 160, (r[1] + r[3]) // 2 - 13, mx + 160, (r[1] + r[3]) // 2 + 13), (mx, (r[1] + r[3]) // 2), [("fxst", 17, Wt, LAB, None)], "mm")
+    txt(it, (r[0] + 8, r[1] + 5, r[0] + 150, r[1] + 28), (r[0] + 12, r[1] + 16), [("fxname", 18, Wt, SW, None)], "lm")
+    txt(it, (r[2] - 150, r[1] + 7, r[2] - 8, r[1] + 26), (r[2] - 12, r[1] + 16), [("fxy", 13, Wt, SL, None)], "rm")
+    txt(it, (r[2] - 150, r[3] - 22, r[2] - 8, r[3] - 4), (r[2] - 12, r[3] - 13), [("fxx", 13, Wt, SL, None)], "rm")
+    txt(it, (mx - 160, (r[1] + r[3]) // 2 - 13, mx + 160, (r[1] + r[3]) // 2 + 13), (mx, (r[1] + r[3]) // 2), [("fxst", 17, Wt, SL, None)], "mm")
     gh = (r[3] - r[1] - 3 * 6) / 4
 
     def eff(s):
@@ -345,14 +368,66 @@ def _panel(R, sk, ty0, ty1, py0, py1):
 
     def depth(dd, q, st):
         face(dd, q, 0)
-        sk.text(dd, (q[0] + 14, (q[1] + q[3]) / 2), "DEPTH", B(16), WHITE, "lm")
-        cy_ = (q[3] - q[1]) // 2
-        dd.rectangle((90, cy_ - 11, q[2] - 72, cy_ + 11), fill=(0, 0, 0), outline=sk.EDGE)
-    r = (6, py0, 500, py1)
-    it = item(6, K_FXDEPTH, 0, r, (42, 90, 32, 116), depth)
-    txt(it, r, (r[2] - 12, cy), [("fxdepth", 17, Wt, WHITE, None)], "rm")
-    item(6, K_FXON, 0, (508, py0, 648, py1), (652, 250, 40, 24), lab("FX ON", 18, on=red))
-    item(6, K_FXHOLD, 0, (654, py0, 794, py1), (724, 250, 40, 24), lab("HOLD", 18, on=red))
+        sk.text(dd, (q[0] + 12, q[1] + 16), "DEPTH", B(14), WHITE, "lm")
+        dd.rectangle((12, q[3] - 25, q[2] - 12, q[3] - 9), fill=(0, 0, 0), outline=sk.EDGE)
+    r = (6, py0, 196, py1)
+    it = item(6, K_FXDEPTH, 0, r, (42, 90, 32, 106), depth)
+    txt(it, r, (r[2] - 12, py0 + 17), [("fxdepth", 15, Wt, WHITE, None)], "rm")
+    # SAVE, the four presets, ECHO OUT (tools/touchfx/ps.c)
+    item(6, K_FXSAVE, 0, (202, py0, 258, py1), (126, 262, 40, 24), lab("SAVE", 14, on=red))
+    for i in range(4):
+        r = (264 + i * 70, py0, 264 + i * 70 + 65, py1)
+
+        def pre(dd, q, st, i=i):
+            face(dd, q, 0)                      # held: a thick frame, so the name under the number stays readable
+            if st:
+                for k in range(3):
+                    dd.rectangle((q[0] + k, q[1] + k, q[2] - k, q[3] - k), outline=sk.FXON)
+            mid(dd, q, str(i + 1), 19, WHITE, dy=-9)
+        it = item(6, K_FXPRE, i, r, (180 + 81 * i + 20, 262, 40, 24), pre)
+        txt(it, (r[0] + 2, py1 - 24, r[2] - 2, py1 - 5), ((r[0] + r[2]) // 2, py1 - 14), [(f"fx{'s' if sk.SHORTFX else 'p'}{i}", 12, Wt, LAB, None)], "mm")
+
+    def out(dd, q, st):                         # 2 = nothing plays (or no engine)
+        face(dd, q, 1 if st == 1 else 0, on=red)
+        mid(dd, q, "ECHO", 16, sk.OFFINK if st == 2 else WHITE, dy=-9)
+        mid(dd, q, "OUT", 16, sk.OFFINK if st == 2 else WHITE, dy=9)
+    item(6, K_FXOUT, 0, (546, py0, 622, py1), (520, 262, 80, 24), out, 3)
+    item(6, K_FXON, 0, (628, py0, 708, py1), (652, 250, 40, 24), lab("FX ON", 16, on=red))
+    item(6, K_FXHOLD, 0, (714, py0, 794, py1), (724, 250, 40, 24), lab("HOLD", 16, on=red))
+
+    # 7 BUILD UP (tools/touchfx/bu.c): the count and the ramp take the waveform's
+    # place, the builds, the length in bars and START the pad row
+    num = (6, top + 5, 196, ty0 - 7)
+    h = num[3] - num[1]
+
+    def plain(dd, q, st):
+        sk.display(dd, q)
+    it = item(7, K_BUNUM, 0, num, (62, 120, 2, 2), plain)
+    mx, my = (num[0] + num[2]) // 2, num[1] + int(h * .43)
+    big, bw = sk.bignum(h)
+    txt(it, (num[0] + 6, my - big // 2 - 4, num[2] - 6, my + big // 2 + 2), (mx, my), [("bunum", big, bw, SW, None)], "mm")
+    txt(it, (num[0] + 6, num[3] - 28, num[2] - 6, num[3] - 6), (mx, num[3] - 16), [("bulab", 14, Wt, SL, None)], "mm")
+    r = (202, num[1], 794, num[3])
+    it = item(7, K_BURAMP, 0, r, (300, 150, 2, 2), plain)
+    next(q for q in reversed(R.rec) if q["kind"] == "item")["meter"] = (sk.METER, sk.MSTYLE)
+    txt(it, (r[0] + 10, r[1] + 6, r[0] + 130, r[1] + 28), (r[0] + 14, r[1] + 17), [("buname", 18, Wt, SW, None)], "lm")
+    txt(it, (r[0] + 10, r[1] + 29, r[0] + 286, r[1] + 46), (r[0] + 14, r[1] + 37), [("budesc", 12, Wt, SL, None)], "lm")
+    for i, s in enumerate(("SWEEP", "ROLL", "RISER", "CHOP", "ECHO", "WASH")):
+        item(7, K_BU, i, (6 + 78 * i, py0, 80 + 78 * i, py1), (116 + 84 * i + 10, 242, 60, 43), lab(s, 15, on=sk.FXON))
+
+    def bars(s):
+        def f(dd, q, st):
+            face(dd, q, st, on=sk.FXON)
+            mid(dd, q, s, 18, dy=-6)
+            sk.text(dd, ((q[0] + q[2]) / 2, q[3] - 13), "BARS", B(10), LAB if not st else WHITE)
+        return f
+    for i, s in enumerate(("2", "4", "8", "16")):
+        item(7, K_BULEN, i, (480 + 46 * i, py0, 522 + 46 * i, py1), (642 + (i & 1) * 72 + 10, 88 + (i >> 1) * 34 + 8, 40, 12), bars(s))
+
+    def go(dd, q, st):                          # 0 nothing playing, 1 START, 2 STOP
+        face(dd, q, 0 if st == 0 else 1, on=(24, 150, 74) if st == 1 else (205, 40, 40))
+        mid(dd, q, "STOP" if st == 2 else "START", 20, sk.OFFINK if st == 0 else (255, 255, 255))
+    item(7, K_BUGO, 0, (668, py0, 794, py1), (662, 200, 100, 60), go, 3)
 
 
 def _menu_list(x0, y0, w, rh, names):

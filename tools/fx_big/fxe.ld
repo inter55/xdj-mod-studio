@@ -1,7 +1,7 @@
 ENTRY(fxe_pull)
 SECTIONS {
   . = 0xC1F40000;
-  .text : { *(.text.fxe_pull) *(.text*) }
+  .text : { KEEP(*(.text.fxe_pull)) KEEP(*(.text.fxe_rs)) *(.text*) }
   .rodata : { *(.rodata*) *(.const*) }
   code_end = .;
   . = 0xC1F44000;

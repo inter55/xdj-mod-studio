@@ -100,6 +100,10 @@ class Deck:
                         "-j", ".data", elf, b], check=True)
         self.m.put(0x09A00000, open(b, "rb").read())
         os.remove(b)
+        if b" .c2" in subprocess.check_output([sh + "objdump", "-h", elf]):        # the second code piece (2026-12-28)
+            subprocess.run([sh + "objcopy", "-O", "binary", "-j", ".c2", elf, b], check=True)
+            self.m.put(0x099F8000, open(b, "rb").read())
+            os.remove(b)
         self.sy = {x.split()[2].lstrip("_"): int(x.split()[0], 16) for x in
                    subprocess.check_output([sh + "nm", elf], text=True).splitlines() if len(x.split()) == 3}
         self.m.w32(CTX_TAB, CTX)

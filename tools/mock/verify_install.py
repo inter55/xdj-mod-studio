@@ -44,6 +44,7 @@ def main():
                | {a for k in ("ve_prev", "ve_tprev", "ve_ttprev", "ve_on", "ve_blob", "ve_blob7", "ve_blob8",
                               "ve_clk_s", "ve_clk_sys", *VA.NUMS) for a in range(vs[k], vs[k] + 4)}
                | set(range(vs["ve_lz"], vs["ve_lz"] + 96)))
+        region("new look engine, part 2", VA.CODE2, open("build/viewengine/ve2.bin", "rb").read())
         for n_, p_, w_ in (("look text 1", VA.TPOOLS[0], vs["ve_txt"]), ("look text 2", VA.TPOOLS[1], vs["ve_txt"]),
                            ("look touch", VA.TOUCH, vs["ve_touch"]), *((f"look covers {q_ + 1}", VA.ARTS[q_], vs["ve_artid"]) for q_ in range(3)),
                            ("look painter", VA.PAINT, vs["ve_paint"])):
@@ -57,6 +58,54 @@ def main():
             mem.w32(p_, mem.r32(vs["ve_tprev"]))
         [mem.w32(q_, VA.ART0) for q_ in VA.ARTS]
         mem.w32(VA.PAINT, VA.PAINT0)
+    # 5q BPM + key in the lists: next on the display hook; same treatment
+    import listinfo as LI
+    if os.path.exists("build/listinfo/li.syms"):
+        li_ = LI.syms()
+        if mem.r32(LI.FLUSH) == li_["li_entry"]:
+            region("track list BPM + key", LI.BASE, LI.code(), set(range(li_["li_prev"], li_["li_prev"] + 4)))
+            hook("track list rows", LI.COL, li_["li_col"])
+            mem.w32(LI.FLUSH, mem.r32(li_["li_prev"]))
+        else:
+            hook("track list rows (off)", LI.COL, LI.COL0)
+    # 5o set recorder: panel hook (behind the beat-jump retry) and the screen loop
+    if os.path.exists("build/setrec/sr.syms"):
+        sr_ = {ln.split()[2].lstrip("_"): int(ln.split()[0], 16) for ln in open("build/setrec/sr.syms")}
+        if mem.r32(0x08D79160) == sr_["sr_tick_entry"]:
+            region("set recorder", sr_["sr_touch_entry"], open("build/setrec/sr.bin", "rb").read(),
+                   {a + i for a in (sr_["sr_prev_touch"], sr_["sr_prev_tick"], sr_["sr_on"], sr_["sr_state"]) for i in range(4)})
+            at_ = 0x08D5278C
+            if mem.r32(at_) != sr_["sr_touch_entry"]:
+                at_ = {ln.split()[2]: int(ln.split()[0], 16) for ln in open("build/bjqueue/bj.syms")}["_bj_prev"]
+            hook("set recorder panel hook", at_, sr_["sr_touch_entry"])
+            mem.w32(at_, mem.r32(sr_["sr_prev_touch"])); mem.w32(0x08D79160, mem.r32(sr_["sr_prev_tick"]))
+    # 5s set helpers: next on both hooks, as below
+    if os.path.exists("build/assist/as.syms"):
+        import assist_test as AT
+        as_ = AT.syms()
+        if mem.r32(0x08C92E20) == as_["as_entry"]:
+            region("set helpers", as_["as_entry"], open("build/assist/as.bin", "rb").read(),
+                   {a + i for a in (as_["as_prev"], as_["as_prev_touch"], as_["as_opts"], as_["as_msg"]) for i in range(4)})
+            mem.w32(0x08C92E20, mem.r32(as_["as_prev"]))
+            at_ = 0x08D5278C
+            if mem.r32(at_) != as_["as_touch_entry"]:
+                at_ = {ln.split()[2]: int(ln.split()[0], 16) for ln in open("build/bjqueue/bj.syms")}["_bj_prev"]
+            hook("set helpers touch", at_, as_["as_touch_entry"])
+            mem.w32(at_, mem.r32(as_["as_prev_touch"]))
+    # 5p instant doubles: next on both hooks (touch: behind the beat-jump retry)
+    if os.path.exists("build/doubles/db.syms"):
+        import doubles_test as DT
+        db_ = DT.syms()
+        if mem.r32(0x08C92E20) == db_["db_entry"]:
+            region("instant doubles", db_["db_entry"], open("build/doubles/db.bin", "rb").read(),
+                   set(range(db_["db_prev"], db_["db_prev"] + 4)) | set(range(db_["db_prev_touch"], db_["db_prev_touch"] + 4)))
+            mem.w32(0x08C92E20, mem.r32(db_["db_prev"]))
+            at_ = 0x08D5278C
+            if mem.r32(at_) != db_["db_touch_entry"]:
+                bj_ = {ln.split()[2]: int(ln.split()[0], 16) for ln in open("build/bjqueue/bj.syms")}
+                at_ = bj_["_bj_prev"]
+            hook("instant doubles touch", at_, db_["db_touch_entry"])
+            mem.w32(at_, mem.r32(db_["db_prev_touch"]))
     import rgb_overview as RO
     import rgb_detail as RD
     import vredirect as VR
@@ -305,6 +354,9 @@ def main():
         for k in ("tfx_prev_flush", "tfx_prev_touch", "tfx_live", "tfx_ver"):
             skip |= set(range(tf[k], tf[k] + 4))
         region("TOUCH FX screen", tf["tfx_flush_entry"], tb, skip=skip)
+        region("BUILD UP", tf["bu_head"], open("build/touchfx/bu.bin", "rb").read(),
+               skip={a + i for a in (tf["bu_sel"], tf["bu_len"]) for i in range(4)})
+        region("presets + ECHO OUT", tf["ps_head"], open("build/touchfx/ps.bin", "rb").read())
         b = mem.r32(PP.pbo_lit())
         g = b == tf["tfx_flush_entry"] and mem.r32(tf["tfx_prev_flush"]) == PP.ORIG_BLIT
         print(f"  {'ok  ' if g else 'FAIL'} TOUCH FX flush entry behind the pads ({b:#x})")

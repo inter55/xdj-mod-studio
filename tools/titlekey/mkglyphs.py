@@ -5,7 +5,7 @@ text (measured 2026-12-07 on the emulated deck): plain 1-bit white pixels,
 Rows are cropped to the ink of the whole set; G_CAP = cap top row in it."""
 import os
 from PIL import Image, ImageDraw, ImageFont
-CH = "ABCDEFGm#0123456789+- "
+CH = "ABCDEFGm#0123456789+-. "
 SIZE = float(os.environ.get("TK_SIZE", "25"))
 TH = int(os.environ.get("TK_TH", "128"))
 S, H, BASE = 8, 34, 26

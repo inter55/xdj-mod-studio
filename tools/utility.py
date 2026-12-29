@@ -31,7 +31,7 @@ REC = 52
 # our rows from the top (ut.c's enum); the list stops at its end, so the last are the quickest to reach
 ROWS = ("TRACK FILTER", "FILTER BPM", "FILTER BPM RANGE", "FILTER RELATED KEY", "FILTER COLOR", "FILTER RATING",
         "HOT CUE COLORS", "KEY DISPLAY", "WAVEFORM COLOR", "PHASE METER", "THEME", "SCREEN LOOK",
-        "QUANTIZE BEAT VALUE", "HOT CUE GATE", "VINYL BRAKE LENGTH", "VINYL MIXING MODE", "LINKED DECKS", "MODS")
+        "QUANTIZE BEAT VALUE", "HOT CUE GATE", "VINYL BRAKE LENGTH", "VINYL MIXING MODE", "LINKED DECKS", "SET RECORDER", "MODS")
 NOURS = len(ROWS)
 TICK, TICK_STOCK = 0x08D79160, 0x08DB5E6A      # the settings at start-up (ut.c ls_tick): one call per pass of the screen task's loop
 

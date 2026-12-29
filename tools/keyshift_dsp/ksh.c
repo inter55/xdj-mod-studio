@@ -48,6 +48,15 @@ typedef unsigned char u8;
 #define IMG_LEN      0x0005F4C0u
 #define CALL_OFF     0x00008D64u     /* DSP 0xC0008D64: b .S1 0xC001CBF4  */
 #define CALL_OLD     0x0027D290u
+#ifdef TOP
+/* 2026-12-28: the second call, the deck's resampler (MASTER TEMPO off):
+ * b 0xC000FE88 -> the second jump of stub.S. Written before the first call
+ * word, which stays the mark "live already". */
+#define CALL2_OFF    0x00008AC0u
+#define CALL2_OLD    0x000E7910u
+#define CALL2_NEW    ((CALL2_OLD & ~(0x1FFFFFu << 7)) | \
+                      ((((IMG_LEN + 0x20u - (CALL2_OFF & ~31u)) >> 2) & 0x1FFFFFu) << 7))
+#endif
 #define LAND         (DDR + IMG_LEN) /* 0xC005F4C0, loader padding        */
 #define LAND_END     0xC0060000u     /* runtime cos table starts here     */
 /* Bytes of zeroed STATE written after the code. Key shift keeps the
@@ -77,6 +86,12 @@ static u32 pnew(int i)
 }
 
 extern u32 ksh_prev, ksh_flag, ksh_status, ksh_tries;
+#ifdef KSHBOOT
+/* 2026-12-29, flashed updates: waits in the display hook from power-on until the
+ * deck has been up for KSHBOOT ms (its own audio chip boot is long over) with no
+ * track loaded, does its one shot, then tells TOUCH FX (ksh_eng) and unhooks. */
+extern u32 ksh_eng;
+#endif
 extern u32 ksh_dbg[16];
 extern const u8 ks_dsp[], ks_dsp_end[];
 extern void ksh_entry(void);
@@ -144,6 +159,9 @@ void ksh_hook(void)
     u32 req = ksh_flag;
     if (req != 0x4B534831u && req != 0x4B534830u && req != 0x4B534850u)
         return;                                   /* KSH1 / KSH0 / KSHP */
+#ifdef KSHBOOT
+    if (R32(0x0B704A80u) < KSHBOOT || R32(TRACK_LEN) != 0) { ksh_status = 11; return; }
+#endif
     u32 blen = (u32)(ks_dsp_end - ks_dsp);
     u32 newcall = (CALL_OLD & ~(0x1FFFFFu << 7)) |
                   ((((IMG_LEN - (CALL_OFF & ~31u)) >> 2) & 0x1FFFFFu) << 7);
@@ -184,6 +202,12 @@ void ksh_hook(void)
         u32 w = hrd(PADDR[i]);
         if (w != POLD[i] && w != pnew(i)) { ok = 0; ksh_dbg[15] = PADDR[i]; }
     }
+#ifdef TOP
+    {
+        u32 w = hrd(DDR + CALL2_OFF);
+        if (w != CALL2_OLD && w != CALL2_NEW) { ok = 0; ksh_dbg[15] = DDR + CALL2_OFF; }
+    }
+#endif
     u32 first = hrd(LAND);
     ksh_dbg[9] = first;
     if (ok && req == 0x4B534831u) {              /* install: landing must be
@@ -206,6 +230,10 @@ void ksh_hook(void)
         hwr(DDR + CALL_OFF, CALL_OLD);
         ksh_dbg[10] = hrd(DDR + CALL_OFF);
         ksh_status = ksh_dbg[10] == CALL_OLD ? 5u : 10u;
+#ifdef TOP
+        hwr(DDR + CALL2_OFF, CALL2_OLD);
+        if (hrd(DDR + CALL2_OFF) != CALL2_OLD) ksh_status = 10u;
+#endif
         for (int i = 3; i >= 0; i--) hwr(PADDR[i], POLD[i]);
         for (int i = 0; i < 4; i++)
             if (hrd(PADDR[i]) != POLD[i]) ksh_status = 10u;
@@ -234,14 +262,27 @@ void ksh_hook(void)
             ksh_status = 9; goto done;
         }
 
+#ifdef TOP
+    hwr(DDR + CALL2_OFF, CALL2_NEW);
+    if (hrd(DDR + CALL2_OFF) != CALL2_NEW) {
+        hwr(DDR + CALL2_OFF, CALL2_OLD);
+        ksh_status = 10; goto done;
+    }
+#endif
     /* 5. the one word that switches it on */
     hwr(DDR + CALL_OFF, newcall);
     ksh_dbg[10] = hrd(DDR + CALL_OFF);
     if (ksh_dbg[10] != newcall) {
         hwr(DDR + CALL_OFF, CALL_OLD);            /* put stock back */
+#ifdef TOP
+        hwr(DDR + CALL2_OFF, CALL2_OLD);
+#endif
         ksh_status = 10; goto done;
     }
     ksh_status = 1;
+#ifdef KSHBOOT
+    if (ksh_eng) R32(ksh_eng) = 2;
+#endif
 
 done:
     R32(HPIA_P2) = hpia;                          /* 6. leave HPI as found */

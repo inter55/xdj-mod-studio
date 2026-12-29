@@ -1,0 +1,117 @@
+{
+ "format": "xdj-share",
+ "version": 1,
+ "kind": "screen",
+ "name": "night-drive",
+ "title": "Night Drive",
+ "author": "XDJ Mod Studio",
+ "description": "Purple, pink and cyan after dark.",
+ "screen": {
+  "name": "night-drive",
+  "font": "outfit",
+  "radius": 14,
+  "caps": true,
+  "colors": {
+   "bg": "#150a26",
+   "panel": "#26123f",
+   "text": "#fff4fb",
+   "dim": "#a486c4",
+   "accent": "#ff5fa2",
+   "warn": "#ffb03a",
+   "low": "#ff3d8b",
+   "mid": "#8a5cff",
+   "high": "#5be7ff"
+  },
+  "items": [
+   {
+    "type": "cover",
+    "x": 12,
+    "y": 10,
+    "w": 64,
+    "h": 64
+   },
+   {
+    "type": "title",
+    "x": 88,
+    "y": 12,
+    "w": 560,
+    "h": 32,
+    "color": "text"
+   },
+   {
+    "type": "artist",
+    "x": 88,
+    "y": 46,
+    "w": 560,
+    "h": 20,
+    "color": "dim"
+   },
+   {
+    "type": "burger",
+    "x": 746,
+    "y": 14,
+    "w": 44,
+    "h": 40
+   },
+   {
+    "type": "waveform",
+    "x": 0,
+    "y": 84,
+    "w": 800,
+    "h": 226,
+    "playhead": 0.5,
+    "zoom": 2,
+    "style": "stack",
+    "played": 0.42
+   },
+   {
+    "type": "time",
+    "x": 12,
+    "y": 318,
+    "w": 232,
+    "h": 86,
+    "tile": true,
+    "accent": false,
+    "label": true
+   },
+   {
+    "type": "bpm",
+    "x": 252,
+    "y": 318,
+    "w": 196,
+    "h": 86,
+    "tile": true,
+    "accent": true,
+    "label": true
+   },
+   {
+    "type": "key",
+    "x": 456,
+    "y": 318,
+    "w": 130,
+    "h": 86,
+    "tile": true,
+    "accent": false,
+    "label": true
+   },
+   {
+    "type": "tempo",
+    "x": 594,
+    "y": 318,
+    "w": 194,
+    "h": 86,
+    "tile": true,
+    "accent": false,
+    "label": true
+   },
+   {
+    "type": "overview",
+    "x": 12,
+    "y": 412,
+    "w": 776,
+    "h": 54,
+    "tile": true
+   }
+  ]
+ }
+}

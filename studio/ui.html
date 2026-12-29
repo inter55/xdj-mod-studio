@@ -532,7 +532,7 @@ a { color: var(--blue); }
     </div>
     <div class="panel pad" id="tonight">
       <div class="row"><div class="grow"><h2 style="margin:0">Ready for tonight?</h2><div class="small dim" id="tnsub">Checks your USB stick for anything that could go wrong at the gig. Nothing is changed.</div></div>
-        <button class="btn" id="tncue">Cue sheet</button><button class="btn primary" id="tngo">Check my stick</button></div>
+        <button class="btn" id="tnset">Set to DAW</button><button class="btn" id="tnrecap">Gig recap</button><button class="btn" id="tncue">Cue sheet</button><button class="btn primary" id="tngo">Check my stick</button></div>
       <div id="tnlist" style="margin-top:8px" hidden></div>
     </div>
     <div class="panel hcomm" id="hcomm" hidden><div class="row"><h2 style="margin:0">From the community</h2><span class="grow"></span><button class="btn sm quiet" data-go="community">See all ›</button></div><div class="hcgrid" id="hcgrid"></div></div>
@@ -587,6 +587,14 @@ a { color: var(--blue); }
           <input type="checkbox" id="pk-liveks-on" checked hidden><input type="checkbox" id="pk-touchfx-on" checked hidden>
         </div>
       </div>
+      <div class="pick" id="pk-fxrow">
+        <input type="checkbox" id="pk-fxrow-on" checked>
+        <div class="body"><b>Effect presets and echo out</b><div class="d">Four presets in TOUCH FX that play while you hold them, SAVE to put your own in, and ECHO OUT: the track is cut, the echo rings away and the deck stops by itself.</div></div>
+      </div>
+      <div class="pick" id="pk-setrec">
+        <input type="checkbox" id="pk-setrec-on" checked>
+        <div class="body"><b>Set recorder</b><div class="d">Off until you switch it on: UTILITY &rsaquo; SET RECORDER, before you play, on the deck with your stick in. It then writes down everything the deck does: tracks, jumps, loops, tempo, key. A linked deck is written down too. Afterwards Home &rsaquo; Set to DAW makes a project of it: one audio file per deck, all lined up, plus Reaper and Ableton Live. No faders or EQ: the XDJ-700 never sees your mixer. It is off again after every power-off.</div></div>
+      </div>
       <div class="pick" id="pk-stems">
         <input type="checkbox" id="pk-stems-on" checked>
         <div class="body"><b>Live stems</b><div class="d">Mute vocals, drums, bass or other. Works on tracks you made stems for in Tracks.</div></div>
@@ -596,8 +604,44 @@ a { color: var(--blue); }
         <div class="body"><b>Phase meter</b><div class="d">Beat meter like the XDJ-1000MK2.</div></div>
       </div>
       <div class="pick" id="pk-tfilter">
-        <input type="checkbox" id="pk-tfilter-on">
-        <div class="body"><b>Track filter <span class="faint">beta</span></b><div class="d">Show only tracks by BPM, key, rating, colour or My Tag. Tap the funnel in a track list; hold it for the settings.</div></div>
+        <input type="checkbox" id="pk-tfilter-on" checked>
+        <div class="body"><b>Smart, My set and the track filter</b><div class="d">Three buttons above every track list. <b>SMART</b> lists what mixes with the playing track, best match first. <b>MY SET</b> shows what you played tonight, with keys and times, and ticks those tracks in every list. The funnel filters by BPM, key, rating, colour or My Tag; hold it for the settings.</div></div>
+      </div>
+      <div class="pick" id="pk-pairs">
+        <input type="checkbox" id="pk-pairs-on" checked>
+        <div class="body"><b>Goes well with</b><div class="d">Tracks you have already mixed one after the other come first in SMART, with a small heart, whatever their key or BPM. Taken from the play history on your stick when you install, so write the mods file again now and then.</div></div>
+      </div>
+      <div class="pick" id="pk-energy">
+        <input type="checkbox" id="pk-energy-on" checked>
+        <div class="body"><b>Energy in SMART</b><div class="d">A button in SMART's bar: only tracks with more or with less energy than the one playing. Worked out from your own library's waveforms, so it compares your tracks with each other.</div></div>
+      </div>
+      <div class="pick" id="pk-listinfo">
+        <input type="checkbox" id="pk-listinfo-on" checked>
+        <div class="body"><b>BPM and key in the track lists</b><div class="d">Next to every track in BROWSE, playlists and the TAG LIST, each key in its own colour. While a track plays, the ones that mix with it (key and BPM) stay bright and the rest are dimmed.</div></div>
+      </div>
+      <div class="pick" id="pk-doubles">
+        <input type="checkbox" id="pk-doubles-on" checked>
+        <div class="body"><b>Instant doubles <span class="faint">beta</span></b><div class="d">Two linked decks: hold SYNC for a second and this deck loads the track the other one is playing, on the same beat. The screen says what it is doing. Only while this deck is stopped.</div></div>
+      </div>
+      <div class="pick" id="pk-endwarn">
+        <input type="checkbox" id="pk-endwarn-on" checked>
+        <div class="body"><b>Track end warning</b><div class="d">ENDS IN 0:30 counts down on the screen before the music runs out. It looks for the end of the music, so a silent tail does not count.</div></div>
+      </div>
+      <div class="pick" id="pk-mixout">
+        <input type="checkbox" id="pk-mixout-on" checked>
+        <div class="body"><b>Mix-out countdown</b><div class="d">MIX OUT IN 8 BARS counts down to the outro rekordbox found, or to eight bars before the music ends.</div></div>
+      </div>
+      <div class="pick" id="pk-phrases">
+        <input type="checkbox" id="pk-phrases-on" checked>
+        <div class="body"><b>Phrase colours</b><div class="d">A thin strip on the track overview: intro green, verse blue, down purple, drop orange, outro grey. For tracks rekordbox has analysed for phrases.</div></div>
+      </div>
+      <div class="pick" id="pk-endloop">
+        <input type="checkbox" id="pk-endloop-on">
+        <div class="body"><b>Safety loop</b><div class="d">If a track is about to run out and no other deck is playing, its last full bar loops until you do something. RELOOP/EXIT leaves the loop.</div></div>
+      </div>
+      <div class="pick" id="pk-settime">
+        <input type="checkbox" id="pk-settime-on">
+        <div class="body"><b>Set time</b><div class="d">Shows for a few seconds how long you have been playing, every quarter of an hour.</div></div>
       </div>
       <div class="pick" id="pk-fps30">
         <input type="checkbox" id="pk-fps30-on">
@@ -918,7 +962,8 @@ a { color: var(--blue); }
     <div class="panel stack" style="gap:10px">
       <div><h2>2. What to bake in</h2><div class="small dim">Baked-in mods stay on the deck after power-off. The new looks don't fit in this file: use the USB stick or the cable for those.</div>
         <div class="row" style="margin-top:6px;flex-wrap:wrap;gap:6px"><span class="small dim" style="align-self:center">Presets:</span>
-          <button class="btn sm" id="updpre-all">Everything</button>
+          <button class="btn sm" id="updpre-all">Most mods, with SMART</button>
+          <button class="btn sm" id="updpre-th">Most mods, with themes</button>
           <button class="btn sm" id="updpre-pm">Phase meter only</button>
           <button class="btn sm" id="updpre-wave">Waveform colours only</button>
           <button class="btn sm" id="updpre-stock">Back to stock (no mods)</button></div></div>
@@ -928,13 +973,24 @@ a { color: var(--blue); }
       <div class="small dim" style="margin-left:150px">Any picture: it is fitted into 600 × 100 on black, the size of the stock logo. Only a flashed update shows it; the cable and USB-stick installs start after the logo has gone.</div>
       <img id="updlogoprev" alt="" hidden style="margin-left:150px;max-width:100%;width:600px;aspect-ratio:6/1;border:1px solid var(--line, #333);background:#000">
       <label class="row"><input type="checkbox" id="updpads" checked> PERFORM pads: HOT CUE / BEAT JUMP tabs (KEY SHIFT / STEMS only when ticked below), beat jump 1–64</label>
-      <div class="small dim">Extras: the file carries them and a small start-up routine copies them into the deck's memory every time it switches on.</div>
-      <label class="row"><input type="checkbox" class="updx" data-x="centre" checked> RGB / 3-band centre waveform</label>
-      <label class="row"><input type="checkbox" class="updx" data-x="keyshift" checked> Live key shift (KEY SHIFT tab, MASTER TEMPO on)</label>
-      <label class="row"><input type="checkbox" class="updx" data-x="touchfx" data-pads="1"> Touch FX + live key shift (X/Y pad with Filter, Crush, Gate, Pitch, Roll; Echo, Flanger and Reverb need the cable or stick install; the KEY SHIFT tab stays) &mdash; needs room, so leave out the phase meter</label>
-      <label class="row"><input type="checkbox" class="updx" data-x="stems" data-pads="1" checked> Live stems (STEMS tab)</label>
-      <label class="row"><input type="checkbox" class="updx" data-x="hotcue8" data-pads="1" checked> 8 hot cues (swipe the HOT CUE tab for D–H)</label>
-      <label class="row"><input type="checkbox" class="updx" data-x="phasemeter" checked> Phase meter</label>
+      <label class="row"><input type="checkbox" id="updeng" checked> English messages only: makes 75 KB of room by leaving out the deck's other 17 languages</label>
+      <div class="stack" style="gap:4px"><div style="height:8px;border-radius:4px;background:var(--raise);overflow:hidden"><i id="updbar" style="display:block;height:100%;width:0;background:#9b4dff"></i></div><div class="small dim" id="updroom" role="status"></div></div>
+      <div class="small dim">Not everything fits at once. Each mod shows the room it takes.</div>
+      <label class="row"><input type="checkbox" class="updx" data-x="centre" data-kb="3.0" checked> RGB / 3-band centre waveform <span class="small faint">3.0 KB</span></label>
+      <label class="row"><input type="checkbox" class="updx" data-x="hotcue8" data-kb="6.5" data-pads="1" checked> 8 hot cues (swipe the pads for D–H, REC sets them) <span class="small faint">6.5 KB</span></label>
+      <label class="row"><input type="checkbox" class="updx" data-x="stems" data-kb="7.8" data-pads="1" checked> Live stems (STEMS tab) <span class="small faint">7.8 KB</span></label>
+      <label class="row"><input type="checkbox" class="updx" data-x="touchfx" data-kb="18.7" data-pads="1" checked> Touch FX + live key shift (Filter, Crush, Gate, Pitch, Roll) <span class="small faint">18.7 KB</span></label>
+      <label class="row"><input type="checkbox" class="updx" data-x="fxbig" data-kb="16.2" data-pads="1" checked> All Touch FX effects (Echo, Flanger, Reverb, Roll over the track) + the BUILD UP screen. Ready about 25 seconds after power-on <span class="small faint">16.2 KB</span></label>
+      <label class="row"><input type="checkbox" class="updx" data-x="keyshift" data-kb="2.5"> Live key shift only, without Touch FX <span class="small faint">2.5 KB</span></label>
+      <label class="row"><input type="checkbox" class="updx" data-x="phasemeter" data-kb="7.8" checked> Phase meter <span class="small faint">7.8 KB</span></label>
+      <label class="row"><input type="checkbox" class="updx" data-x="listinfo" data-kb="6.7" checked> BPM and key in the track lists <span class="small faint">6.7 KB</span></label>
+      <label class="row"><input type="checkbox" class="updx" data-x="trackfilter" data-kb="36.0" checked> SMART, MY SET and the track filter <span class="small faint">36.0 KB</span></label>
+      <label class="row"><input type="checkbox" class="updx" data-x="titlekey" data-kb="2.6" data-pads="1"> Shifted key in the title bar, MASTER TEMPO twice opens KEY SHIFT <span class="small faint">2.6 KB</span></label>
+      <label class="row"><input type="checkbox" class="updx" data-x="doubles" data-kb="5.7" data-pads="1"> Instant doubles (hold SYNC) <span class="small faint">5.7 KB</span></label>
+      <label class="row"><input type="checkbox" class="updx" data-x="assist" data-kb="4.2"> Track end warning, mix-out countdown, phrase colours, safety loop, set time: those you ticked on the Mods page <span class="small faint">4.2 KB</span></label>
+      <label class="row"><input type="checkbox" class="updx" data-x="setrec" data-kb="1.8"> Set recorder (Home &rsaquo; Set to DAW) <span class="small faint">1.8 KB</span></label>
+      <label class="row"><input type="checkbox" class="updx" data-x="themes" data-kb="20.0"> Colour themes (UTILITY &gt; THEME). Pick up to five, 4 KB more each: <span class="small faint">20.0 KB</span></label>
+      <div class="row" id="updthemes" style="flex-wrap:wrap;gap:6px 14px;margin-left:26px"></div>
       <div class="bake">
         <div><div class="bakeh ok">Baked into the file</div><ul>
           <li>Overview waveform (blue, RGB or 3-band)</li>
@@ -943,8 +999,8 @@ a { color: var(--blue); }
           <li>The extras you ticked above (live stems and 8 hot cues need the PERFORM pads)</li>
           <li>Your starting settings from the Mods page (vinyl brake, hot cue gate and so on; not the theme or the night look)</li>
           <li>The version number above, shown in UTILITY so you can tell it apart</li></ul></div>
-        <div><div class="bakeh">Want live themes and FLAC too?</div>
-          <div class="small dim">They don't fit inside the update file. Use <a href="#" data-go="stick">On your USB stick</a> instead: same one-time update, and the stick carries every mod, themes and FLAC included.</div></div>
+        <div><div class="bakeh">Want the new screen looks and FLAC too?</div>
+          <div class="small dim">They don't fit inside the update file. Use <a href="#" data-go="stick">On your USB stick</a> instead: same one-time update, and the stick carries every mod, screen looks and FLAC included.</div></div>
       </div>
     </div>
     <div class="panel stack" style="gap:8px">
@@ -1137,6 +1193,18 @@ async function state() {
   $('#dmdot').className = 'dot ' + (s.demucs ? 'ok' : 'warn'); $('#dmline').textContent = s.demucs ? 'Demucs is installed.' : 'Demucs is not installed. “Make stems” needs it.';
   renderHome(); renderPick();
   $('#projpanel').hidden = !!s.app;      // shipped app uses its bundled repo
+  const tn = Object.entries(s.themes || {}).filter(([n, t]) => t.spec && n !== 'light').map(([n]) => n);
+  if (UPD.tn !== tn.join()) {                 /* the update file's theme ticks */
+    const on = $$('#updthemes input:checked').map(c => c.value);
+    UPD.tn = tn.join();
+    $('#updthemes').innerHTML = tn.map(n => `<label class="row" style="gap:5px"><input type="checkbox" value="${esc(n)}"${on.includes(n) ? ' checked' : ''}> ${esc(nice(n))}</label>`).join('');
+    $$('#updthemes input').forEach(c => c.onchange = () => {
+      const k = $$('#updthemes input:checked');
+      if (k.length > 5) { c.checked = false; toast('Five themes at most in an update file.'); }
+      if (k.length) $('.updx[data-x="themes"]').checked = true;
+      updReady();
+    });
+  }
   $('#nothemes').hidden = s.themes_ok; $('#themeerr').textContent = s.themes_err || ''; $('#themeroot').textContent = s.project || '';
   swatches();
   if (!LOOK.set) { LOOK.view = (s.look && s.look.view) || 'classic'; LOOK.screen = (s.look && s.look.screen) || null; LOOK.day = !!(s.look && s.look.day); LOOK.bands = (s.look && s.look.bands) || ''; LOOK.meter = (s.look && s.look.meter) || '';
@@ -1236,28 +1304,53 @@ async function addFirmware() {
 
 /* ---- Permanent (UPD) */
 const UPD = {wave: 'rgb'};
-function updReady() {
-  $('#updbtn').disabled = !$('#updpath').value.trim();
+/* measured room (KB): what is left with the pads and the UTILITY rows in, against each mod's own size */
+function updUsed() {
+  let kb = $$('.updx').filter(c => c.checked && !c.disabled).reduce((n, c) => n + parseFloat(c.dataset.kb), 0);
+  if ($('.updx[data-x="themes"]').checked) kb += 4 * $$('#updthemes input:checked').length;
+  return kb;
 }
+function updReady() {
+  const used = updUsed(), eng = $('#updeng').checked, room = eng ? 103 : 27.5, over = used - room;
+  $('#updbar').style.width = Math.min(100, 100 * used / room) + '%';
+  $('#updbar').style.background = over > 0 ? '#e5484d' : '#9b4dff';
+  $('#updroom').textContent = over > 0 ? `${over.toFixed(1)} KB too much: untick something` + (eng ? '.' : ' or keep only English.')
+    : `${used.toFixed(1)} of ${room} KB used.`;
+  $('#updbtn').disabled = !$('#updpath').value.trim() || over > 0;
+}
+function updThemes(n) {            /* tick the first n themes when none is ticked */
+  const all = $$('#updthemes input');
+  if (!all.some(c => c.checked)) all.slice(0, n).forEach(c => { c.checked = true; });
+}
+$('#updeng').onchange = updReady;
 $$('#updwave button').forEach(b => b.onclick = () => { UPD.wave = b.dataset.v; segSet('updwave', UPD.wave); warn3(UPD.wave); });
 function updPads() {             /* stems + 8 hot cues live on the PERFORM pads */
   const pads = $('#updpads').checked;
   $$('.updx[data-pads]').forEach(c => { c.disabled = !pads; if (!pads) c.checked = false; });
+  updReady();
 }
 $('#updpads').onchange = updPads;
 function updPreset(which) {          /* one click instead of six unticks */
   const set = (id, v) => { const c = $('#' + id); if (c) c.checked = v; };
   if (which === 'all') {
     set('updpads', true);
-    $$('.updx').forEach(c => c.checked = c.dataset.x !== 'touchfx');
+    $$('.updx').forEach(c => c.checked = !['keyshift', 'titlekey', 'doubles', 'assist', 'themes'].includes(c.dataset.x));
+    set('updeng', true);
+    UPD.wave = 'rgb';
+  } else if (which === 'th') {
+    set('updpads', true); set('updeng', true);
+    $$('.updx').forEach(c => c.checked = !['keyshift', 'doubles', 'assist', 'trackfilter'].includes(c.dataset.x));
+    updThemes(3);
     UPD.wave = 'rgb';
   } else if (which === 'pm') {       /* "just the phase meter" */
     set('updpads', false);
     $$('.updx').forEach(c => c.checked = c.dataset.x === 'phasemeter' || c.dataset.x === 'utility');
+    set('updeng', false);
     UPD.wave = 'blue';               /* stock overview */
   } else {                           /* waveform colours only */
     set('updpads', false);           /* overview AND big centre waveform */
     $$('.updx').forEach(c => c.checked = c.dataset.x === 'utility' || c.dataset.x === 'centre');
+    set('updeng', false);
     UPD.wave = 'rgb';
   }
   segSet('updwave', UPD.wave);
@@ -1267,11 +1360,13 @@ function updPreset(which) {          /* one click instead of six unticks */
 $('#updver').addEventListener('input', () => { $('#stickver').value = $('#updver').value; });
 $('#stickver').addEventListener('input', () => { $('#updver').value = $('#stickver').value; });
 $('#updpre-all').onclick = () => updPreset('all');
+$('#updpre-th').onclick = () => updPreset('th');
 $('#updpre-pm').onclick = () => updPreset('pm');
 $('#updpre-wave').onclick = () => updPreset('wave');
 $('#updpre-stock').onclick = () => {          /* the restore file: no mods at all */
   $('#updpads').checked = false;
   $$('.updx').forEach(c => { c.checked = false; });
+  $('#updeng').checked = false;
   UPD.wave = 'blue';
   segSet('updwave', UPD.wave);
   const v = $('#updver');
@@ -1282,8 +1377,11 @@ $('#updpre-stock').onclick = () => {          /* the restore file: no mods at al
   toast('Stock build: nothing ticked, stock colours, version bumped. Set it higher than the number UTILITY shows on your deck, then build.');
 };
 $$('.updx').forEach(c => c.onchange = () => {   /* Touch FX includes key shift (1.4): ticking it unticks key-shift-only */
-  if (c.checked && c.dataset.x === 'touchfx') { const ks = $('.updx[data-x="keyshift"]'); if (ks) ks.checked = false; }
-  if (c.checked && c.dataset.x === 'keyshift') { const tf = $('.updx[data-x="touchfx"]'); if (tf) tf.checked = false; }
+  const x = c.dataset.x, box = n => $(`.updx[data-x="${n}"]`);
+  if (c.checked && (x === 'touchfx' || x === 'fxbig')) { box('keyshift').checked = false; box('touchfx').checked = true; }
+  if (x === 'touchfx' && !c.checked) box('fxbig').checked = false;
+  if (c.checked && x === 'keyshift') { box('touchfx').checked = false; box('fxbig').checked = false; }
+  if (c.checked && x === 'themes') updThemes(3);
   updReady();
 });
 $('#updpath').oninput = updReady;
@@ -1312,7 +1410,9 @@ $('#updbtn').onclick = async () => {
   const r = await api('/api/upd/build', {path: $('#updpath').value.trim(), mode: UPD.wave,
     pads: $('#updpads').checked, versions: false,
     banner: ($('#updver').value || '1.16').trim(),
-    logo: $('#updlogo').value.trim(),
+    logo: $('#updlogo').value.trim(), english: $('#updeng').checked,
+    assist: assistBits(),
+    themes: $$('#updthemes input:checked').map(c => c.value),
     extras: $$('.updx').filter(c => c.checked && !c.disabled).map(c => c.dataset.x)});
   if (r) { toast('Building + boot-testing — about 5 minutes.'); watch(); }
 };
@@ -1337,15 +1437,25 @@ function renderPick() {
   if (padsOn && $('#pk-stems-on').checked) parts.push('Live stems');
   if (padsOn && $('#pk-phase-on').checked) parts.push('Phase meter');
   if ($('#pk-tfilter-on').checked) parts.push('Track filter');
+  if ($('#pk-tfilter-on').checked && $('#pk-pairs-on').checked) parts.push('Goes well with');
+  if ($('#pk-listinfo-on').checked) parts.push('BPM + key in lists');
+  if ($('#pk-doubles-on').checked) parts.push('Instant doubles');
+  if ($('#pk-endwarn-on').checked) parts.push('Track end warning');
+  if ($('#pk-mixout-on').checked) parts.push('Mix-out countdown');
+  if ($('#pk-phrases-on').checked) parts.push('Phrase colours');
+  if ($('#pk-tfilter-on').checked && $('#pk-energy-on').checked) parts.push('Energy in SMART');
+  if ($('#pk-setrec-on').checked) parts.push('Set recorder');
+  if ($('#pk-endloop-on').checked) parts.push('Safety loop');
+  if ($('#pk-settime-on').checked) parts.push('Set time');
   if ($('#pk-fps30-on').checked) parts.push('30 fps screen');
   if ($('#pk-flac-on').checked) parts.push((ST.lib_formats || {}).opus ? 'FLAC & Opus' : 'FLAC');
   $('#modsum').innerHTML = parts.map(p => `<span>${esc(p)}</span>`).join('') || '<span>nothing selected</span>';
 }
 // Key Shift and Touch FX share the deck's audio chip; since 1.4 one engine
 // does both (Both = default)
-const FXD = {both: 'Change the key live and play the X/Y effects pad (Filter, Crush, Gate, Echo, Flanger, Reverb, Pitch, Roll) at the same time. Needs MASTER TEMPO on.',
+const FXD = {both: 'Change the key live and play the X/Y effects pad (Filter, Crush, Gate, Echo, Flanger, Reverb, Pitch, Roll) at the same time. The effects work with MASTER TEMPO on or off; the key needs it on. The BUILD UP tab plays a build-up of 2 to 16 bars by itself, counts you down and drops on the bar. Tap the KEY SHIFT tab again for steps of 0.10 or 0.01.',
              keyshift: 'Change the key live. Needs MASTER TEMPO on.',
-             touchfx: 'X/Y effects pad: Filter, Crush, Gate, Echo, Flanger, Reverb, Pitch, Roll. Needs MASTER TEMPO on.'};
+             touchfx: 'X/Y effects pad: Filter, Crush, Gate, Echo, Flanger, Reverb, Pitch, Roll. Works with MASTER TEMPO on or off.'};
 PICK.fx = 'both';
 function syncFx() {
   const on = $('#pk-fx-on').checked;
@@ -1363,7 +1473,9 @@ $$('#p-mods .pick > input[type=checkbox]').forEach(cb => cb.onchange = () => {
 });
 syncFx();
 /* the ticks are remembered (they used to be back to the defaults after every restart) */
-const PKID = {wave: 'wave', pads: 'pads', fx_on: 'fx', stems: 'stems', phase: 'phase', tfilter: 'tfilter', fps30: 'fps30', themes: 'themes', flac: 'flac'};
+const PKID = {wave: 'wave', pads: 'pads', fx_on: 'fx', stems: 'stems', phase: 'phase', tfilter: 'tfilter', fps30: 'fps30', listinfo: 'listinfo', doubles: 'doubles', pairs: 'pairs', energy: 'energy', fxrow: 'fxrow', setrec: 'setrec', endwarn: 'endwarn', mixout: 'mixout', phrases: 'phrases', endloop: 'endloop', settime: 'settime', themes: 'themes', flac: 'flac'};
+/* set helpers as one number: 1 track end, 2 safety loop, 4 set time, 8 mix out, 16 phrase colours */
+const assistBits = () => ['endwarn', 'endloop', 'settime', 'mixout', 'phrases'].reduce((n, k, i) => n | ($(`#pk-${k}-on`).checked ? 1 << i : 0), 0);
 function pickNow() {
   const p = Object.fromEntries(Object.entries(PKID).map(([k, id]) => [k, $('#pk-' + id + '-on').checked]));
   p.fx = PICK.fx; return p;
@@ -1448,6 +1560,8 @@ function modSel() {               /* the Mods page choices (cable + stick file) 
   const flac = $('#pk-flac-on').checked, opus = flac && !!(ST.lib_formats || {}).opus;
   const tfilter = $('#pk-tfilter-on').checked;
   const fps30 = $('#pk-fps30-on').checked;
+  const listinfo = $('#pk-listinfo-on').checked, doubles = $('#pk-doubles-on').checked, assist = assistBits(), pairs = tfilter && $('#pk-pairs-on').checked,
+    energy = tfilter && $('#pk-energy-on').checked, fxrow = touchfx && $('#pk-fxrow-on').checked, setrec = $('#pk-setrec-on').checked;
   const parts = [wave !== 'blue' ? 'colour waveforms' : 'stock waveforms'];
   if (pads) parts.push('PERFORM pads');
   if (themes) parts.push('themes');
@@ -1456,10 +1570,17 @@ function modSel() {               /* the Mods page choices (cable + stick file) 
   if (stems) parts.push('live stems');
   if (phase) parts.push('phase meter');
   if (tfilter) parts.push('track filter');
+  if (listinfo) parts.push('BPM + key in lists');
+  if (doubles) parts.push('instant doubles');
+  if (assist & 1) parts.push('track end warning');
+  if (assist & 2) parts.push('safety loop');
+  if (assist & 4) parts.push('set time');
+  if (assist & 8) parts.push('mix-out countdown');
+  if (assist & 16) parts.push('phrase colours');
   if (fps30) parts.push('30 fps screen (beta)');
   if (flac) parts.push(opus ? 'FLAC & Opus playback' : 'FLAC playback');
   if (LOOK.view !== 'classic') parts.unshift(lookName(LOOK.view)[0] + ' look');
-  return {mode: wave, pads, themes, liveks, touchfx, stems, phase, flac, opus, tfilter, fps30, label: parts.join(' · ')};
+  return {mode: wave, pads, themes, liveks, touchfx, stems, phase, flac, opus, tfilter, fps30, listinfo, doubles, assist, pairs, energy, fxrow, setrec, label: parts.join(' · ')};
 }
 $('#mlookgo').onclick = () => showTab('builder');
 $('#rbmap').onclick = async () => {
@@ -1513,6 +1634,28 @@ $('#tngo').onclick = async () => {
     ${c.fix ? `<button class="btn sm" data-tnfix="${c.fix}">${TNFIX[c.fix][0]}</button>` : ''}</div>`).join('');
   $$('[data-tnfix]').forEach(x => x.onclick = TNFIX[x.dataset.tnfix][1]);
 };
+$('#tnset').onclick = async () => {
+  if (!ST.stick) return toast('Plug your USB stick in and choose it first.', true);
+  const r = await api('/api/set/list', {}); if (!r) return;
+  if (!r.sets.length) return toast(r.error || 'No set on this stick yet. Install with Set recorder ticked, switch it on (UTILITY > SET RECORDER), play, then come back with the stick.', true);
+  let mix = '';
+  const p = ask('Set to DAW', 'Makes a folder in Music with one lined-up audio file per deck, the tracks, a Reaper project' + (r.live ? ' and an Ableton Live set' : '') + '. For Logic, drag the deck files in: they all start at the same moment.', 'Make it',
+    `<select class="field" id="setpl" style="width:100%;margin-top:10px">${r.sets.map((x, i) => `<option value="${x.n}">${i ? '' : 'Newest: '}${x.min} min, ${x.tracks} track${x.tracks === 1 ? '' : 's'}, ${x.decks} deck${x.decks === 1 ? '' : 's'}${x.first ? ', starts with ' + esc(x.first) : ''}</option>`).join('')}</select>
+     <button class="btn sm quiet" id="setmix" type="button" style="margin-top:8px">Add your recording of the mix (optional)</button>`);
+  $('#setmix').onclick = async e => { e.preventDefault(); const f = await pickFile('Choose the recording of this set'); if (f) { mix = f; $('#setmix').textContent = f.split(/[\\/]/).pop(); } };
+  if (!await p) return;
+  api('/api/set/make', {n: +$('#setpl').value, mix}).then(q => q && watch());
+};
+$('#tnrecap').onclick = async () => {
+  if (!ST.stick_ok) return toast('Choose your USB stick in Settings first.', true);
+  const l = await api('/api/histories'); if (!l) return;
+  if (!l.length) return toast('No play history on this stick yet. The deck writes one while you play.', true);
+  const p = ask('Gig recap', 'Your set as a tracklist to share, with BPMs and keys. The deck keeps a history on the stick each time you play.', 'Make it',
+    `<select class="field" id="recappl" style="width:100%;margin-top:10px">${l.map((x, i) => `<option value="${x.id}">${esc(x.name)} (${x.n} track${x.n === 1 ? '' : 's'})${i ? '' : ', the latest'}</option>`).join('')}</select>`);
+  if (!await p) return;
+  const r = await api('/api/recap', {id: +$('#recappl').value});
+  if (r) toast('Saved to Downloads and opened in your browser.');
+};
 $('#tncue').onclick = async () => {
   if (!ST.stick_ok) return toast('Choose your USB stick in Settings first.', true);
   const l = await api('/api/playlists'); if (!l) return;
@@ -1562,12 +1705,12 @@ $('#deckquick').onclick = async () => {
     api('/api/deck/quick', body).then(r => r && watch());
 };
 $('#deckgo').onclick = async () => {
-  const {mode: wave, pads, themes, liveks, touchfx, stems, phase, flac, opus, tfilter, fps30, label} = modSel();
+  const {mode: wave, pads, themes, liveks, touchfx, stems, phase, flac, opus, tfilter, fps30, listinfo, doubles, assist, pairs, energy, fxrow, setrec, label} = modSel();
   // same session plan as the server (studio/app.py INSTALL_STEPS, ~50 s each)
-  const mins = Math.round(((ST.surveyed ? 1 : 5) + 3 + 1 + 1 + 1 + 1 + 1 + 2 + (pads ? (stems ? 5 : 4) : 0) + (pads && (liveks || touchfx) ? 2 : 0) + (Object.keys(startv).length ? 1 : 0) + (themes ? 4 : 0) + (liveks ? 2 : 0) + (touchfx ? 4 : 0) + (phase ? 3 : 0) + (tfilter ? 2 : 0) + (fps30 ? 1 : 0) + (LOOK.view !== 'classic' ? 5 : 0) + (flac ? (opus ? 5 : 2) : 0)) * 70 / 60);
+  const mins = Math.round(((ST.surveyed ? 1 : 5) + 3 + 1 + 1 + 1 + 1 + 1 + 2 + (pads ? (stems ? 5 : 4) : 0) + (pads && (liveks || touchfx) ? 2 : 0) + (Object.keys(startv).length ? 1 : 0) + (themes ? 4 : 0) + (liveks ? 2 : 0) + (touchfx ? 4 : 0) + (phase ? 3 : 0) + (tfilter ? 2 : 0) + (fps30 ? 1 : 0) + (listinfo ? 1 : 0) + (doubles ? 1 : 0) + (LOOK.view !== 'classic' ? 5 : 0) + (flac ? (opus ? 5 : 2) : 0)) * 70 / 60);
   if (await ask('Install mods on the deck?',
     `${label}. It takes about ${mins} minutes, plus the moment you eject the stick when asked. Keep the USB stick out of the deck until the log asks for it. Nothing is written to the deck, so when it finishes the mods are in its memory: LEAVE THE DECK SWITCHED ON — switching it off returns it to stock.`, 'Install'))
-    api('/api/deck/install', {mode: wave, pads, themes, liveks, touchfx, stems, phase, flac, opus, tfilter, fps30}).then(r => r && watch());
+    api('/api/deck/install', {mode: wave, pads, themes, liveks, touchfx, stems, phase, flac, opus, tfilter, fps30, listinfo, doubles, assist, pairs, energy, fxrow, setrec}).then(r => r && watch());
 };
 
 /* ---- Theme Builder */
@@ -2089,6 +2232,7 @@ function modsLabel(m) {
   if (m.pads && m.stems !== false) p.push('live stems');
   if (m.phase) p.push('phase meter');
   if (m.tfilter) p.push('track filter');
+  if (m.assist) p.push('set helpers');
   if (m.fps30) p.push('30 fps screen (beta)');
   if (m.flac) p.push(m.opus ? 'FLAC & Opus' : 'FLAC');
   return p.join(' · ');
@@ -2100,7 +2244,7 @@ async function reinstall() {
   if (m.quick) return api('/api/stick/arm', {}).then(r => r && (toast('Half a minute. Then take the stick out of the deck and put it back in.'), watch()));
   api('/api/deck/install', {mode: m.mode, pads: m.pads, themes: m.themes, liveks: m.liveks,
     touchfx: !!m.touchfx, stems: m.stems !== false, phase: m.phase, brake: m.brake,
-    tfilter: !!m.tfilter, fps30: !!m.fps30,
+    tfilter: !!m.tfilter, fps30: !!m.fps30, listinfo: m.listinfo !== false, doubles: m.doubles !== false, assist: m.assist || 0, pairs: m.pairs !== false, energy: m.energy !== false, fxrow: m.fxrow !== false, setrec: m.setrec !== false,
     flac: !!m.flac, opus: !!m.opus}).then(r => r && watch());
 }
 async function offerReinstall() {

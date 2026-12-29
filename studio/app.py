@@ -97,7 +97,7 @@ UIHTML = os.path.join(BUNDLE, "studio", "ui.html") if FROZEN else os.path.join(H
 
 APP_SUPPORT = app_support_dir()
 # the app's own release number (GitHub release tag v<APP_VERSION>)
-APP_VERSION = "2.2.1"
+APP_VERSION = "2.3"
 RELEASES_API = "https://api.github.com/repos/inter55/xdj-mod-studio/releases/latest"
 RELEASES_PAGE = "https://github.com/inter55/xdj-mod-studio/releases/latest"
 SETTINGS = os.path.join(APP_SUPPORT, "studio.json")
@@ -1886,6 +1886,10 @@ INSTALL_STEPS = [          # sessions per step (mock-deck measured 2026-10-12)
     ("5x", "TOUCH FX (no audio-chip restart)", 4),   # engine probe + install, screen survey + install
     ("5y", "Title-bar key + double-tap MASTER TEMPO", 2),   # survey + install
     ("5j", "Beat-jump retry (quick taps all land)", 2),     # survey + install
+    ("5p", "Instant doubles", 2),                           # survey + install
+    ("5s", "Set helpers", 2),                               # survey + install
+    ("5o", "Set recorder", 2),                              # survey + install
+    ("5q", "BPM and key in the track lists", 2),            # survey + install
     ("5r", "30 fps screen (beta)", 1),
     ("5w", "Your screen look", 5),
     ("5z", "Your starting settings", 1),
@@ -2167,9 +2171,34 @@ def j_look_send(log, prog):
     prog(1.0, "Your look is on the deck")
 
 
+def pairs_file(what="pairs"):
+    """SMART's tables, made from the stick: "pairs" = "goes well with", from its play
+    history (tools/pairs.py), "energy" = how much each track drives (tools/energy.py)
+    -> the file's path, "" when there is no stick or nothing to say yet"""
+    try:
+        import tempfile
+        t = os.path.join(ROOT, "tools")
+        if t not in sys.path:
+            sys.path.append(t)
+        if what == "energy":
+            import energy as EN
+            data, n = EN.energy_table(stick_path())
+        else:
+            import pairs as PR
+            data, n = PR.pairs_table(stick_path())
+        if not n:
+            return ""
+        p = os.path.join(tempfile.gettempdir(), f"xdj_{what}_{os.getpid()}.bin")
+        with open(p, "wb") as f:
+            f.write(data)
+        return p
+    except Exception:
+        return ""
+
+
 def install_args(mode, pads=True, themes=True, liveks=False, stems=True,
                  phase=False, brake=0.0, flac=True, opus=False, touchfx=False,
-                 tfilter=False, fps30=False, look=""):
+                 tfilter=False, fps30=False, look="", listinfo=True, doubles=True, assist=0, pairs=True, energy=True, fxrow=True, setrec=True):
     """tools/deck_session.py options for a Mods-page selection (the cable
     install and the USB-stick pack record the very same install)."""
     args = ["--mode", mode]
@@ -2187,6 +2216,22 @@ def install_args(mode, pads=True, themes=True, liveks=False, stems=True,
         args.append("--phasemeter")
     if tfilter:
         args.append("--trackfilter")         # BROWSE track filter (UTILITY rows)
+        pf = pairs_file() if pairs else ""
+        if pf:
+            args += ["--pairs", pf]          # tracks mixed together before come first in SMART
+        pf = pairs_file("energy") if energy else ""
+        if pf:
+            args += ["--energy", pf]         # SMART: more / less energy than what is playing
+    if setrec:
+        args.append("--setrec")              # writes the set down for a DAW project (tools/setlog.py)
+    if touchfx and pads and not fxrow:
+        args.append("--no-fxrow")            # TOUCH FX without presets and ECHO OUT
+    if assist:
+        args += ["--assist", str(int(assist) & 31)]   # set helpers (step 5s)
+    if not doubles:
+        args.append("--no-doubles")          # hold SYNC = the linked deck's track (step 5p)
+    if not listinfo:
+        args.append("--no-listinfo")         # BPM + key next to every track (step 5q)
     if fps30:
         args.append("--fps30")               # 30 fps screen (beta: not deck-tested)
     if bands():
@@ -2204,14 +2249,16 @@ def install_args(mode, pads=True, themes=True, liveks=False, stems=True,
     return args
 
 
-PACK_KEYS = ("mode", "pads", "themes", "liveks", "stems", "phase", "brake", "flac", "opus", "touchfx", "tfilter", "fps30")
+PACK_KEYS = ("mode", "pads", "themes", "liveks", "stems", "phase", "brake", "flac", "opus", "touchfx", "tfilter", "fps30", "listinfo", "doubles", "assist", "pairs", "energy", "fxrow", "setrec")
 
 
 def pack_args(sel):
     """-> (the recording's options, the same without paths, own design or None)"""
     args = install_args(**sel) + start_args(sel.get("mode"), sel.get("themes", True))
-    plain = [os.path.basename(a) if a.endswith(".json") else a for a in args]
-    return args, plain, (settings().get("look") or {}).get("screen") if args != plain else None
+    # (the pairs change with every set played: that alone does not make the stick's file an old one)
+    plain = [os.path.basename(a) if a.endswith(".json") else "stick" if "xdj_pairs_" in a or "xdj_energy_" in a else a for a in args]
+    own = any(a.endswith(".json") for a in args)
+    return args, plain, (settings().get("look") or {}).get("screen") if own else None
 
 
 def mods_state(b):
@@ -2238,6 +2285,67 @@ def cue_sheet(pid):
     import pathlib
     page = K.sheet(stick_path(), int(pid or 0), AC.read_cues)
     dst = os.path.join(os.path.expanduser("~/Downloads"), "XDJ cue sheet.html")
+    with open(dst, "w", encoding="utf-8") as f:
+        f.write(page)
+    if not os.environ.get("XDJ_NO_REVEAL"):
+        webbrowser.open(pathlib.Path(dst).as_uri())
+    return dst
+
+
+def set_log():
+    return os.path.join(stick_path(), "XDJMODS", "SET.LOG")
+
+
+def recorded_sets():
+    """the sets the deck wrote down on this stick, the newest first"""
+    import setlog as SL
+    try:
+        with open(set_log(), "rb") as f:
+            raw = f.read()
+        out = []
+        for i, ev in enumerate(SL.sets(raw), 1):
+            cs, me = SL.clips(ev)
+            if not cs:
+                continue
+            d = max(c.end for c in cs) - min(c.start for c in cs)
+            out.append({"n": i, "min": round(d / 60, 1), "tracks": len({(c.player, c.track["id"]) for c in cs}),
+                        "decks": len({c.player for c in cs}), "first": next((c.track["title"] for c in cs if c.track["title"]), "")})
+        return {"sets": out[::-1], "live": bool(SL.live_template())}
+    except FileNotFoundError:
+        return {"sets": []}
+    except (SL.SetError, OSError) as e:
+        return {"sets": [], "error": str(e)}
+
+
+def j_set_daw(log, prog, n, mix):
+    """a recorded set as a DAW project, in the Music folder"""
+    import setlog as SL
+    with open(set_log(), "rb") as f:
+        raw = f.read()
+    base = os.path.join(os.path.expanduser("~"), "Music", "XDJ Mod Studio sets")
+    name, k = time.strftime("Set %Y-%m-%d"), 1
+    while os.path.exists(os.path.join(base, name + (f" {k}" if k > 1 else ""))):
+        k += 1
+    out = os.path.join(base, name + (f" {k}" if k > 1 else ""))
+    try:
+        SL.make(raw, stick_path(), out, int(n) - 1, mix or None, log, lambda f, note="": prog(f, note or None))
+    except SL.SetError as e:
+        shutil.rmtree(out, ignore_errors=True)
+        raise RuntimeError(str(e)) from None
+    except FileNotFoundError as e:
+        if "ffmpeg" in str(e):
+            raise RuntimeError("this needs ffmpeg, which is not on this computer yet") from None
+        raise
+    log(f"Folder: {out}")
+    reveal(out)
+
+
+def gig_recap(hid):
+    """a play history of the deck as a page to share -> Downloads, opened"""
+    from studio import stickcheck as K
+    import pathlib
+    name, page = K.recap(stick_path(), int(hid or 0))
+    dst = os.path.join(os.path.expanduser("~/Downloads"), "XDJ set " + re.sub(r"[^\w ()-]", "_", name) + ".html")
     with open(dst, "w", encoding="utf-8") as f:
         f.write(page)
     if not os.environ.get("XDJ_NO_REVEAL"):
@@ -2439,7 +2547,7 @@ not look stock refuses the whole file and stays as it is).
 def j_deck_install(log, prog, mode, pads=True,
                    themes=True, liveks=False, stems=True, phase=False,
                    brake=0.0, flac=True, opus=False, touchfx=False, tfilter=False,
-                   fps30=False):
+                   fps30=False, listinfo=True, doubles=True, assist=0, pairs=True, energy=True, fxrow=True, setrec=True):
     if deck_ready():
         raise RuntimeError(deck_ready())
     try:
@@ -2449,12 +2557,12 @@ def j_deck_install(log, prog, mode, pads=True,
                          "phase": bool(phase),
                          "brake": float(brake or 0), "flac": bool(flac),
                          "opus": bool(opus), "touchfx": bool(touchfx and pads),
-                         "tfilter": bool(tfilter), "fps30": bool(fps30)}
+                         "tfilter": bool(tfilter), "fps30": bool(fps30), "listinfo": bool(listinfo), "doubles": bool(doubles), "assist": int(assist or 0) & 31, "pairs": bool(pairs), "energy": bool(energy), "fxrow": bool(fxrow), "setrec": bool(setrec)}
     except Exception:
         pass
     args = ["tools/deck_session.py"] + install_args(mode, pads, themes, liveks, stems,
                                                     phase, brake, flac, opus, touchfx,
-                                                    tfilter, fps30, look_arg())
+                                                    tfilter, fps30, look_arg(), listinfo, doubles, assist, pairs, energy, fxrow, setrec)
     args += start_args(mode, themes)
     summ = StepSum()
     if not look_arg():
@@ -2484,6 +2592,14 @@ def j_deck_install(log, prog, mode, pads=True,
         plan["5t"] = 0
     if not fps30:
         plan["5r"] = 0
+    if not listinfo:
+        plan["5q"] = 0
+    if not assist:
+        plan["5s"] = 0
+    if not doubles:
+        plan["5p"] = 0
+    if not setrec:
+        plan["5o"] = 0
     if "--start" not in args:
         plan["5z"] = 0
     plan["5w"] = plan_look
@@ -2611,7 +2727,8 @@ def upd_start(mode):
     return t
 
 
-def j_upd_build(log, prog, upd, mode, pads, versions, banner, extras=(), logo=None):
+def j_upd_build(log, prog, upd, mode, pads, versions, banner, extras=(), logo=None,
+                english=False, themes=(), assist=0):
     """PERMANENT mode: build a modded update file from the user's OWN
     official XDJ-700 v1.15 .UPD (tools/permanent_build.py), then boot it in
     the emulator from reset. Writes a file only -- the app never flashes."""
@@ -2628,6 +2745,12 @@ def j_upd_build(log, prog, upd, mode, pads, versions, banner, extras=(), logo=No
         args += ["--extras", ",".join(extras)]
     if logo:
         args += ["--boot-logo", logo]
+    if english:
+        args.append("--english")
+    if "assist" in extras:
+        args += ["--assist", str(assist)]
+    if "themes" in extras and themes:
+        args += ["--themes", ",".join(themes)]
     start = upd_start(mode) if (extras or pads or versions) else ""
     if start:
         args += ["--start", start]
@@ -2639,16 +2762,20 @@ def j_upd_build(log, prog, upd, mode, pads, versions, banner, extras=(), logo=No
         if "does not fit the flash slot" in txt:
             raise RuntimeError(
                 "this set of mods does not fit in the update file's free space. "
-                "Leave out the phase meter or 8 hot cues (Touch FX is the "
-                "biggest extra), or use the USB-stick route instead, where "
-                "everything fits. Nothing was written.")
+                "Untick something (the page shows how much room each one takes), "
+                "keep only the English messages, or use the USB-stick route "
+                "instead, where everything fits. Nothing was written.")
         raise RuntimeError("build refused -- see log (nothing was written)")
     prog(0.35, "Boot-testing it in the emulator (about 4 minutes)", eta=260)
     os.environ.setdefault("XDJ_SHOTS", os.path.join(out_dir, "boot-test"))
     if start:
         os.environ["START"] = start
+    if "fxbig" in extras:            # its engine goes into the audio chip: test with the real one
+        os.environ["XDJ_DSP_EMU"] = "1"
     rc, txt = run_tool(log, ["tools/permanent_build.py", "--emu", out])
     os.environ.pop("START", None)
+    if "fxbig" in extras:
+        os.environ.pop("XDJ_DSP_EMU", None)
     if rc or "RESULT: PASS" not in txt:
         bad = out + ".FAILED-BOOT-TEST"
         os.replace(out, bad)
@@ -2661,7 +2788,7 @@ def j_upd_build(log, prog, upd, mode, pads, versions, banner, extras=(), logo=No
             extras="".join(f"- {n} (copied into place at every power-on)\n"
                            for n in names) or "- (no extras ticked)\n",
             usb=", ".join([n for e, n in UPD_EXTRA_NAMES.items() if e not in extras]
-                          + ["theme switching", "FLAC & Opus"])))
+                          + ["the new screen looks", "FLAC & Opus"])))
     log(f"ready: {out} -- firmware {banner}; read READ ME FIRST.txt before "
         "flashing")
     three_band_note(log, mode)
@@ -2717,14 +2844,23 @@ def lib_formats(root):
 
 
 UPD_EXTRAS = ("centre", "phasemeter", "hotcue8", "stems", "keyshift", "touchfx",
-              "utility")  # utility: always baked (1.0)
+              "utility", "trackfilter", "titlekey", "listinfo", "doubles", "assist", "setrec",
+              "themes", "fxbig")  # utility: always baked (1.0)
 UPD_EXTRA_NAMES = {"centre": "coloured centre waveform",
                    "phasemeter": "phase meter",
                    "hotcue8": "8 hot cues (HOT CUE tab paging)",
                    "stems": "live stems (STEMS tab)",
                    "keyshift": "live key shift (KEY SHIFT tab, MASTER TEMPO on)",
                    "touchfx": "Touch FX + live key shift (X/Y pad: Filter, Crush, Gate, Pitch)",
-                   "utility": "mod settings in UTILITY (hold MENU)"}
+                   "utility": "mod settings in UTILITY (hold MENU)",
+                   "listinfo": "BPM and key in the track lists",
+                   "trackfilter": "SMART, MY SET and the track filter",
+                   "titlekey": "the shifted key in the title bar",
+                   "doubles": "instant doubles (hold SYNC)",
+                   "assist": "set helpers (track end, mix out, phrase colours, safety loop, set time)",
+                   "setrec": "set recorder (writes your set down on the stick)",
+                   "themes": "colour themes (UTILITY > THEME)",
+                   "fxbig": "all Touch FX effects + BUILD UP (ready about 25 seconds after power-on)"}
 
 UPD_README = """XDJ-700 MODDED UPDATE FILE (firmware {banner})
 
@@ -3124,10 +3260,10 @@ class H(BaseHTTPRequestHandler):
             if u.path == "/api/profiles":
                 from studio import profiles as PF
                 return self.send(PF.listing(PROFILES))
-            if u.path == "/api/playlists":
+            if u.path in ("/api/playlists", "/api/histories"):
                 from studio import stickcheck as K
                 try:
-                    return self.send(K.playlists(stick_path()))
+                    return self.send((K.playlists if u.path == "/api/playlists" else K.histories)(stick_path()))
                 except Exception:
                     return self.send({"error": "no rekordbox library on this stick"}, code=400)
             if u.path == "/api/tracks":
@@ -3530,6 +3666,18 @@ class H(BaseHTTPRequestHandler):
                 return self.send(mods_state(b))
             if p == "/api/ready":
                 return self.send(ready_check(b))
+            if p == "/api/recap":
+                try:
+                    return self.send({"path": gig_recap(b.get("id"))})
+                except (ValueError, OSError) as e:
+                    return self.send({"error": str(e)}, code=400)
+            if p == "/api/set/list":
+                return self.send(recorded_sets())
+            if p == "/api/set/make":
+                mix = str(b.get("mix") or "")
+                if mix and not os.path.isfile(mix):
+                    return self.send({"error": "that recording is not there any more"}, code=400)
+                return self.send({"job": job("Make a DAW project of a set", j_set_daw, int(b.get("n") or 0), mix)})
             if p == "/api/cuesheet":
                 try:
                     return self.send({"path": cue_sheet(b.get("id"))})
@@ -3687,6 +3835,14 @@ class H(BaseHTTPRequestHandler):
                 pads = bool(b.get("pads", True))
                 extras = tuple(e for e in UPD_EXTRAS if e in (b.get("extras") or ())
                                and (pads or e not in ("hotcue8", "stems", "touchfx")))
+                if "touchfx" not in extras:      # the full engine is TOUCH FX's
+                    extras = tuple(e for e in extras if e != "fxbig")
+                if not pads:
+                    extras = tuple(e for e in extras if e != "doubles")
+                if not int(b.get("assist") or 0) & 31:
+                    extras = tuple(e for e in extras if e != "assist")
+                import mods.themes as _T
+                names = [t for t in (b.get("themes") or ()) if t in _T.THEMES and t != "light"][:5]
                 if "touchfx" in extras:          # 1.4: the Touch FX engine carries key shift
                     extras = tuple(e for e in extras if e != "keyshift")
                 logo = os.path.expanduser((b.get("logo") or "").strip()) or None
@@ -3696,7 +3852,8 @@ class H(BaseHTTPRequestHandler):
                 return self.send({"job": job("Build permanent update (UPD)", j_upd_build,
                                              upd, b.get("mode", "rgb"), pads,
                                              bool(b.get("versions", True)), banner,
-                                             extras, logo)})
+                                             extras, logo, bool(b.get("english")), names,
+                                             int(b.get("assist") or 0) & 31)})
             if p == "/api/stick/pack":
                 sel = {k: b[k] for k in PACK_KEYS if k in b}
                 sel["look"] = look_arg()
@@ -3736,7 +3893,12 @@ class H(BaseHTTPRequestHandler):
                                              bool(b.get("opus", False)),
                                              bool(b.get("touchfx", False)),
                                              bool(b.get("tfilter", False)),
-                                             bool(b.get("fps30", False)))})
+                                             bool(b.get("fps30", False)),
+                                             bool(b.get("listinfo", True)),
+                                             bool(b.get("doubles", True)),
+                                             int(b.get("assist") or 0) & 31,
+                                             bool(b.get("pairs", True)),
+                                             bool(b.get("energy", True)), bool(b.get("fxrow", True)), bool(b.get("setrec", True)))})
         except (BrokenPipeError, ConnectionResetError):
             raise
         except Exception as e:

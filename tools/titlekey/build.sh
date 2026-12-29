@@ -12,7 +12,8 @@ BASE=${TK_BASE:-0x0976F000}
 mkdir -p "$OUT"
 cd "$ROOT/tools/titlekey"
 "$ROOT/.venv/bin/python" mkglyphs.py >/dev/null
-"$SH/sh-elf-gcc" -m4-nofpu -mdiv=call-div1 -ml -Os -Wall -ffreestanding -fno-builtin \
+TF=$(awk '$3=="_tfx_fine"{print "-DTFX_FINE=0x"$1"u"}' "$ROOT/build/touchfx/tfx.syms" 2>/dev/null || true)   # cents of the key (build touchfx first)
+"$SH/sh-elf-gcc" $TF -m4-nofpu -mdiv=call-div1 -ml -Os -Wall -ffreestanding -fno-builtin \
   -ffunction-sections -fdata-sections -nostdlib -Wl,--gc-sections -Wl,-e,_tk_entry \
   -Wl,--section-start=.entry=$BASE -Wl,-Ttext=$(printf '0x%X' $((BASE + 0x80))) \
   -o "$OUT/tk.elf" tkhook.S tk.c -lgcc

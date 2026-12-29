@@ -51,8 +51,10 @@ def scenario(snap, kind, secs):
         mem.dev.panel_frame = frame or panl.build_frame()
         c.run(limit=n)
 
-    F.mt_on(m)
-    info["mt"] = mem.r8(TF.MTW) == 1
+    MT = os.environ.get("MT", "1") == "1"         # MT=0: MASTER TEMPO off (2026-12-28; echo kinds only)
+    if MT:
+        F.mt_on(m)
+    info["mt"] = (mem.r8(TF.MTW) == 1) == MT
     PP.install(mem, PP.featbits(fxword=True))     # TOUCH FX owns the word
     s = TF.install(mem)
     mem.w16(TF.NOPSITE, 0x0009)
@@ -104,6 +106,15 @@ def scenario(snap, kind, secs):
         tap(kr)
         run(6_000_000)
         info["rtkey"] = mem.r8(PP.RTKEY)
+    if kind == "finekey":                          # +1, tab again (0.10), [>] five times
+        import vredirect as VR
+        mem.w32(VR.VTBL + 8, 0)
+        kr, kt = (PP.KSR[0] + PP.KSR[2] // 2, PP.KSR[1] + PP.KSR[3] // 2), (16 + 46, PP.TAB_Y[2] + 7)
+        tap(kt); tap(kr); run(6_000_000); tap(kt)
+        for _ in range(5):
+            tap(kr)
+        run(6_000_000)
+        f = v("tfx_fine"); info["cents"] = mem.r8(PP.RTKEY) * 100 + (f - (1 << 32) if f >> 31 else f)
     if kind == "keyfx":
         tap(TF.TAB)
         info["panel"] = v("tfx_mode") == 1
@@ -165,6 +176,15 @@ def main():
     if "echo" in r:
         c = r["ctlecho"]
         e = r["echo"]
+        # the two runs can start a few blocks apart (a touch waits until the panel
+        # saw it): line them up on the music itself first
+        A, B = e["audio"].mean(1), c["audio"].mean(1)
+        z = 1 << 18
+        cc = np.fft.irfft(np.fft.rfft(A, z) * np.conj(np.fft.rfft(B, z)), z)
+        lag = int(np.argmax(cc)); lag -= z * (lag > z // 2)
+        print(f"  echo run starts {-lag} frames later than its control", flush=True)
+        if lag > 0: e["audio"] = e["audio"][lag:]; e["cut"] -= lag
+        elif lag < 0: c["audio"] = c["audio"][-lag:]
         n = min(e["cut"], len(c["audio"]))
         f, g = e["audio"][:n].mean(1), c["audio"][:n].mean(1)
         want = 44100 * 30 / e["bpm"]
@@ -178,6 +198,13 @@ def main():
         t = np.sqrt(np.mean((e["audio"][q] - c["audio"][q]) ** 2)) / np.sqrt(np.mean(c["audio"][q] ** 2))
         chk(f"echo rings on after the finger lifts ({t:.2f} of the music)", 0.05 < t < 1.3)
         chk("echo: position, no error", e["err"] is None and abs(e["pos"] - c["pos"]) <= 3)
+    chk("MASTER TEMPO as asked", all(x["mt"] for x in r.values()))
+    if "finekey" in r:
+        k = r["finekey"]
+        chk(f"fine key by touch: {k['cents']} cents, word {k['word']:#x}", k["cents"] == 150 and k["word"] == 0xC0000000 | 150)
+        sh = P.pitch_shift(k["audio"].mean(1), r["ctl"]["audio"].mean(1))
+        chk(f"fine key: pitch {sh:+.2f} st (want +1.50)", abs(sh - 1.5) <= 0.2)
+        chk("fine key: tempo kept", abs(k["pos"] - r["ctl"]["pos"]) <= 3 and k["err"] is None)
     if "key" not in r or "keyfx" not in r:
         print("RESULT:", "PASS" if ok else "FAIL")
         return 0 if ok else 1

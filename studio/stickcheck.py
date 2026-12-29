@@ -7,10 +7,12 @@
 Everything here only READS the stick, except write_note() (a small text file
 next to PACK.BIN). What the deck plays: XDJ-700 manual (MP3, AAC, WAV, AIFF;
 44.1 / 48 kHz, 16 / 24 bit; sticks in FAT, FAT32 or HFS+)."""
+import colorsys
 import hashlib
 import html
 import json
 import os
+import re
 import subprocess
 import sys
 
@@ -299,4 +301,95 @@ td,th{{padding:5px 8px 5px 0;border-bottom:1px solid #ccc;vertical-align:top}}td
 <button onclick="print()">Print</button><h1>{e(name)}</h1><p>{len(ts)} tracks, {total // 3600} h {total // 60 % 60:02d} min</p>
 <table><thead><tr><th class=n>#</th><th>Track</th><th class=n>BPM</th><th>Key</th><th class=n>Length</th><th>Hot cues</th></tr></thead>
 <tbody>{''.join(rows)}</tbody></table></html>
+"""
+
+
+# --------------------------------------------------------------- gig recap --
+def _camelot(k):
+    """"F#m", "8A", "1m" -> (number, minor) or None"""
+    k = (k or "").strip().replace("\u266f", "#").replace("\u266d", "b")
+    m = re.fullmatch(r"(\d{1,2})([ABabmd])", k)
+    if m and 1 <= int(m[1]) <= 12:
+        n, c = int(m[1]), m[2].lower()
+        return (n, c == "a") if c in "ab" else ((n + 6) % 12 + 1, c == "m")
+    m = re.fullmatch(r"([A-Ga-g])([#b]?)(m|min)?(aj)?", k)
+    if not m:
+        return None
+    pc = ("C D EF G A B".index(m[1].upper()) + {"#": 1, "b": -1, "": 0}[m[2]]) % 12
+    minor = bool(m[3]) and not m[4]
+    return ((pc + 3 if minor else pc) * 7 + 7) % 12 + 1, minor
+
+
+def _mixes(a, b):
+    a, b = _camelot(a), _camelot(b)
+    if not a or not b:
+        return None
+    d = (a[0] - b[0]) % 12
+    return d in (0, 1, 11) if a[1] == b[1] else d == 0
+
+
+def histories(stick):
+    """the deck's own play histories on the stick, newest first: [{id, name, n}]"""
+    db, n = _pdb(stick), {}
+    for h in db.history_entries:
+        n[h.playlist_id] = n.get(h.playlist_id, 0) + 1
+    return sorted(({"id": h.id, "name": h.name, "n": n[h.id]} for h in db.history_playlists if n.get(h.id)), key=lambda h: -h["id"])
+
+
+def recap(stick, hid):
+    """-> (name, page as HTML) of play history hid: the set as a tracklist to
+    share, with a few numbers about it"""
+    db = _pdb(stick)
+    tr = {t.id: t for t in db.tracks}
+    art, key = {a.id: a.name for a in db.artists}, {k.id: k.name for k in db.keys}
+    name = next((h.name for h in db.history_playlists if h.id == hid), None)
+    es = sorted((h for h in db.history_entries if h.playlist_id == hid), key=lambda h: h.entry_index)
+    ts, gone = [tr[h.track_id] for h in es if h.track_id in tr], sum(h.track_id not in tr for h in es)
+    if name is None or not ts:
+        raise ValueError("nothing played from this stick is left in that history")
+    e = html.escape
+    info = [(art.get(t.artist_id) or "", t.title or t.filename or "?", t.tempo / 100, key.get(t.key_id) or "") for t in ts]
+    fits = [_mixes(a[3], b[3]) for a, b in zip(info, info[1:])]
+    known, bpm = [f for f in fits if f is not None], [i[2] for i in info if i[2]]
+    stats = [(str(len(ts)), "track" if len(ts) == 1 else "tracks")]
+    if bpm:
+        stats.append((f"{min(bpm):.0f}-{max(bpm):.0f}" if round(min(bpm)) != round(max(bpm)) else f"{bpm[0]:.0f}", "BPM"))
+    if known:
+        stats.append((f"{100 * sum(known) // len(known)} %", "mixed in key"))
+    ks = [i[3] for i in info if i[3]]
+    if len(ks) > 1:
+        stats.append((max(dict.fromkeys(ks), key=ks.count), "favourite key"))
+    rows = []
+    for n, (a, t, b, k) in enumerate(info, 1):
+        c = _camelot(k)
+        r, g, bl = colorsys.hsv_to_rgb((c[0] * 30 + 120) % 360 / 360, .62 if c[1] else .45, .92 if c[1] else 1) if c else (.42, .44, .48)
+        fit = fits[n - 2] if n > 1 else None
+        rows.append(f"<li{' class=fit' if fit else ''}><i>{n}</i><div class=t><b>{e(t)}</b><span>{e(a)}</span></div>"
+                    f"<em>{f'{b:.0f}' if b else ''}</em><kbd style='background:rgb({r * 255:.0f},{g * 255:.0f},{bl * 255:.0f})'>{e(k) or '-'}</kbd></li>")
+    text = "\n".join(f"{n}. {a + ' - ' if a else ''}{t}" for n, (a, t, _, _) in enumerate(info, 1))
+    note = f"<p>{_n([0] * gone, 'track')} not on the stick any more {'is' if gone == 1 else 'are'} left out.</p>" if gone else ""
+    # the app's own look (studio/ui.html :root), the same blue head as MY SET on the deck
+    return name, f"""<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>My set</title>
+<style>:root{{--bg:#0e0f12;--panel:#16181c;--raise:#1d1f25;--line:#2a2d35;--text:#eceef2;--dim:#a0a4af;--blue:#3d8bff;--fit:#19d3c5}}
+@media (prefers-color-scheme:light){{:root{{--bg:#f4f5f8;--panel:#fff;--raise:#eef0f4;--line:#dfe2e8;--text:#16181d;--dim:#555b67;--blue:#2f6fe0;--fit:#0b9c90}}}}
+*{{box-sizing:border-box}}body{{font:14px/1.4 -apple-system,BlinkMacSystemFont,"SF Pro Text","Helvetica Neue",Arial,sans-serif;margin:0;background:var(--bg);color:var(--text);padding:32px 16px;-webkit-font-smoothing:antialiased}}
+main{{max-width:680px;margin:auto}}.c{{background:var(--panel);border:1px solid var(--line);border-radius:14px;overflow:hidden}}
+header{{background:var(--blue);color:#fff;padding:16px 20px}}h1{{font-size:24px;font-weight:700;letter-spacing:-.02em;line-height:1.2;margin:0;outline:none}}
+.s{{display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));border-bottom:1px solid var(--line)}}
+.s div{{padding:14px 20px}}.s div+div{{border-left:1px solid var(--line)}}
+.s b{{display:block;font-size:22px;font-weight:650;letter-spacing:-.01em;font-variant-numeric:tabular-nums}}.s span,p{{color:var(--dim);font-size:12.5px}}ol{{list-style:none;margin:0;padding:0}}
+li{{display:flex;align-items:center;gap:14px;padding:10px 20px;position:relative;break-inside:avoid}}li+li{{border-top:1px solid var(--line)}}
+li.fit::before{{content:"";position:absolute;right:43px;top:-9px;height:18px;width:4px;border-radius:2px;background:var(--fit);z-index:1}}
+i{{width:22px;text-align:right;color:var(--dim);font-style:normal;font-variant-numeric:tabular-nums}}.t{{flex:1;min-width:0}}.t b{{font-weight:600}}
+.t b,.t span{{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}}.t span{{color:var(--dim);font-size:12.5px}}
+em{{font-style:normal;width:34px;text-align:right;font-variant-numeric:tabular-nums}}kbd{{font:600 13px -apple-system,Arial,sans-serif;color:#101216;border-radius:6px;padding:4px 0;width:50px;text-align:center}}
+nav{{display:flex;gap:8px;align-items:center;margin:16px 2px}}nav span{{color:var(--dim);font-size:12.5px;margin-left:auto}}
+button{{font:600 13.5px -apple-system,Arial,sans-serif;color:var(--text);background:var(--raise);border:1px solid var(--line);border-radius:999px;padding:7px 14px;cursor:pointer}}
+button:first-child{{background:var(--blue);border-color:var(--blue);color:#fff}}button:hover{{filter:brightness(1.1)}}
+@media print{{nav{{display:none}}body{{padding:0;print-color-adjust:exact;-webkit-print-color-adjust:exact}}}}</style>
+<main><div class=c><header><h1 contenteditable spellcheck="false">My set</h1></header><div class=s>{''.join(f'<div><b>{e(a)}</b><span>{b}</span></div>' for a, b in stats)}</div>
+<ol>{''.join(rows)}</ol></div>{note}
+<nav><button id=c>Copy tracklist</button><button onclick="print()">Save as PDF</button><span>Click the title to name your set</span></nav>
+<textarea id=x hidden>{e(text)}</textarea></main>
+<script>c.onclick=async()=>{{x.hidden=false;x.select();try{{await navigator.clipboard.writeText(x.value)}}catch(e){{document.execCommand('copy')}}x.hidden=true;c.textContent='Copied'}}</script></html>
 """

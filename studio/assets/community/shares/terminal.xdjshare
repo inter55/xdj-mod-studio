@@ -1,0 +1,145 @@
+{
+ "format": "xdj-share",
+ "version": 1,
+ "kind": "screen",
+ "name": "terminal",
+ "title": "Terminal",
+ "author": "XDJ Mod Studio",
+ "description": "Green on black, like an old computer.",
+ "screen": {
+  "name": "terminal",
+  "font": "jost",
+  "radius": 0,
+  "caps": true,
+  "colors": {
+   "bg": "#020804",
+   "panel": "#06160b",
+   "text": "#54ff8a",
+   "dim": "#2b8f4c",
+   "accent": "#54ff8a",
+   "warn": "#ffd84a",
+   "low": "#1f9e48",
+   "mid": "#35d068",
+   "high": "#b6ffcd"
+  },
+  "items": [
+   {
+    "type": "text",
+    "x": 14,
+    "y": 8,
+    "w": 220,
+    "h": 20,
+    "text": "XDJ-700 READY",
+    "color": "dim",
+    "weight": 500,
+    "align": "left",
+    "caps": true
+   },
+   {
+    "type": "title",
+    "x": 14,
+    "y": 32,
+    "w": 620,
+    "h": 30,
+    "color": "text"
+   },
+   {
+    "type": "artist",
+    "x": 14,
+    "y": 64,
+    "w": 620,
+    "h": 18,
+    "color": "dim"
+   },
+   {
+    "type": "burger",
+    "x": 746,
+    "y": 10,
+    "w": 44,
+    "h": 40
+   },
+   {
+    "type": "line",
+    "x": 14,
+    "y": 90,
+    "w": 772,
+    "h": 1,
+    "color": "dim"
+   },
+   {
+    "type": "waveform",
+    "x": 0,
+    "y": 96,
+    "w": 800,
+    "h": 190,
+    "playhead": 0.33,
+    "zoom": 2,
+    "style": "mono",
+    "played": 0.42
+   },
+   {
+    "type": "line",
+    "x": 14,
+    "y": 292,
+    "w": 772,
+    "h": 1,
+    "color": "dim"
+   },
+   {
+    "type": "time",
+    "x": 8,
+    "y": 298,
+    "w": 300,
+    "h": 108,
+    "tile": false,
+    "accent": false,
+    "label": true
+   },
+   {
+    "type": "bpm",
+    "x": 316,
+    "y": 298,
+    "w": 200,
+    "h": 108,
+    "tile": false,
+    "accent": false,
+    "label": true
+   },
+   {
+    "type": "key",
+    "x": 524,
+    "y": 298,
+    "w": 120,
+    "h": 108,
+    "tile": false,
+    "accent": false,
+    "label": true
+   },
+   {
+    "type": "tempo",
+    "x": 652,
+    "y": 298,
+    "w": 136,
+    "h": 108,
+    "tile": false,
+    "accent": false,
+    "label": true
+   },
+   {
+    "type": "beat",
+    "x": 14,
+    "y": 410,
+    "w": 160,
+    "h": 14
+   },
+   {
+    "type": "overview",
+    "x": 14,
+    "y": 428,
+    "w": 772,
+    "h": 38,
+    "tile": false
+   }
+  ]
+ }
+}

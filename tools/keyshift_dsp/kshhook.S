@@ -36,6 +36,10 @@ _ksh_flag:   .long 0             /* installer writes 'KSH1'/'KSH0'/'KSHP' */
 _ksh_status: .long 0             /* see ksh.c                          */
         .global _ksh_tries
 _ksh_tries:  .long 0
+#ifdef KSHBOOT
+        .global _ksh_eng
+_ksh_eng:    .long 0             /* &tfx_engine, set to 2 when it is in */
+#endif
         .global _ksh_dbg
 _ksh_dbg:    .long 0,0,0,0,0,0,0,0	/* diagnostic snapshots, see ksh.c  */
              .long 0,0,0,0,0,0,0,0             /* 16 words total          */

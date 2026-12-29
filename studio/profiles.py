@@ -7,7 +7,7 @@ import os
 import re
 
 EXT = ".xdjprofile"
-MODS = ("wave", "pads", "fx_on", "stems", "phase", "tfilter", "fps30", "themes", "flac")
+MODS = ("wave", "pads", "fx_on", "stems", "phase", "tfilter", "fps30", "listinfo", "doubles", "pairs", "energy", "fxrow", "setrec", "endwarn", "mixout", "phrases", "endloop", "settime", "themes", "flac")
 FX = ("both", "keyshift", "touchfx")
 
 

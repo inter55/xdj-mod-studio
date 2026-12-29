@@ -230,7 +230,7 @@ void bj_hook(int *a)
         int d = x - lx;
         if (d <= 40 && d >= -40) { t_w = 0; lx = x; }
         else if (!t_w) t_w = now | 1u;
-        else if (now - t_w >= WILD_MS) { t_w = 0; lx = x; }
+        else if ((int)(now - t_w) >= (int)WILD_MS) { t_w = 0; lx = x; }
     }
     a[2] = 1; a[1] = lx; a[0] = ly;
 }

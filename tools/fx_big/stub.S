@@ -11,3 +11,12 @@ stub:   mvkl    .s2     TARGET, b31
         nop     1
         nop     1
         nop     1
+        .global stub2
+stub2:     mvkl    .s2     TARGET2, b31
+        mvkh    .s2     TARGET2, b31
+        b       .s2     b31
+        nop     5
+        nop     1
+        nop     1
+        nop     1
+        nop     1

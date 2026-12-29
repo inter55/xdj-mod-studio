@@ -41,7 +41,8 @@ DATA8, ROOM8 = 0x09B40000, 0x20000       # the menu pages (BROWSE, TAG LIST, INF
 PACKED = 0x09A40000                      # packed screens wait here (= the waveform buffer, unused
 PACKED_MAX = 0xA0000                     # until a screen shows)
 LF_BASE = 0x09A2C000                     # tools/lookfont, letters at +0x1000
-AREA = (0x09A00000, 0x09BD1400)          # everything the engine ever touches
+CODE2 = 0x099F8000                       # ve2.bin, up to the engine (tools/viewengine/build.sh)
+AREA = (0x09A00000, 0x09BD8200)          # everything the engine ever touches
 NAMES = ("3000", "1500x", "club", "retro", "minimal", "studio", "big-wave")
 OUT = "build/viewengine"
 
@@ -193,7 +194,7 @@ def main():
             if rd32(h, base) == 0x31304556:
                 print("RESULT: the new screens are " + ("on" if mine(h) else "in memory but another build"))
                 return 0
-            for ad in range(AREA[0], AREA[1], 0x2000):
+            for ad in range(CODE2, AREA[1], 0x2000):
                 if any(read_block(h, ad, 128)):
                     sys.exit(f"SURVEY FAIL: data at {ad:#x} - nothing written")
             print("SURVEY OK: room for the new screens")
@@ -261,6 +262,9 @@ def main():
         for sym, val in (("ve_prev", fl), ("ve_tprev", tp[0]), ("ve_ttprev", th), ("ve_on", 1)):
             struct.pack_into("<I", want, s[sym] - base, val)
         live = list(range(base, base + DATA_OFF)) if ours else []
+        code2 = open(f"{OUT}/ve2.bin", "rb").read()      # its second piece first: the engine calls into it
+        code2 += b"\0" * (-len(code2) % 32)
+        h = write(h, CODE2, code2, range(CODE2, AREA[0]) if ours else (), "engine, part 2")
         h = write(h, base, want, live, "engine")
         # the module that draws the look's letters in the deck's lists: code first,
         # its "here I am" word last (the engine calls it when that word is there)

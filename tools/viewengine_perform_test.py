@@ -18,7 +18,7 @@ m = Machine.load("cache/user_icbto_playing.pkl"); mem = m.mem
 run = lambda n: m.cpu.run(limit=int(n))      # noqa: E731
 RF.install(m, {"core", "pads", "hc", "stems", "touchfx", "titlekey", "pm", "flac", "themes"})
 # the swipe / REC module (repro_freeze has no copy), with the emulator's clock factor
-OUT = os.path.abspath(os.environ.get("TMPDIR", "/tmp") + "/hcpad_emu"); os.makedirs(OUT, exist_ok=True)
+OUT = os.path.abspath(os.environ.get("TMPDIR", "/tmp") + f"/hcpad_emu{os.getpid()}"); os.makedirs(OUT, exist_ok=True)
 subprocess.run(["sh", "tools/hcpad/build.sh"], check=True, stdout=subprocess.DEVNULL,
                env=dict(os.environ, HP_OUT=OUT, HP_CFLAGS="-DHOLD_MS=900u -DREC_GAP_MS=2400u"))
 hs = {x.split()[2].lstrip("_"): int(x.split()[0], 16) for x in open("build/hotcue8/hc.syms") if len(x.split()) == 3}
@@ -29,7 +29,7 @@ mem.w32(ps["hp_prev_touch"], mem.r32(0x08D5278C)); mem.w32(0x08D5278C, ps["hp_to
 s = emuinst.install(mem, V)
 R = VS.layout(V, True)
 it = {(r["k"], r["idx"]): r["box"] for r in R.rec if r["kind"] == "item"}
-T = dict(zip(cdjview.TABS, [it[(cdjview.K_TAB, i)] for i in range(1, 7)]))
+T = {n: it[(cdjview.K_TAB, i + 1)] for i, n in enumerate(cdjview.TABS)}
 mode = lambda: mem.r32(0x0BA371D4)           # noqa: E731
 bad = []
 
@@ -133,8 +133,8 @@ fx = {x.split()[2].lstrip("_"): int(x.split()[0], 16) for x in open("build/touch
 K = cdjview
 tap(it[(K.K_FX, 1)]); chk(mem.r32(fx["tfx_eff"]) == 1, "CRUSH picked"); tap(it[(K.K_FX, 3)]); chk(mem.r32(fx["tfx_eff"]) == 1, "ECHO (not in this build) ignored")
 r = it[(K.K_FXDEPTH, 0)]; cy = (r[1] + r[3]) // 2
-mem.dev.panel_frame = panl.build_frame(touch=(r[0] + 120, cy)); run(12e6); d1 = mem.r32(fx["tfx_depth"])
-mem.dev.panel_frame = panl.build_frame(touch=(r[2] - 80, cy)); run(12e6); d2 = mem.r32(fx["tfx_depth"])
+mem.dev.panel_frame = panl.build_frame(touch=(r[0] + 20, cy)); run(12e6); d1 = mem.r32(fx["tfx_depth"])
+mem.dev.panel_frame = panl.build_frame(touch=(r[2] - 16, cy)); run(12e6); d2 = mem.r32(fx["tfx_depth"])
 mem.dev.panel_frame = panl.build_frame(); run(30e6); chk(d1 < 40 and d2 > 235, f"DEPTH slides {d1} -> {d2}")
 r = it[(K.K_FXPAD, 0)]
 mem.dev.panel_frame = panl.build_frame(touch=(r[0] + 60, r[3] - 30)); run(12e6); a = (mem.r32(fx["tfx_x"]), mem.r32(fx["tfx_y"]))
@@ -142,8 +142,34 @@ mem.dev.panel_frame = panl.build_frame(touch=(r[2] - 60, r[1] + 30)); run(12e6);
 chk(a[0] < 60 and a[1] < 60 and b[0] > 200 and b[1] > 200 and mem.r32(fx["tfx_touching"]), f"XY pad follows the finger {a} -> {b}"); shot("touchfx_drag")
 mem.dev.panel_frame = panl.build_frame(); run(40e6); chk(not mem.r32(fx["tfx_touching"]), "lifted")
 tap(it[(K.K_FXHOLD, 0)]); chk(mem.r32(fx["tfx_hold"]) == 1, "HOLD on"); shot("touchfx_hold"); tap(it[(K.K_FXHOLD, 0)])
+tap(it[(K.K_FXSAVE, 0)]); chk(mem.r32(fx["ps_save"]) != 0, "SAVE lit"); shot("touchfx_save")
+tap(it[(K.K_FXPRE, 2)]); chk(mem.r32(fx["ps_slot"] + 8) & 7 == 1 and not mem.r32(fx["ps_save"]), "CRUSH saved in preset 3")
+r = it[(K.K_FXPRE, 2)]; mem.dev.panel_frame = panl.build_frame(touch=((r[0] + r[2]) // 2, (r[1] + r[3]) // 2)); run(3e7); chk(mem.r32(fx["ps_play"]) == 3, "preset 3 held"); shot("touchfx_preset")
+mem.dev.panel_frame = panl.build_frame(); run(3e7); chk(mem.r32(fx["ps_play"]) == 0, "   let go")
+tap(it[(K.K_FXOUT, 0)]); chk(mem.r32(fx["ps_out"]) == 0, "ECHO OUT without the big engine: nothing")
 tap(it[(K.K_FXON, 0)]); chk(mem.r32(fx["tfx_on"]) == 0, "FX ON off"); tap(it[(K.K_FXON, 0)])
 shot("touchfx2")
+def lit(n, r):                               # bright pixels inside a box's frame
+    from PIL import Image
+    a = Image.open(f"screenshots/viewengine/perf_{V}_{n}.png").convert("L").crop((r[0] + 4, r[1] + 4, r[2] - 4, r[3] - 4))
+    return sum(a.histogram()[110:])
+
+
+# BUILD UP: its own tab, build + length + START, the countdown, the drop, a touch = stop
+e0, w0 = mem.r32(fx["tfx_engine"]), mem.r16(0x08D36B3A)
+mem.w32(fx["tfx_engine"], 2); mem.w16(0x08D36B3A, 9)
+tap(T["BUILD UP"], after=90e6); chk(mem.r32(tm) == 2 and mem.r32(s["ve_pvtab"]) == 7, "BUILD UP opens from TOUCH FX"); shot("buildup")
+tap(it[(K.K_BU, 2)]); tap(it[(K.K_BULEN, 0)]); chk(mem.r32(fx["bu_sel"]) == 2 and mem.r32(fx["bu_len"]) == 0, "RISER, 2 bars")
+tap(it[(K.K_BUGO, 0)], after=4e6); chk(mem.r32(fx["tfx_auto"]) == 1 and mem.r32(fx["tfx_eff"]) == 5, "START")
+sh = 0
+for _ in range(900):
+    run(4e6)
+    if not sh and mem.r32(fx["bu_left"]) <= 3: run(10e6); shot("buildup_run"); sh = 1; ink = lit("buildup_run", it[(K.K_BUNUM, 0)]), lit("buildup_run", (it[(K.K_BURAMP, 0)][0] + 8, it[(K.K_BURAMP, 0)][1] + 6, it[(K.K_BURAMP, 0)][0] + 150, it[(K.K_BURAMP, 0)][1] + 28))
+    if not mem.r32(fx["tfx_auto"]): break
+chk(ink[0] > 150 and ink[1] > 60, f"the count and the name are there {ink}"); chk(mem.r32(fx["bu_drops"]) == 1, "it drops by itself"); run(10e6); shot("buildup_drop"); run(120e6)
+tap(it[(K.K_BUGO, 0)], after=20e6); a = mem.r32(fx["tfx_auto"]); tap(it[(K.K_BURAMP, 0)]); chk(a == 1 and not mem.r32(fx["tfx_auto"]), "a touch stops it")
+tap(T["TOUCH FX"], after=90e6); chk(mem.r32(tm) == 1 and mem.r32(fx["tfx_eff"]) == 1, "back to TOUCH FX, its own effect still picked")
+mem.w32(fx["tfx_engine"], e0); mem.w16(0x08D36B3A, w0); run(20e6)
 tap(T["BEAT LOOP"], after=90e6); chk(mem.r32(tm) == 0 and mem.r32(s["ve_pvtab"]) == 2, "BEAT LOOP closes TOUCH FX"); tap(T["TOUCH FX"], after=90e6)
 tap(T["HOT CUE"], after=90e6); chk(mem.r32(tm) == 0 and mem.r32(s["ve_pvtab"]) == 1, "HOT CUE closes TOUCH FX")
 run(40e6); shot("afterfx")

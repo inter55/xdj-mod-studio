@@ -14,9 +14,9 @@ import time
 sys.path[:0] = [".", "tools"]
 
 POOL, DRAW = 0x08D79160, 0x08DB5E6A
-CAVE, DATA = 0x0976FB80, 0x0976FBE0        # behind the title-key module (_end 0x0976FB14, checked below)
+CAVE, DATA = 0x099F7F00, 0x099F7F60        # between FLAC+Opus (ends 0x099F7DD0) and the looks' second code piece; was behind the title key, which grew over it (2026-12-28)
 SYS_MS = 0x0B704A80
-CODE = bytes.fromhex("224f862f962f0bd80bd082690b4009008261983109d222630173322221531c33311222533631008b1212f669f668264f0b000900804a700b6a5edb08e0fb7609")
+CODE = bytes.fromhex("224f862f962f0bd80bd082690b4009008261983109d222630173322221531c33311222533631008b1212f669f668264f0b000900804a700b6a5edb08" + DATA.to_bytes(4, "little").hex())
 CODE += bytes(-len(CODE) % 4)
 
 

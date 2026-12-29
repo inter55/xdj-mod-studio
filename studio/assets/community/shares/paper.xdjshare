@@ -1,0 +1,133 @@
+{
+ "format": "xdj-share",
+ "version": 1,
+ "kind": "screen",
+ "name": "paper",
+ "title": "Paper",
+ "author": "XDJ Mod Studio",
+ "description": "Ink on paper, for bright rooms.",
+ "screen": {
+  "name": "paper",
+  "font": "lexend",
+  "radius": 0,
+  "caps": false,
+  "colors": {
+   "bg": "#ece7dc",
+   "panel": "#dfd8c9",
+   "text": "#1c1a17",
+   "dim": "#766f63",
+   "accent": "#c8402a",
+   "warn": "#c8402a",
+   "low": "#1c1a17",
+   "mid": "#5c564c",
+   "high": "#a39b8b"
+  },
+  "items": [
+   {
+    "type": "title",
+    "x": 20,
+    "y": 14,
+    "w": 600,
+    "h": 36,
+    "color": "text"
+   },
+   {
+    "type": "artist",
+    "x": 20,
+    "y": 52,
+    "w": 600,
+    "h": 20,
+    "color": "dim"
+   },
+   {
+    "type": "burger",
+    "x": 742,
+    "y": 14,
+    "w": 44,
+    "h": 38
+   },
+   {
+    "type": "line",
+    "x": 20,
+    "y": 82,
+    "w": 760,
+    "h": 2,
+    "color": "text"
+   },
+   {
+    "type": "waveform",
+    "x": 0,
+    "y": 92,
+    "w": 800,
+    "h": 170,
+    "playhead": 0.33,
+    "zoom": 2,
+    "style": "bands",
+    "played": 0.42
+   },
+   {
+    "type": "line",
+    "x": 20,
+    "y": 270,
+    "w": 760,
+    "h": 2,
+    "color": "text"
+   },
+   {
+    "type": "time",
+    "x": 14,
+    "y": 278,
+    "w": 290,
+    "h": 104,
+    "tile": false,
+    "accent": false,
+    "label": true
+   },
+   {
+    "type": "bpm",
+    "x": 316,
+    "y": 278,
+    "w": 210,
+    "h": 104,
+    "tile": false,
+    "accent": false,
+    "label": true
+   },
+   {
+    "type": "key",
+    "x": 540,
+    "y": 278,
+    "w": 120,
+    "h": 104,
+    "tile": false,
+    "accent": false,
+    "label": true
+   },
+   {
+    "type": "tempo",
+    "x": 664,
+    "y": 278,
+    "w": 124,
+    "h": 104,
+    "tile": false,
+    "accent": false,
+    "label": true
+   },
+   {
+    "type": "beat",
+    "x": 20,
+    "y": 390,
+    "w": 200,
+    "h": 16
+   },
+   {
+    "type": "overview",
+    "x": 14,
+    "y": 412,
+    "w": 772,
+    "h": 52,
+    "tile": false
+   }
+  ]
+ }
+}

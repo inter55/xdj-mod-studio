@@ -221,9 +221,20 @@ void tk_hook(u32 dev, u32 req)
     /* the stock key icon is white -> title bar up and the track has a key */
     if (lay[ICONY * stride + ICONX] != 0xFFFFu) return;
     int k = R8(RTMODE) == 1 ? (signed char)R8(RTKEY) : 0;
-    if (k < -11 || k > 11 || !k) return;     /* unshifted: stock shows it */
+    int c = 0;
+#ifdef TFX_FINE                              /* 2026-12-28: cents, only trusted with TOUCH FX in memory */
+    if (R8(0x09844000u) && R8(RTMODE) == 1) c = (int)R32(TFX_FINE);
+    if (c < -50 || c > 49) c = 0;
+#endif
+    if (k < -11 || k > 11 || (!k && !c)) return;     /* unshifted: stock shows it */
     char t[16];
     if (!key_text(t, k)) return;
+    if (c) {                                 /* "+1.02": no room for the key's name too */
+        c += 100 * k;
+        u32 a = (u32)(c < 0 ? -c : c), n = 0;
+        t[n++] = c < 0 ? '-' : '+'; t[n++] = (char)('0' + a / 100u); t[n++] = '.';
+        t[n++] = (char)('0' + a / 10u % 10u); t[n++] = (char)('0' + a % 10u); t[n] = 0;
+    }
     draw(lay, stride, t);
     tk_draws++;
     tk_last = (u32)t[0] << 24 | (u32)t[1] << 16 | (u32)t[2] << 8 | (u32)t[3];

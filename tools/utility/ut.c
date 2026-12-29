@@ -39,7 +39,7 @@ typedef unsigned int u32;
 #ifndef UT_LINK
 #define UT_LINK 0
 #endif
-#define NOURS  18
+#define NOURS  19
 #define CB_NOP   0x08DD0C6Au
 #define CB_DRAW  0x08DD0C6Eu       /* PLAY MODE draw: label + values[idx] */
 #define CB_BEGIN 0x08DD198Cu
@@ -54,7 +54,7 @@ typedef unsigned int u32;
  * playing goes there. The six filter rows stay first (K_TF_LAST). */
 enum { K_TF, K_TBPM, K_TRNG, K_TKEY, K_TCOL, K_TRAT,            /* finding tracks */
        K_HCCOL, K_KEYS, K_WAVE, K_PHASE, K_THEME, K_LOOK,       /* the screen */
-       K_QBV, K_GATE, K_BRAKE, K_HIDE, K_LINK, K_MODS };                /* playing */
+       K_QBV, K_GATE, K_BRAKE, K_HIDE, K_LINK, K_REC, K_MODS };                /* playing */
 #define K_TF_LAST K_TRAT
 
 static const u16 L_MODS[] = u"MODS";
@@ -67,6 +67,9 @@ static const u16 L_HCCOL[] = u"HOT CUE COLORS";
 static const u16 L_QBV[] = u"QUANTIZE BEAT VALUE";
 static const u16 L_THEME[] = u"THEME";
 static const u16 L_LINK[] = u"LINKED DECKS";
+static const u16 L_SREC[] = u"SET RECORDER";
+#define SREC_IN  R32(0x098A6000u)        /* tools/setrec, fixed words behind its entry */
+#define SREC_ON  R32(0x098A6078u)
 static const u16 LD0[] = u"SAME SETTINGS", LD1[] = u"OWN SETTINGS";
 static const u16 *const V_LINK[] = {LD0, LD1};
 static const u16 L_LOOK[] = u"SCREEN LOOK";
@@ -204,6 +207,7 @@ u32 ut_tab[NSTOCK + NOURS][13] = {
     [NSTOCK + K_BRAKE] = REC(L_BRAKE, V_BRAKE, 6),
     [NSTOCK + K_HIDE]  = REC(L_HIDE, V_HIDE, 2),
     [NSTOCK + K_LINK]  = REC(L_LINK, V_LINK, 2),
+    [NSTOCK + K_REC]   = REC(L_SREC, V_TNONE, 1),
     [NSTOCK + K_MODS]  = REC(L_MODS, V_MODS, 2),
 };
 u32 ut_draws, ut_commits;                 /* diagnostics */
@@ -444,6 +448,10 @@ SMALL static u32 current(int k, u32 *r)
         if (!VE_IN || !VE_CAM) { r[1] = (u32)V_TNONE; r[2] = 1; return 0; }
         r[1] = (u32)V_KEYS; r[2] = 2;
         return R32(VE_CAM) == 1u;
+    case K_REC:
+        if (!SREC_IN) { r[1] = (u32)V_TNONE; r[2] = 1; return 0; }
+        r[1] = (u32)V_MODS; r[2] = 2;
+        return !SREC_ON;
     case K_LINK:  return ls_own;
     case K_LOOK:  return look_list(r, 0);
     case K_MODS:  return R8(MSOFF) ? 1 : 0;
@@ -541,6 +549,7 @@ SMALL int ut_commit(u32 *r)
         return 1;
     }
     switch (k) {
+    case K_REC:   if (!SREC_IN) return 0; SREC_ON = !v; break;
     case K_LINK:  ls_own = v; break;
     case K_KEYS:  if (!VE_IN || !VE_CAM) return 0; R32(VE_CAM) = v; break;
     case K_LOOK:  if (!look_set(r, v)) return 0; v = r[3]; break;
@@ -992,7 +1001,7 @@ void ls_tick(void)
             if (s) {
                 if (!sv_own) {
                     if (SV_TAG(s) != (sv_tag & 15u)) sv_base = ~0u;
-                    else if ((!sv_shut || t - sv_t0 < 20000u) && !sv_take(s)) return;
+                    else if ((!sv_shut || (int)(t - sv_t0) < 20000) && !sv_take(s)) return;
                     sv_own = sv_ours = 1;
                     return;
                 }

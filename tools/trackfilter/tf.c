@@ -77,13 +77,16 @@ struct cfg tf_cfg;
  * the deck crashed on BACK). Every entry checks the state is sane first; if
  * not, the module switches itself off for good (tf_dead lives in .data,
  * part of the code image) and the deck behaves stock. */
+#include "myset.h"
+u32 tf_smart, set_n;
+u32 tf_energy, tf_sen;                   /* SMART: 1 = only more, 2 = only less energy than the playing track; its own (0 = not known) */
 u32 tf_dead __attribute__((section(".data")));
-extern u32 tfs_mode, tfs_edit, tfs_tab, tfs_relist;
+extern u32 tfs_mode, tfs_edit, tfs_tab, tfs_relist, tfs_ver;
 int tf_sane(void)
 {
     if (tf_dead)
         return 0;
-    if (tf_cfg.on > 1 || tfs_mode > 1 || tfs_edit > 3 || tfs_tab > 1 || tfs_relist > 3) {
+    if (tf_cfg.on > 1 || tfs_mode > 1 || tfs_edit > 3 || tfs_tab > 2 || tf_smart > 1 || tf_energy > 2 || set_n > 0xFFFFu || tfs_relist > 3) {
         tf_dead = 1;
         return 0;
     }
@@ -130,6 +133,24 @@ static u32 key_num(const u16 *s)
 }
 #define NKC 128
 static u8 kcache[NKC];                    /* 0 = not looked up, else num + 1 */
+/* SMART (2026-12-29, the button in the list's title bar): only what mixes with
+ * the track that is playing, best match first, without what is in MY SET
+ * already. Its own rule: the TRACK FILTER conditions stay as they are.
+ * tf_smart 1 = on; tf_sid the track, tf_sbpm its BPM x 100 as it plays,
+ * tf_ssemi its live key shift, tf_skey its key number (0 = unknown). */
+u32 tf_sid, tf_sbpm, tf_skey; int tf_ssemi;
+static u8 kc2[NKC];                       /* like kcache, any spelling ("8A", "4m") */
+void tf_forget(void)                       /* another stick numbers its keys differently */
+{
+    static u32 had;
+    if (R32(0x0A8BE89Cu)) had = 1;
+    else if (had) {
+        had = 0;
+        for (u32 i = 0; i < NKC; i++) kcache[i] = kc2[i] = 0;
+        for (u32 i = 0; i < set_n && i < SET_MAX; i++) SET[i].id |= 0x80000000u;   /* (the numbers were the old stick's) */
+        tf_smart = 0;
+    }
+}
 static u32 key_of(u32 kid)
 {
     if (!kid)
@@ -356,6 +377,167 @@ int tf_mt_match(u32 bits)
     return 1;
 }
 
+/* the record of track id -> its row in the export file (0 = none); the caller
+ * closes *h */
+static u32 song_row(u32 id, int *h)
+{
+    int err = 0, len = 0;
+    u32 val = id, key[2] = {(u32)&val, 4}, rec, p;
+    *h = ((q_t)ENG_Q)(&err, T_CONT, I_CONT, 0, 0, 0, OP_EQ, 1, key);
+    if (!*h) return 0;
+    rec = ((f_t)ENG_F)(*h, &err);
+    p = rec && !err ? ((g_t)ENG_G)(rec, 0, &len) : 0;
+    return p >= 0x08000000u && p < 0x10000000u && !(p & 3) && R32(p) == id ? p - 0x48u : 0;
+}
+static u32 key_any(const u16 *s)
+{
+    u32 n = 0, c;
+    int i = 0;
+    if (!s) return 0;
+    while (s[i] == ' ') i++;
+    if (s[i] < '0' || s[i] > '9') return key_num(s + i);
+    while (s[i] >= '0' && s[i] <= '9' && n < 100) n = n * 10 + s[i++] - '0';
+    c = s[i] | 0x20;
+    if (n < 1 || n > 12) return 0;
+    if (c == 'a' || c == 'b') return 2 * n - (c == 'a');
+    if (c == 'm' || c == 'd') return 2 * ((n + 6) % 12 + 1) - (c == 'm');
+    return 0;
+}
+u32 tf_key2(u32 kid)
+{
+    if (!kid) return 0;
+    if (kid < NKC && kc2[kid]) return kc2[kid] - 1u;
+    int err = 0, len = 0, h;
+    u32 val = kid, key[2] = {(u32)&val, 4}, e = 0;
+    h = ((q_t)ENG_Q)(&err, T_KEY, I_KEY, 0, 0, 0, OP_EQ, 1, key);
+    if (h) {
+        u32 rec = ((f_t)ENG_F)(h, &err);
+        if (rec && !err) e = key_any((const u16 *)((g_t)ENG_G)(rec, 1, &len));
+        ((c_t)ENG_C)(h);
+    }
+    if (kid < NKC) kc2[kid] = (u8)(e + 1);
+    return e;
+}
+/* how well keys a and b go together: 0 the same, 1 a neighbour or the relative
+ * one, 2 not, 1 when one is unknown */
+int tf_keydist(u32 a, u32 b)
+{
+    int d;
+    if (!a || !b) return 1;
+    d = ((int)(a + 1) / 2 - (int)(b + 1) / 2 + 12) % 12;
+    if ((a ^ b) & 1) return d ? 2 : 1;
+    return d == 0 ? 0 : d == 1 || d == 11 ? 1 : 2;
+}
+/* mixed together before (tools/pairs.py, from the stick's own play history):
+ * {"PAIR", n, playing << 16 | track ...} behind MY SET's rows. 1 = always first. */
+#define PAIRS 0x0996B600u
+static int paired(u32 id)
+{
+    u32 n = R32(PAIRS + 4), i;
+    if (R32(PAIRS) == 0x52494150u && n <= 1090u)
+        for (i = 1; i <= n; i++) if (R32(PAIRS + 4 + 4 * i) == (tf_sid << 16 | id)) return 1;
+    return 0;
+}
+/* how much a track drives, 1..15, 0 = not known (tools/energy.py, from the stick's own analysis) */
+#define ENERGY 0x098A8000u
+static u32 energy(u32 id)
+{
+    if (R32(ENERGY) != 0x47524E45u || !id || id > R32(ENERGY + 4) || id > 0xFFE0u) return 0;
+    return (u32)R8(ENERGY + 8 + (id >> 1)) >> (4 * (id & 1)) & 15u;
+}
+/* 0 = does not mix, else 1 (best) .. SCORES - 1 */
+#define SCORES 100
+static int smart_score(u32 id, u32 bpm, u32 kid)
+{
+    u32 b = 999, k, q, d;
+    int kd;
+    if (id == tf_sid || set_has(id) || !bpm) return 0;
+    if (tf_energy && tf_sen) {
+        q = energy(id);
+        /* the top and the bottom step have nothing beyond them: their own step then
+         * (2026-12-29: MORE was empty for a track in the top one) */
+        if (!q || (tf_energy == 1 ? q <= tf_sen && !(tf_sen == 15u && q == 15u) : q >= tf_sen && !(tf_sen == 1u && q == 1u))) return 0;
+    }
+    if (paired(id)) return 1;
+    for (k = 0; k < 3; k++) {
+        q = k == 0 ? bpm : k == 1 ? 2 * bpm : bpm / 2;
+        d = (q > tf_sbpm ? q - tf_sbpm : tf_sbpm - q) * 1000u / tf_sbpm;     /* 0.1 % */
+        if (k) d += 5;                                                     /* (half / double: a little later) */
+        if (d < b) b = d;
+    }
+    if (b > 60) return 0;
+    k = tf_key2(kid);
+    kd = tf_keydist(tf_skey, k);
+    if (kd == 2 || (tf_skey && !k)) return 0;
+    return 2 + (int)b + (tf_skey && kd ? 25 : 0);
+}
+static void smart_begin(void)             /* DB task: the playing track's own key */
+{
+    int h, i;
+    u32 row, k = 0;
+    for (i = 0; i < NKC; i++) kc2[i] = 0;
+    row = tf_sid ? song_row(tf_sid, &h) : (h = 0);
+    if (row) k = tf_key2(R32(row + 0x20));
+    if (h) ((c_t)ENG_C)(h);
+    if (k) k = 2u * (u32)(((int)(k + 1u) / 2 - 1 + 7 * tf_ssemi + 84) % 12 + 1) - (k & 1u);
+    tf_skey = k;
+    tf_sen = energy(tf_sid);
+}
+
+/* MY SET: names and numbers of what was played (tfs.c notes the tracks). A
+ * database string -> plain text, anything else as '?' */
+static void plain(u32 s, char *o, u32 max)
+{
+    u32 b = R8(s), n = 0, st = 1, wide = 0, i, k = 0;
+    if (b & 1) n = (b >> 1) - 1;
+    else if (b == 0x40 || b == 0x90) {
+        n = R8(s + 1) | R8(s + 2) << 8;
+        n = n > 4 ? n - 4 : 0; st = 4;
+        if (b == 0x90) { n /= 2; wide = 1; }
+    }
+    for (i = 0; i < n && k + 1 < max; i++) {
+        u32 c = wide ? R8(s + st + 2 * i) | R8(s + st + 2 * i + 1) << 8 : R8(s + st + i);
+        if (!c) break;
+        o[k++] = c >= 32 && c < 127 ? (char)c : fold(c);
+    }
+    o[k] = 0;
+}
+static void set_names(void)               /* DB task */
+{
+    u32 i;
+    for (i = 0; i < set_n && i < SET_MAX; i++) {
+        struct setrow *e = &SET[i];
+        int h, err = 0, len = 0;
+        u32 row, aid = 0;
+        if (e->st) continue;
+        row = song_row(e->id, &h);
+        if (row) {
+            e->bpm = (u16)R32(row + 0x38);
+            aid = R32(row + 0x44);
+            e->key = (u8)R32(row + 0x20);
+            plain(row + R16(row + 0x5Eu + 34u), e->title, sizeof e->title);
+        }
+        if (h) ((c_t)ENG_C)(h);
+        if (row) e->key = (u8)tf_key2(e->key);
+        if (aid) {
+            u32 key[2] = {(u32)&aid, 4}, rec;
+            h = ((q_t)ENG_Q)(&err, "djdbArtist", "idxArtist", 0, 0, 0, OP_EQ, 1, key);
+            if (h) {
+                rec = ((f_t)ENG_F)(h, &err);
+                const u16 *p = rec && !err ? (const u16 *)((g_t)ENG_G)(rec, 1, &len) : 0;
+                if (p) {
+                    u32 k = 0;
+                    for (; k + 1 < sizeof e->artist && p[k]; k++) e->artist[k] = p[k] >= 32 && p[k] < 127 ? (char)p[k] : fold(p[k]);
+                    e->artist[k] = 0;
+                }
+                ((c_t)ENG_C)(h);
+            }
+        }
+        e->st = row ? 1 : 2;
+        tfs_ver++;
+    }
+}
+
 /* look one track up: its attributes into *attr; PRED's answer if asked */
 static int keep(u32 id, int filt, u32 *attr, u32 *tbits)
 {
@@ -389,7 +571,10 @@ static int keep(u32 id, int filt, u32 *attr, u32 *tbits)
             *attr = (R32(row + 0x38) & 0xFFFF) | key_of(R32(row + 0x20)) << 16 |
                     (R8(row + 0x58) & 15u) << 21 | (rt & 7u) << 25;
         }
-        if (filt && r)
+        if (tf_smart && filt)
+            r = p >= 0x08000000u && p < 0x10000000u && R32(p) == id
+                ? smart_score(id, R32(p - 0x48 + 0x38) & 0xFFFF, R32(p - 0x48 + 0x20)) : 0;
+        else if (filt && r)
             r = ((pred_t)PRED)(3, PLAYER, rec) == 1;
     } else
         tf_fail++;
@@ -589,6 +774,10 @@ static unsigned short tf_perm[PMAX];
 static u8 tf_vis[(PMAX + 7) / 8];
 static u32 p_src, p_perm, p_rows, p_n;  /* whose order tf_perm holds */
 u32 tf_unsafe, tf_prest;
+#define SORTMAX 1500                     /* longer smart lists stay in the list's own order */
+static u8 so_s[SORTMAX];
+static unsigned short so_p[SORTMAX];
+#define so_t ((unsigned short *)0x098A1000u)   /* only used inside one sort: 3,000 B behind the centre colours (they end 0x098A0D5C) */
 /* Without a permutation (a result the deck saved back on BACK has none)
  * the deck loads result rows[i] directly. Those rows are then reordered:
  * kept rows first, the others after them (none lost); tf_perm[k] = the
@@ -599,7 +788,7 @@ static void row_cp(u32 d, u32 s)
     for (w = 0; w < 20; w += 4)
         R32(d + w) = R32(s + w);
 }
-static void move(u32 rows, u32 n, int fwd)
+static void move(u32 rows, u32 n, int fwd, const unsigned short *pl)
 {
     u32 a[5], b[5], s, k, w;
     for (k = 0; k < (n + 7) / 8; k++)
@@ -611,7 +800,7 @@ static void move(u32 rows, u32 n, int fwd)
         if (fwd) {                           /* row k goes to tf_perm[k] */
             for (w = 0; w < 5; w++) a[w] = R32(rows + 20 * s + 4 * w);
             do {
-                u32 t = tf_perm[k];
+                u32 t = pl[k];
                 tf_vis[k >> 3] |= 1u << (k & 7);
                 for (w = 0; w < 5; w++) {
                     b[w] = R32(rows + 20 * t + 4 * w);
@@ -623,7 +812,7 @@ static void move(u32 rows, u32 n, int fwd)
         } else {                             /* row at tf_perm[k] -> k */
             for (w = 0; w < 5; w++) a[w] = R32(rows + 20 * s + 4 * w);
             for (;;) {
-                u32 t = tf_perm[k];
+                u32 t = pl[k];
                 tf_vis[k >> 3] |= 1u << (k & 7);
                 if (t == s) {
                     for (w = 0; w < 5; w++) R32(rows + 20 * k + 4 * w) = a[w];
@@ -644,7 +833,7 @@ static void perm_restore(void)
             for (i = 0; i < p_n; i++)
                 R16(p_perm + 2 * i) = tf_perm[i];
         else
-            move(p_rows, p_n, 0);
+            move(p_rows, p_n, 0, tf_perm);
         tf_prest++;
     }
     p_src = 0;
@@ -664,6 +853,8 @@ int tf_copy(u32 dst, u32 src)
 {
     if (!tf_sane())                      /* stock routine: tf_prev is state too */
         return ((copy_t)STOCK_COPY)(dst, src);
+    set_names();
+    if (tf_smart) smart_begin();
     if (p_src && (dst == p_src || src == p_src))
         perm_restore();                      /* the result is full again */
     struct trk *t = tracked(src);
@@ -692,8 +883,8 @@ int tf_copy(u32 dst, u32 src)
     lg[4] = R16(dst + 2); lg[5] = 0xFFFF;
     if (R8(MSOFF) || src == tf_left)         /* a save of the shown list: */
         return ret;                          /* never filter that */
-    int filt = tf_cfg.on && (tf_tick(0) || tf_tick(1) || tf_tick(2) || tf_tick(3) ||
-                             tf_mt_active());
+    int filt = tf_smart || (tf_cfg.on && (tf_tick(0) || tf_tick(1) || tf_tick(2) || tf_tick(3) ||
+                             tf_mt_active()));
     u32 n = R16(dst + 2), rows = R32(dst + 0x4C), i, j = 0, na = 0;
     if (!n || n > 50000 || rows < 0x08000000u || rows >= 0x10000000u)
         return ret;
@@ -736,8 +927,10 @@ int tf_copy(u32 dst, u32 src)
             }
             na++;
         }
+        if (k && tf_smart && filt && j < SORTMAX)
+            so_s[j] = (u8)k;
         if (filt && !perm)
-            tf_perm[i] = (unsigned short)k;  /* 1 kept (places set below) */
+            tf_perm[i] = (unsigned short)(k != 0);  /* 1 kept (places set below) */
         if (!k)
             continue;
         if (j != i) {
@@ -749,11 +942,24 @@ int tf_copy(u32 dst, u32 src)
         }
         j++;
     }
+    /* SMART: best match first. so_p[old place] = new place, a stable count sort */
+    int sorted = tf_smart && filt && j > 1 && j <= SORTMAX;
+    if (sorted) {
+        u32 at = 0, q;
+        for (q = 1; q < SCORES; q++)
+            for (i = 0; i < j; i++)
+                if (so_s[i] == q) so_p[i] = (unsigned short)at++;
+        move(rows, j, 1, so_p);
+        if (perm) {                          /* the load order goes along */
+            for (i = 0; i < j; i++) so_t[so_p[i]] = R16(perm + 2 * i);
+            for (i = 0; i < j; i++) R16(perm + 2 * i) = so_t[i];
+        }
+    }
     if (filt && !perm) {                     /* result rows: kept first */
         u32 kk = 0, dd = j;                  /* (dst row i was src row i:  */
         for (i = 0; i < n; i++)              /*  equal counts, no sort)    */
-            tf_perm[i] = (unsigned short)(tf_perm[i] ? kk++ : dd++);
-        move(srows, n, 1);
+            tf_perm[i] = (unsigned short)(!tf_perm[i] ? dd++ : sorted ? so_p[kk++] : kk++);
+        move(srows, n, 1, tf_perm);
     }
     if (!any)
         return ret;

@@ -57,8 +57,10 @@ def main():
     code = open("build/viewengine/ve.bin", "rb").read()
     for a in range(base, data + len(blob) + 4, 4):
         assert mem.r32(a) == 0, f"area not empty at {a:#x}"
-    for i, x in enumerate(code):
-        mem.w8(base + i, x)
+    import emuinst
+    for a, b in emuinst.code():
+        for i, x in enumerate(b):
+            mem.w8(a + i, x)
     for i, x in enumerate(blob):
         mem.w8(data + i, x)
     mem.w32(s["ve_blob"], data)

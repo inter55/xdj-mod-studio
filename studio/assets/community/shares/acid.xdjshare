@@ -1,0 +1,146 @@
+{
+ "format": "xdj-share",
+ "version": 1,
+ "kind": "screen",
+ "name": "acid",
+ "title": "Acid",
+ "author": "XDJ Mod Studio",
+ "description": "Black on acid yellow.",
+ "screen": {
+  "name": "acid",
+  "font": "urbanist",
+  "radius": 16,
+  "caps": true,
+  "colors": {
+   "bg": "#d8ff1f",
+   "panel": "#c2ea10",
+   "text": "#0a0a0a",
+   "dim": "#3e4a06",
+   "accent": "#0a0a0a",
+   "warn": "#e0115f",
+   "low": "#0a0a0a",
+   "mid": "#46540a",
+   "high": "#87a312"
+  },
+  "items": [
+   {
+    "type": "title",
+    "x": 16,
+    "y": 10,
+    "w": 620,
+    "h": 36,
+    "color": "text"
+   },
+   {
+    "type": "artist",
+    "x": 16,
+    "y": 48,
+    "w": 620,
+    "h": 20,
+    "color": "dim"
+   },
+   {
+    "type": "burger",
+    "x": 746,
+    "y": 10,
+    "w": 44,
+    "h": 38
+   },
+   {
+    "type": "button",
+    "x": 16,
+    "y": 78,
+    "w": 120,
+    "h": 34,
+    "which": "sync",
+    "lit": false
+   },
+   {
+    "type": "button",
+    "x": 144,
+    "y": 78,
+    "w": 120,
+    "h": 34,
+    "which": "master",
+    "lit": false
+   },
+   {
+    "type": "button",
+    "x": 272,
+    "y": 78,
+    "w": 120,
+    "h": 34,
+    "which": "quantize",
+    "lit": false
+   },
+   {
+    "type": "button",
+    "x": 400,
+    "y": 78,
+    "w": 120,
+    "h": 34,
+    "which": "slip",
+    "lit": false
+   },
+   {
+    "type": "waveform",
+    "x": 0,
+    "y": 122,
+    "w": 800,
+    "h": 172,
+    "playhead": 0.33,
+    "zoom": 2,
+    "style": "bands",
+    "played": 0.42
+   },
+   {
+    "type": "bpm",
+    "x": 12,
+    "y": 300,
+    "w": 250,
+    "h": 100,
+    "tile": false,
+    "accent": false,
+    "label": true
+   },
+   {
+    "type": "time",
+    "x": 272,
+    "y": 300,
+    "w": 260,
+    "h": 100,
+    "tile": false,
+    "accent": false,
+    "label": true
+   },
+   {
+    "type": "key",
+    "x": 544,
+    "y": 300,
+    "w": 118,
+    "h": 100,
+    "tile": false,
+    "accent": false,
+    "label": true
+   },
+   {
+    "type": "tempo",
+    "x": 668,
+    "y": 300,
+    "w": 124,
+    "h": 100,
+    "tile": false,
+    "accent": false,
+    "label": true
+   },
+   {
+    "type": "overview",
+    "x": 12,
+    "y": 408,
+    "w": 776,
+    "h": 58,
+    "tile": false
+   }
+  ]
+ }
+}

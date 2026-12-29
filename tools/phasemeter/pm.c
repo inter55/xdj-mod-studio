@@ -375,7 +375,10 @@ void pm_draw(u16 *lay, int stride)
     u16 bg = L ? flip(0) : (u16)0;              /* box + label clear */
     u16 tick = L ? flip(C_TICK) : C_TICK;
     u16 now = L ? flip(C_WH) : C_WH;
-    if (pm_n) i = beat_at(ms, &frac);
+    if (pm_n) {                       /* the deck's GRID ADJUST: it leaves its table alone and adds this when it draws */
+        int t = (int)ms - (short)R16(UNCACHED(0x0BA3C054u));
+        i = beat_at(t > 0 ? (u32)t : 0, &frac);
+    }
     tap_master(sms);
     box_clear(lay, stride, bg);
     for (int x = X0; x <= X1; x++) {

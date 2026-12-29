@@ -33,7 +33,7 @@ REQUIRED_MODULES = [
 REQUIRED_DECK_MODULES = [
     "centre/cw", "hotcue8/hc", "stems/sm", "keyshift/ksh", "keyshift/ks",
     "utility/ut", "themesw/ts", "xflac/vfile", "xflac_flac/vfile",
-    "lighttext/lt", "touchfx/tfx", "fx/fx", "fx/ksh", "usbloader/ld",
+    "lighttext/lt", "touchfx/tfx", "trackfilter/tf", "listinfo/li", "doubles/db", "fx/fx", "fx/ksh", "usbloader/ld",
 ]
 
 
